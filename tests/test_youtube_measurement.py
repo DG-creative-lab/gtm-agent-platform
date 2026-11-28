@@ -618,6 +618,192 @@ print(json.dumps({'snapshot':app.read('snapshot',sys.argv[3]),'calls':app.provid
         self.mature()
         self.assertEqual(self.snapshot(link)['counts'], {'S': 0, 'F': 1, 'U': 0, 'N': 1})
 
+    def test_snapshot_persists_the_checked_clock_when_clock_regresses_before_storage(self):
+        link = self.link()
+        self.arrive(link)
+        self.mature()
+        cutoff = int(self.clock() * 1000)
+        earlier = self.day / 1000 + 7200
+        store = self.app.store
+        finish, guard = store.finish, store.guard
+        def fall_after_checked_read():
+            values = iter((self.clock(), earlier))
+            return lambda: next(values, earlier)
+        def commit_with_clock_regression(*args, **kwargs):
+            def checked_then_clock_falls(*guard_args, **guard_kwargs):
+                generation = guard(*guard_args, **guard_kwargs)
+                store.native.clock = fall_after_checked_read()
+                return generation
+            try:
+                with patch.object(store, 'guard', side_effect=checked_then_clock_falls):
+                    return finish(*args, **kwargs)
+            finally:
+                store.native.clock = self.clock
+        with patch.object(store, 'finish', side_effect=commit_with_clock_regression):
+            saved = self.snapshot(link)
+        self.assertEqual(saved['cutoff_ms'], cutoff)
+        with self.youtube.campaigns.store.database.connect() as db:
+            record = db.execute("SELECT receipt FROM youtube_requests WHERE organization='A' "
+                                "AND json_extract(receipt,'$.kind')='clock' ORDER BY rowid DESC LIMIT 1").fetchone()
+            self.assertEqual(json.loads(record[0])['payload']['at_ms'], cutoff)
+        before = self.rows()
+        self.now[0] = earlier
+        with self.assertRaisesRegex(YouTubeError, 'measurement clock regressed'):
+            self.arrive(link, key='backdated-after-clock-fell-at-commit')
+        self.assertEqual(self.rows(), before)
+        self.assertEqual(self.app.read('snapshot', saved['id']), saved)
+        self.mature()
+        with self.assertRaises(YouTubeError):
+            self.snapshot(link, key='no-new-evidence', supersedes=saved['id'])
+
+    def other_organization_measurement(self, organization='B'):
+        authority = LocalYouTubeAuthority(organization)
+        youtube = build_youtube(self.path, self.clock, organization=organization, authority=authority)
+        conversation = self.native.conversations.create(organization, 'other-youtube', 'Other scoped brief')['id']
+        youtube.message({'request_id': 'draft', 'conversation_id': conversation, 'expected_revision': 0,
+                         'content': 'Prepare YouTube placements for video editors', 'draft_permission': 'placements'})
+        campaign = youtube.campaigns.interactions(conversation)[-1]['campaign_id']
+        provider = FakeDemoTaskProvider(self.clock)
+        app = build_youtube_measurement(youtube.campaigns, provider=provider)
+        link = app.create_link(self.link_command | {'campaign_id': campaign})
+        assignment = app.arrive({'request_id': 'arrival', 'link_id': link['id'], 'visit_id': 'arrival'})
+        return app, provider, link, assignment
+
+    @staticmethod
+    def shared_receipt_provider(provider):
+        original = provider.submit
+        def submit(job, text):
+            result = original(job, text) | {'receipt_id': 'shared-account-receipt'}
+            provider.results[job['id']] = result
+            return result
+        return submit
+
+    def test_same_account_receipt_cannot_support_jobs_in_two_organizations(self):
+        first_link = self.link()
+        first_assignment = self.arrive(first_link)
+        with patch.object(self.provider, 'submit', side_effect=self.shared_receipt_provider(self.provider)):
+            first = self.sample(first_assignment)
+        other, provider, link, assignment = self.other_organization_measurement()
+        with patch.object(provider, 'submit', side_effect=self.shared_receipt_provider(provider)):
+            with self.assertRaises(YouTubeError) as denied:
+                other.request_sample({'request_id': 'sample', 'assignment_id': assignment['id'],
+                                      'text': 'Another authored task'})
+        self.assertEqual(denied.exception.code, 'measurement_provider_receipt_conflict')
+        for private_id in (first['id'], first_assignment['id'], first_link['id']):
+            self.assertNotIn(private_id, str(denied.exception))
+        second = other.request_sample({'request_id': 'replay', 'assignment_id': assignment['id'],
+                                       'text': 'Another authored task'})
+        self.assertEqual(second['execution_status'], 'unknown')
+        self.assertEqual(len(provider.calls), 1)
+        legitimate = other.arrive({'request_id': 'legitimate-arrival', 'link_id': link['id'],
+                                   'visit_id': 'legitimate-visit'})
+        accepted = other.request_sample({'request_id': 'legitimate-sample', 'assignment_id': legitimate['id'],
+                                        'text': 'Another genuine authored task receipt'})
+        self.assertEqual(accepted['execution_status'], 'succeeded')
+        self.assertEqual(len(provider.calls), 2)
+        self.mature()
+        self.assertEqual(self.snapshot(first_link)['counts'], {'S': 1, 'F': 0, 'U': 0, 'N': 1})
+        snapshot = other.snapshot({'request_id': 'snapshot', 'link_id': link['id'],
+                                  'day_start_ms': self.day, 'supersedes': None})
+        self.assertEqual(snapshot['counts'], {'S': 1, 'F': 0, 'U': 1, 'N': 2})
+        self.assertIsNone(snapshot['rehearsal_rate'])
+
+    def test_competing_organizations_claim_one_account_receipt_atomically(self):
+        first_link = self.link()
+        first_assignment = self.arrive(first_link)
+        other, provider, link, assignment = self.other_organization_measurement()
+        cases = [(self.app, self.provider, first_link, first_assignment), (other, provider, link, assignment)]
+        def submit(case):
+            app, provider, link, assignment = case
+            with patch.object(provider, 'submit', side_effect=self.shared_receipt_provider(provider)):
+                try:
+                    job = app.request_sample({'request_id': 'sample', 'assignment_id': assignment['id'], 'text': 'Task'})
+                    return ('succeeded', job['id'])
+                except YouTubeError as error:
+                    return (error.code, None)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(submit, cases))
+        self.assertEqual(sorted(status for status, _ in results),
+                         ['measurement_provider_receipt_conflict', 'succeeded'])
+        self.assertEqual(sum(len(p.calls) for _, p, _, _ in cases), 2)
+        self.mature()
+        snapshots = [app.snapshot({'request_id': 'snapshot', 'link_id': link['id'],
+                                   'day_start_ms': self.day, 'supersedes': None})
+                     for app, _, link, _ in cases]
+        self.assertEqual(sum(s['counts']['S'] for s in snapshots), 1)
+        self.assertEqual(sum(s['counts']['U'] for s in snapshots), 1)
+
+    def test_legacy_cross_organization_collisions_block_new_certification_but_preserve_history(self):
+        first_link = self.link()
+        first_assignment = self.arrive(first_link)
+        with patch.object(self.provider, 'submit', side_effect=self.shared_receipt_provider(self.provider)):
+            first = self.sample(first_assignment)
+        other, provider, link, assignment = self.other_organization_measurement()
+        # Reconstruct the old organization-only writer without editing saved history.
+        with patch.object(other.store, 'require_provider_receipt', return_value=False):
+            with patch.object(provider, 'submit', side_effect=self.shared_receipt_provider(provider)):
+                second = other.request_sample({'request_id': 'sample', 'assignment_id': assignment['id'], 'text': 'Task'})
+        self.mature()
+        with patch.object(self.app.store, 'require_provider_receipt', return_value=True):
+            historical = self.snapshot(first_link)
+        before = self.rows()
+        for app, job in ((self.app, first), (other, second)):
+            with self.assertRaises(YouTubeError) as denied:
+                app.reconcile(job['id'])
+            self.assertEqual(denied.exception.code, 'measurement_provider_receipt_conflict')
+        with self.assertRaises(YouTubeError) as denied:
+            self.snapshot(first_link, key='recertify', supersedes=historical['id'])
+        self.assertEqual(denied.exception.code, 'measurement_provider_receipt_conflict')
+        with self.assertRaises(YouTubeError) as denied:
+            other.snapshot({'request_id': 'snapshot', 'link_id': link['id'],
+                            'day_start_ms': self.day, 'supersedes': None})
+        self.assertEqual(denied.exception.code, 'measurement_provider_receipt_conflict')
+        self.assertEqual(self.app.read('snapshot', historical['id']), historical)
+        self.assertEqual(self.rows(), before)
+
+    def test_failed_observation_rolls_back_account_claim_without_blocking_another_organization(self):
+        first_link = self.link()
+        first_assignment = self.arrive(first_link)
+        original = self.app.store.put
+        def write_failure(db, scope, kind, key, value, **kwargs):
+            if kind == 'result':
+                raise OSError('Authored receipt write failure')
+            return original(db, scope, kind, key, value, **kwargs)
+        with patch.object(self.provider, 'submit', side_effect=self.shared_receipt_provider(self.provider)):
+            with patch.object(self.app.store, 'put', side_effect=write_failure):
+                with self.assertRaises(OSError):
+                    self.sample(first_assignment)
+        other, provider, link, assignment = self.other_organization_measurement()
+        with patch.object(provider, 'submit', side_effect=self.shared_receipt_provider(provider)):
+            accepted = other.request_sample({'request_id': 'sample', 'assignment_id': assignment['id'], 'text': 'Task'})
+        self.assertEqual(accepted['execution_status'], 'succeeded')
+        first = self.sample(first_assignment)
+        self.assertEqual(first['execution_status'], 'unknown')
+        with self.assertRaises(YouTubeError):
+            self.app.reconcile(first['id'])
+        self.assertEqual(len(self.provider.calls), 1)
+        self.mature()
+        self.assertEqual(self.snapshot(first_link)['counts'], {'S': 0, 'F': 0, 'U': 1, 'N': 1})
+        self.assertEqual(other.snapshot({'request_id': 'snapshot', 'link_id': link['id'],
+                         'day_start_ms': self.day, 'supersedes': None})['counts'],
+                         {'S': 1, 'F': 0, 'U': 0, 'N': 1})
+
+    def test_saved_snapshot_cutoff_fences_a_clock_floor_corrupted_by_the_legacy_writer(self):
+        link = self.link()
+        self.arrive(link)
+        self.mature()
+        earlier = self.day / 1000 + 7200
+        def legacy_finish(db, scope, actor, generation, floor, **kwargs):
+            self.app.store.put(db, scope, 'clock', 'legacy-regressed-clock', {'at_ms': int(earlier * 1000)})
+        with patch.object(self.app.store, 'finish', side_effect=legacy_finish):
+            saved = self.snapshot(link)
+        before = self.rows()
+        self.now[0] = earlier
+        with self.assertRaises(YouTubeError):
+            self.arrive(link, key='backdated-after-upgrade')
+        self.assertEqual(self.rows(), before)
+        self.assertEqual(self.app.read('snapshot', saved['id']), saved)
+
     def test_empty_mature_manifest_has_no_rate_or_bounds(self):
         link = self.link()
         self.mature()

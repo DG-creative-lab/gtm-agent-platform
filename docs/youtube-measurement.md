@@ -67,7 +67,10 @@ Link creation, new arrival and job dispatch recheck the current actor, native
 campaign, assets, expiry and revocation. A link expires after 24 hours. The
 application resolves scope outside command payloads. Foreign IDs reveal no
 metadata or counts. A stored clock floor prevents backdated additions to a
-closed cohort after a clock rollback.
+closed cohort after a clock rollback. The final timestamp is captured once,
+checked against both the operation and stored floors, and persisted unchanged.
+Existing snapshot cutoffs also fence the clock, so a regressed floor saved by
+an older writer cannot admit arrivals into an already frozen day.
 
 The trusted local host supplies the visit identity; an assignment ID is minted
 on the server. A repeated visit under one link resolves to one assignment,
@@ -98,6 +101,12 @@ reason. A later read may resolve the same job/receipt after complete bytes are
 verified. Only a conclusive provider failure or the complete no-request
 observation is a known negative. Provider-receipt ownership cannot change between
 jobs while an unresolved receipt is being reconciled.
+Within the shared application store, receipt ownership is enforced across
+organizations using the same provider/account. The write transaction checks for
+an existing foreign claim using only an existence query, then saves ownership
+and the result atomically. A conflict reveals no foreign IDs or payloads.
+Existing colliding claims block new observations and snapshot certification;
+saved historical receipts and snapshots remain unchanged and inspectable.
 A provider job/receipt cannot support a second assignment. Terminal observation
 conflicts are rejected. Already completed effects may be observed after link
 revocation or campaign edits, without reopening the link or authorizing another job.

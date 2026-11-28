@@ -22,16 +22,22 @@ class SqliteYouTubeMeasurement:
                           'measurement_clock_unavailable')
         return measurement_time(int(value * 1000))
 
-    def guard(self, db, scope, actor, *, write=False, draft=False):
+    def guard(self, db, scope, actor, *, write=False, draft=False, at_ms=None):
         generation = self.native._guard(db, scope, actor, 'draft' if draft else 'read', mutation=write)
         if write:
-            latest = db.execute("SELECT inputs,receipt FROM youtube_requests WHERE organization=? AND actor=? AND operation=? "
-                                "AND json_extract(receipt,'$.profile_id')=? AND json_extract(receipt,'$.kind')='clock' ORDER BY rowid DESC LIMIT 1",
+            latest = db.execute("SELECT inputs,receipt, CASE json_extract(receipt,'$.kind') "
+                                "WHEN 'clock' THEN json_extract(receipt,'$.payload.at_ms') "
+                                "ELSE json_extract(receipt,'$.payload.cutoff_ms') END AS saved_at_ms "
+                                "FROM youtube_requests WHERE organization=? AND actor=? AND operation=? "
+                                "AND json_extract(receipt,'$.profile_id')=? "
+                                "AND json_extract(receipt,'$.kind') IN ('clock','snapshot') "
+                                "ORDER BY saved_at_ms DESC,rowid DESC LIMIT 1",
                                 (scope.organization, RECORD_ACTOR, RECORD_OP, scope.profile_id)).fetchone()
             if latest:
                 saved = json.loads(latest['receipt'])
                 measurement_check(digest(saved) == latest['inputs'], 'measurement_record_changed')
-                measurement_check(self.now() >= saved['payload']['at_ms'], 'measurement_clock_regressed')
+                checked_at = self.now() if at_ms is None else measurement_time(at_ms)
+                measurement_check(checked_at >= measurement_time(latest['saved_at_ms']), 'measurement_clock_regressed')
         return generation
 
     @staticmethod
@@ -56,6 +62,17 @@ class SqliteYouTubeMeasurement:
         db.execute('INSERT INTO youtube_requests VALUES(?,?,?,?,?,?)',
                    (scope.organization, RECORD_ACTOR, RECORD_OP, key, digest(record), canonical(record)))
         return payload
+
+    def require_provider_receipt(self, db, scope, native_key, owner):
+        """Account-wide uniqueness under the writer lock, without reading another tenant's payload."""
+        key = self.key('provider-receipt', None, native_key)
+        foreign = db.execute('SELECT 1 FROM youtube_requests WHERE actor=? AND operation=? AND request=? '
+                             'AND organization<>? LIMIT 1',
+                             (RECORD_ACTOR, RECORD_OP, key, scope.organization)).fetchone()
+        measurement_check(foreign is None, 'measurement_provider_receipt_conflict')
+        occupied = self.get(db, scope, 'provider-receipt', native_key, global_key=True)
+        measurement_check(occupied is None or occupied == owner, 'measurement_provider_receipt_conflict')
+        return occupied is not None
 
     def rows(self, db, scope, kind):
         rows = db.execute("SELECT request,inputs,receipt FROM youtube_requests WHERE organization=? AND actor=? AND operation=? "
@@ -99,10 +116,11 @@ class SqliteYouTubeMeasurement:
                                    command['placement_id'], command['creative_version'])
 
     def finish(self, db, scope, actor, generation, floor, *, draft=False):
-        measurement_check(self.guard(db, scope, actor, write=True, draft=draft) == generation,
+        checked_at = self.now()
+        measurement_check(self.guard(db, scope, actor, write=True, draft=draft, at_ms=checked_at) == generation,
                           'measurement_authority_changed')
-        measurement_check(self.now() >= floor, 'measurement_clock_regressed')
-        self.put(db, scope, 'clock', token_hex(16), {'at_ms': self.now()})
+        measurement_check(checked_at >= floor, 'measurement_clock_regressed')
+        self.put(db, scope, 'clock', token_hex(16), {'at_ms': checked_at})
 
     def active(self, db, scope, actor, link, now):
         measurement_check(now < link['expires_at_ms'] and now >= link['created_at_ms']
@@ -245,17 +263,17 @@ class SqliteYouTubeMeasurement:
             measurement_check(value['status'] == 'unknown' or value['occurred_at_ms'] >= dispatch['at_ms'],
                               'provider_time_mismatch')
             stable = {k: v for k, v in value.items() if k != 'observed_at_ms'}
+            native_key = [job['provider'], value['provider_receipt_id']]
+            owner = {'job_id': job_id, 'assignment_id': job['assignment_id'], 'profile_id': scope.profile_id}
+            occupied = self.require_provider_receipt(db, scope, native_key, owner)
             prior = [r for r in self.rows(db, scope, 'result') if r['job_id'] == job_id]
             for saved in prior:
                 original = {k: v for k, v in saved.items() if k not in {'observed_at_ms', 'id'}}
                 if original == stable:
+                    measurement_check(occupied, 'measurement_provider_receipt_conflict')
                     return saved
                 measurement_check(saved['status'] == 'unknown', 'measurement_result_conflict')
-            native_key = [job['provider'], value['provider_receipt_id']]
-            occupied = self.get(db, scope, 'provider-receipt', native_key, global_key=True)
-            owner = {'job_id': job_id, 'assignment_id': job['assignment_id'], 'profile_id': scope.profile_id}
-            measurement_check(occupied is None or occupied == owner, 'measurement_provider_receipt_conflict')
-            if occupied is None:
+            if not occupied:
                 self.put(db, scope, 'provider-receipt', native_key, owner, global_key=True)
             value['id'] = 'ytmr_' + digest(stable)
             self.put(db, scope, 'result', value['id'], value)
@@ -285,6 +303,14 @@ class SqliteYouTubeMeasurement:
                            and day <= a['assigned_at_ms'] < day + DAY_MS]
             jobs = {j['assignment_id']: j for j in self.rows(db, scope, 'job')}
             observations = self.rows(db, scope, 'result')
+            cohort_jobs = {jobs[a['id']]['id']: jobs[a['id']] for a in assignments if a['id'] in jobs}
+            for result in observations:
+                if result['job_id'] in cohort_jobs:
+                    job = cohort_jobs[result['job_id']]
+                    owner = {'job_id': job['id'], 'assignment_id': job['assignment_id'], 'profile_id': scope.profile_id}
+                    measurement_check(self.require_provider_receipt(
+                        db, scope, [job['provider'], result['provider_receipt_id']], owner),
+                        'measurement_provider_receipt_conflict')
             value = measurement_summary(binding, day, assignments, jobs, observations, now, correction=head is not None)
             if head:
                 measurement_check(now >= head['cutoff_ms'] and value['evidence'] != head['evidence'],

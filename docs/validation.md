@@ -7,6 +7,46 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## YouTube measurement review corrections, 28 November 2026
+
+Review base `799058c`. Both findings reproduced with temporary SQLite stores
+and fake providers. A clock change between the checked value and stored value
+allowed a backdated arrival; one shared provider/account receipt also acquired
+owners in two organizations.
+
+Finalization now captures one timestamp, checks that same value against the
+operation and highest stored clock/snapshot floor, and persists it unchanged.
+Preserved snapshot cutoffs fence lower clock floors saved by an older writer.
+No historical record is rewritten.
+
+Receipt ownership is checked across organizations in the shared application
+store under the same writer transaction that records the observation. The
+cross-organization query returns existence only. Conflicts contain no foreign
+IDs or payloads. Exact observation replay and new snapshot certification also
+reject colliding older claims, while historical receipts/snapshots remain
+inspectable. Distinct receipts from the same account remain usable.
+
+The six added regressions cover clock drift at commit, legacy corrupt floors,
+cross-organization reuse with a positive distinct-receipt control, competing
+claims, claim rollback and existing duplicate history. All 39 measurement tests
+pass with network access denied and zero network attempts. Three targeted
+mutations restoring the faulty behavior are detected.
+
+The full backend attempt ran 1,378 collected cases: 1,359 passed and all 19
+ranking-evaluator cases refused to start because the source changed after their
+module was imported. The source guard was preserved. After freezing source,
+the final combined run passed all 79 measurement, architecture and ranking
+tests, including the later-added compatibility case. Architecture remains
+262 modules with zero exceptions.
+
+All five final boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. Its source fingerprint is
+`1d2d2a1f961f065ffc245798405ab00b0201c7b43a11be31d72ecee5d683c209`.
+The local rehearsal preserves both snapshots with zero repeat submissions.
+Attributable logs and red/green regressions are retained under
+`.local/measurement-review-fixes/`. No live providers, participant collection,
+deployment or frontend changes were involved.
+
 ## YouTube trusted measurement foundation, 28 November 2026
 
 Base: merged PR #154 at `e56dca12f8dca4d1dc7e371992036a5a922404ac`.
