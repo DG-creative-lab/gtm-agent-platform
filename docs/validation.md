@@ -7,6 +7,50 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## YouTube trusted measurement foundation, 28 November 2026
+
+Base: merged PR #154 at `e56dca12f8dca4d1dc7e371992036a5a922404ac`.
+The private local API binds rehearsal links, server-issued assignments and
+requested demo jobs to exact native campaign/context/creative/reward/policy
+lineage. It reuses immutable YouTube journal records without changing schema 28.
+Ordinary workspace routes, tools, workers and postal learning remain unchanged.
+
+Current authority, source revision/assets, link expiry/revocation and a durable
+clock floor fence new work. Exact requests and semantic visit/job/receipt
+identities prevent duplicate support or submission. Reservation/dispatch records
+precede the fake provider effect. A hard-exit regression recovers provider
+acceptance by observation in another process, with no repeat submission.
+
+The complete mature cell/day includes every link and actor generation under
+the same input/cell policy. Unknown outcomes never become zeros or selected-case
+rates. First snapshots respect ingestion grace; late results need an explicit
+immutable correction. All support is rehearsal-only, with no participant rate,
+posterior update or acquisition-efficiency estimate.
+
+Review reproduced an unreadable-output error: it counted a failed outcome and
+blocked a later complete read of the same provider receipt. The final version
+keeps it unknown with `output_unverified`, preserves receipt ownership, and
+permits verification to resolve the same job. Conclusive provider failures remain
+known negatives; terminal contradictions remain rejected.
+
+The full backend run passed all 1,373 tests before that final private-path
+correction. Final verification then passed all 33 measurement tests, 40
+architecture/ranking tests, all seven targeted semantic mutations and the
+five integrated boundary cases. Architecture classifies 262 modules with zero
+exceptions. The final rehearsal and boundary gate record zero network attempts.
+Historical evaluation bytes remain unchanged and source attribution is stable.
+The boundary source fingerprint is
+`916d092075d2f4a2abc1c475a006a92f78b589db3d0c294660e3ef2031285be8`.
+
+The rehearsal produces `S=1,F=1,U=1,N=3` with no point rate and 1/3 to 2/3
+bounds, then a separate corrected snapshot `S=2,F=1,U=0,N=3`. Fresh-process
+inspection preserves both and adds zero submissions. Ignored local evidence
+lives under `.local/measurement-verification/`. No live provider calls,
+participant collection, deployment or browser verification was performed;
+frontend files are unchanged. #133 remains open for actual generated-product
+delivery, trusted hosted ingress and reviewed learning reuse.
+See [the measurement contract and local command](youtube-measurement.md).
+
 ## Company-context creation and compatibility migration, 27 November 2026
 
 Normal new workspace conversations use `company-context/v2`. New campaign opens

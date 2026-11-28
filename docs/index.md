@@ -31,6 +31,7 @@ or a second feature roadmap.
 | Rehearse email and human-call sequences | [Conversational sequences](conversational-sequences.md), [sequence simulation](sequence-simulation.md), [sequence review](sequence-review.md), [channel content](channel-content.md) |
 | Prepare, review and manually export a YouTube draft | [YouTube preparation](youtube-preparation.md) |
 | Inspect contextual recommendation and model-evaluation tools | [YouTube contextual benchmark](youtube-contextual-benchmark.md) |
+| Rehearse trusted demo-task assignments and missing-outcome measurement | [YouTube measurement foundation](youtube-measurement.md) |
 | Understand synthetic learning and recorded external results | [Learning](learning.md), [external outcomes registry](external-outcomes.md) |
 
 The YouTube benchmark and external outcomes registry are separate capabilities,

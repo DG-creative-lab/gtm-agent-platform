@@ -41,6 +41,16 @@ The [local checkpoint adapter](workspace-checkpoints.md) uses the same root lock
 
 ## Module ownership
 
+The [YouTube measurement foundation](youtube-measurement.md) keeps task, reward,
+cohort and missing-outcome policy in `youtube`. Narrow ports separate native
+transactional storage from the fake task provider and bounded output verifier.
+The SQLite adapter uses disjoint immutable YouTube journal records; schema 28
+and old requests remain unchanged. Bootstrap explicitly composes this private
+local rehearsal. Workspace HTTP routes, model tools and ordinary workers gain
+no observation or generation capability. No shared/postal learner consumes its
+rehearsal counts. First snapshots respect ingestion grace; late results require
+an explicit immutable correction. Read-only reconciliation cannot resubmit jobs.
+
 The first [offline contextual benchmark](youtube-contextual-benchmark.md) adds
 a YouTube-owned read-only recommendation service and pure allocation/evidence
 rules. Bootstrap injects bundled candidate data and optional authored ranking
