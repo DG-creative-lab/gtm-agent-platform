@@ -9,6 +9,8 @@ from acquisition.youtube import (identity, fields, measurement_check, measuremen
 
 RECORD_ACTOR = '__youtube_measurement_v1__'
 RECORD_OP = 'youtube.measurement.record.v1'
+RECORD_LIMITS = {'link': 1000, 'assignment': 10000, 'job': 10000,
+                 'result': 10000, 'snapshot': 10000}
 
 
 class SqliteYouTubeMeasurement:
@@ -56,6 +58,11 @@ class SqliteYouTubeMeasurement:
         return record['payload']
 
     def put(self, db, scope, kind, value, payload, *, global_key=False):
+        if kind in RECORD_LIMITS:
+            count = db.execute("SELECT COUNT(*) FROM youtube_requests WHERE organization=? AND actor=? AND operation=? "
+                               "AND json_extract(receipt,'$.profile_id')=? AND json_extract(receipt,'$.kind')=?",
+                               (scope.organization, RECORD_ACTOR, RECORD_OP, scope.profile_id, kind)).fetchone()[0]
+            measurement_check(count < RECORD_LIMITS[kind], 'measurement_capacity_exhausted')
         key = self.key(kind, None if global_key else scope.profile_id, value)
         record = {'schema': 'youtube-measurement-record/v1', 'organization': scope.organization,
                   'profile_id': scope.profile_id, 'kind': kind, 'key': key, 'payload': payload}
@@ -75,10 +82,12 @@ class SqliteYouTubeMeasurement:
         return occupied is not None
 
     def rows(self, db, scope, kind):
+        measurement_check(kind in RECORD_LIMITS, 'measurement_kind_unavailable')
+        limit = RECORD_LIMITS[kind]
         rows = db.execute("SELECT request,inputs,receipt FROM youtube_requests WHERE organization=? AND actor=? AND operation=? "
-                          "AND json_extract(receipt,'$.profile_id')=? AND json_extract(receipt,'$.kind')=? ORDER BY rowid LIMIT 10001",
-                          (scope.organization, RECORD_ACTOR, RECORD_OP, scope.profile_id, kind)).fetchall()
-        measurement_check(len(rows) <= 10000, 'measurement_capacity_exhausted')
+                          "AND json_extract(receipt,'$.profile_id')=? AND json_extract(receipt,'$.kind')=? ORDER BY rowid LIMIT ?",
+                          (scope.organization, RECORD_ACTOR, RECORD_OP, scope.profile_id, kind, limit + 1)).fetchall()
+        measurement_check(len(rows) <= limit, 'measurement_capacity_exhausted')
         result = []
         for row in rows:
             value = json.loads(row['receipt'])
@@ -140,7 +149,7 @@ class SqliteYouTubeMeasurement:
             if old is not None:
                 return old
             now = self.now()
-            measurement_check(len(self.rows(db, scope, 'link')) < 1000, 'measurement_capacity_exhausted')
+            measurement_check(len(self.rows(db, scope, 'link')) < RECORD_LIMITS['link'], 'measurement_capacity_exhausted')
             binding = self.binding(db, scope, actor, command)
             result = {'id': 'ytml_' + token_hex(16), 'binding': binding, 'created_at_ms': now,
                       'expires_at_ms': now + DAY_MS, 'mode': 'LOCAL_FAKE_PROVIDER_REHEARSAL',
@@ -181,7 +190,7 @@ class SqliteYouTubeMeasurement:
             result = self.get(db, scope, 'visit', visit)
             if result is None:
                 self.active(db, scope, actor, link, now)
-                measurement_check(len(self.rows(db, scope, 'assignment')) < 10000, 'measurement_capacity_exhausted')
+                measurement_check(len(self.rows(db, scope, 'assignment')) < RECORD_LIMITS['assignment'], 'measurement_capacity_exhausted')
                 result = {'id': 'ytma_' + token_hex(16), 'binding': link['binding'], 'link_id': link['id'],
                           'assigned_at_ms': now, 'source': 'rehearsal'}
                 self.put(db, scope, 'assignment', result['id'], result)

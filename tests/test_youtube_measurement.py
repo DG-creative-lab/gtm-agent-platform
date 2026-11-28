@@ -804,6 +804,137 @@ print(json.dumps({'snapshot':app.read('snapshot',sys.argv[3]),'calls':app.provid
         self.assertEqual(self.rows(), before)
         self.assertEqual(self.app.read('snapshot', saved['id']), saved)
 
+    def seed_measurement_records(self, records):
+        """Seed valid historical journal envelopes in one real SQLite transaction."""
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_ACTOR, RECORD_OP
+        from acquisition.contracts import digest
+        scope = self.app.scope
+        values = []
+        for kind, key, payload, account_key in records:
+            request = kind + ':' + digest({'profile': None if account_key else scope.profile_id, 'value': key})
+            record = {'schema': 'youtube-measurement-record/v1', 'organization': scope.organization,
+                      'profile_id': scope.profile_id, 'kind': kind, 'key': request, 'payload': payload}
+            values.append((scope.organization, RECORD_ACTOR, RECORD_OP, request, digest(record), canonical(record)))
+        with self.app.store.database.transaction() as db:
+            db.executemany('INSERT INTO youtube_requests VALUES(?,?,?,?,?,?)', values)
+
+    def test_result_capacity_rejects_overflow_atomically_and_preserves_replays_and_reads(self):
+        from acquisition.contracts import digest
+        link = self.link()
+        assignment = self.arrive(link)
+        with patch.object(self.provider, 'submit', side_effect=TimeoutError):
+            job = self.sample(assignment)
+        initial = job['observations'][0]
+        records = []
+        owner = {'job_id': job['id'], 'assignment_id': assignment['id'], 'profile_id': self.app.scope.profile_id}
+        for index in range(9999):
+            stable = {k: v for k, v in initial.items() if k not in {'id', 'observed_at_ms'}}
+            stable['provider_receipt_id'] = 'pending-' + str(index)
+            value = stable | {'id': 'ytmr_' + digest(stable), 'observed_at_ms': initial['observed_at_ms']}
+            records.append(('provider-receipt', [job['provider'], stable['provider_receipt_id']], owner, True))
+            records.append(('result', value['id'], value, False))
+        self.seed_measurement_records(records)
+        before = self.rows()
+        self.provider.results[job['id']] = {'job_id': job['id'], 'receipt_id': 'next-result-at-capacity',
+            'status': 'succeeded', 'occurred_at_ms': job['requested_at_ms'], 'content': self.provider.wav()}
+        with self.assertRaises(YouTubeError) as denied:
+            self.app.reconcile(job['id'])
+        self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+        self.assertEqual(self.rows(), before)
+        readable = self.app.read('job', job['id'])
+        self.assertEqual(len(readable['observations']), 10000)
+        self.assertEqual(readable['execution_status'], 'unknown')
+        self.provider.results[job['id']] = {'job_id': job['id'], 'receipt_id': initial['provider_receipt_id'],
+            'status': 'unknown', 'occurred_at_ms': job['requested_at_ms'], 'content': None}
+        self.assertEqual(self.app.reconcile(job['id']), readable)
+        self.assertEqual(self.rows(), before)
+        self.mature()
+        snapshot = self.snapshot(link)
+        self.assertEqual(snapshot['counts'], {'S': 0, 'F': 0, 'U': 1, 'N': 1})
+        self.assertIsNone(snapshot['rehearsal_rate'])
+        other, _, _, other_assignment = self.other_organization_measurement('capacity-is-independent')
+        self.assertEqual(other.request_sample({'request_id': 'sample', 'assignment_id': other_assignment['id'],
+                                               'text': 'An independent authored task'})['execution_status'], 'succeeded')
+
+    def test_scanned_record_kinds_reject_the_next_append_and_allow_replay_at_capacity(self):
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        for kind in ('link', 'assignment', 'job', 'snapshot'):
+            with self.subTest(kind=kind):
+                app, provider, link, assignment = self.other_organization_measurement('capacity-' + kind)
+                with patch.dict(RECORD_LIMITS, {kind: 2}):
+                    if kind == 'link':
+                        command = self.link_command | {'campaign_id': link['binding']['campaign_id'], 'request_id': 'second'}
+                        expected = app.create_link(command)
+                        replay = lambda: app.create_link(command)
+                        overflow = lambda: app.create_link(command | {'request_id': 'third'})
+                        object_kind = 'link'
+                    elif kind == 'assignment':
+                        command = {'request_id': 'second', 'link_id': link['id'], 'visit_id': 'second'}
+                        expected = app.arrive(command)
+                        replay = lambda: app.arrive(command)
+                        overflow = lambda: app.arrive(command | {'request_id': 'third', 'visit_id': 'third'})
+                        object_kind = 'assignment'
+                    elif kind == 'job':
+                        second = app.arrive({'request_id': 'second', 'link_id': link['id'], 'visit_id': 'second'})
+                        third = app.arrive({'request_id': 'third', 'link_id': link['id'], 'visit_id': 'third'})
+                        app.request_sample({'request_id': 'first-job', 'assignment_id': assignment['id'], 'text': 'First'})
+                        command = {'request_id': 'second-job', 'assignment_id': second['id'], 'text': 'Second'}
+                        expected = app.request_sample(command)
+                        replay = lambda: app.request_sample(command)
+                        overflow = lambda: app.request_sample({'request_id': 'third-job',
+                                                               'assignment_id': third['id'], 'text': 'Third'})
+                        object_kind = 'job'
+                    else:
+                        self.mature()
+                        command = {'request_id': 'first', 'link_id': link['id'],
+                                   'day_start_ms': self.day, 'supersedes': None}
+                        expected = app.snapshot(command)
+                        app.snapshot(command | {'request_id': 'second', 'day_start_ms': self.day - DAY_MS})
+                        replay = lambda: app.snapshot(command)
+                        overflow = lambda: app.snapshot(command | {'request_id': 'third',
+                                                                  'day_start_ms': self.day - 2 * DAY_MS})
+                        object_kind = 'snapshot'
+                    self.assertEqual(replay(), expected)
+                    before, calls = self.rows(), list(provider.calls)
+                    with self.assertRaises(YouTubeError) as denied:
+                        overflow()
+                    self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+                    self.assertEqual(self.rows(), before)
+                    self.assertEqual(provider.calls, calls)
+                    self.assertEqual(app.read(object_kind, expected['id']), expected)
+
+    def test_competing_observations_cannot_overbook_the_last_result_slot(self):
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        link = self.link()
+        assignments = [self.arrive(link, key=key) for key in ('first', 'second')]
+        jobs = []
+        for index, assignment in enumerate(assignments):
+            with patch.object(self.app, 'record', side_effect=OSError('Authored response loss')):
+                with self.assertRaises(OSError):
+                    self.sample(assignment, key='sample-' + str(index))
+            jobs.append(self.sample(assignment, key='replay-' + str(index)))
+        with patch.dict(RECORD_LIMITS, {'result': 1}):
+            def observe(job):
+                try:
+                    self.app.reconcile(job['id'])
+                    return 'accepted'
+                except YouTubeError as error:
+                    return error.code
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(observe, jobs))
+            self.assertEqual(sorted(results), ['accepted', 'measurement_capacity_exhausted'])
+            states = [self.app.read('job', job['id']) for job in jobs]
+            self.assertEqual(sorted(j['execution_status'] for j in states), ['succeeded', 'unknown'])
+            winner = next(j for j in states if j['execution_status'] == 'succeeded')
+            before = self.rows()
+            self.assertEqual(self.app.reconcile(winner['id']), winner)
+            self.assertEqual(self.rows(), before)
+            self.mature()
+            snapshot = self.snapshot(link)
+            self.assertEqual(snapshot['counts'], {'S': 1, 'F': 0, 'U': 1, 'N': 2})
+            self.assertIsNone(snapshot['rehearsal_rate'])
+        self.assertEqual(len(self.provider.calls), 2)
+
     def test_empty_mature_manifest_has_no_rate_or_bounds(self):
         link = self.link()
         self.mature()

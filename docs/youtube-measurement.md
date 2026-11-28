@@ -51,8 +51,12 @@ Existing append-only `youtube_requests` rows retain namespaced measurement
 records and exact command receipts. Their original update/delete/replacement
 guards also protect these records. Schema 28 and all historical payloads remain
 unchanged. This is deliberately local and bounded: 1,000 link grants and 10,000
-assignment/evidence records per scoped kind. It is not a multi-worker or
-high-volume collection claim.
+records each for assignments, jobs, results and snapshots per organization/profile.
+The writer checks capacity inside the insertion transaction. At the limit,
+existing records remain readable and exact replays remain available; a new
+append fails atomically, including any related receipt claim. Reads never
+silently truncate evidence. Existing over-limit journals are not pruned or
+rewritten. This is not a multi-worker or high-volume collection claim.
 
 ## Frozen identity and authority
 

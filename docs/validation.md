@@ -7,6 +7,34 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## YouTube measurement capacity correction, 28 November 2026
+
+Review base `357a4c9`. With 10,000 valid unknown result records for one job,
+reconciliation committed another result, receipt claim and clock record before
+its response failed. The red regression detects all three unexpected writes.
+
+The shared journal insertion path now checks each enumerated kind's capacity
+inside the SQLite writer transaction. Links retain their 1,000-record limit;
+assignments, jobs, results and snapshots each retain a 10,000-record limit per
+organization/profile. Rejection rolls back related writes. Exact replays bypass
+new-record admission, and inclusive readers remain usable at the limit. No
+historical records are deleted, rewritten or silently omitted.
+
+The three added regressions cover the real 10,000-result boundary with readable
+jobs and mature snapshots, exact replays, independent organizations, all other
+enumerated kinds and competing observations for the final result slot. All 42
+measurement tests and the full 1,382-test backend suite pass. Architecture
+classifies 262 modules with zero exceptions; `git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`9b5efc424f4abf9ae52e2581110fc1bcb7ae86194217a06301646ac48dbb43c6`.
+Attributable red/green logs and the boundary report remain under the ignored
+`.local/measurement-capacity-fix/` directory. Verification used temporary stores
+and fake providers. No live provider calls, participant collection, deployment,
+schema migration or frontend changes were involved. Existing over-limit journals
+are not repaired by this admission fix.
+
 ## YouTube measurement review corrections, 28 November 2026
 
 Review base `799058c`. Both findings reproduced with temporary SQLite stores
