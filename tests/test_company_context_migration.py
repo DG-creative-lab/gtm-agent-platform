@@ -109,7 +109,7 @@ class CompanyContextMigrationTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT * FROM conversations').fetchall(),original)
         Database(path)
         with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
             self.assertEqual(db.execute('SELECT organization,id,request_id,title,revision,created_at FROM conversations').fetchall(),original)
             self.assertEqual(db.execute('SELECT product_contract FROM conversations').fetchone()[0],LEGACY_COMPANY_CONTRACT)
         self.assertEqual(build(path).conversations.view('one',old['id'])['id'],old['id'])

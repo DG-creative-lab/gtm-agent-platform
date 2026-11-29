@@ -94,6 +94,7 @@ same screen or the same model route.
 | Synthetic learning | Mature complete postal cohorts and advisory memory for a separately reviewed follow-up | Repeated businesses cannot create new independent support; synthetic outcomes stay synthetic |
 | External outcomes registry | Python API/CLI and local Learning workspace register original postal/email assignments and import operator-attested reports; new browser registrations bind saved company/brief revisions; complete mature cohorts yield separate advisory Bayesian results | No authenticated provider feed or automatic model-memory integration |
 | Storage and hosted preparation | Local SQLite default; native remote libSQL adapter and bounded operator-only synthetic preparation entry point | This is not the complete hosted visitor workspace or multi-worker release |
+| Gateplane access consumer | Opt-in local/test ASGI intake and recorded-outcomes API with current human/workspace decisions and immutable store mappings | Hosted login, tester invitations, React/remote composition, generation and queued-work access are still gated; see [tester access](tester-access.md) |
 | Agentic commerce | Accepted platform direction and a separate source application to assess | No migrated commerce capability in this repository |
 
 The operating contracts and examples live in the [documentation index](index.md).

@@ -80,6 +80,8 @@ def standard_import_allowed(role, module, symbol):
         modules['mimetypes'] = {'guess_type'}
         modules['contextlib'] = modules['contextlib'] | {'ExitStack'}
         modules['threading'] = modules['threading'] | {'Thread', 'Event'}
+        # ASGI body deadlines and off-loop calls into the synchronous product API.
+        modules['asyncio'] = {'to_thread', 'wait_for'}
     if module in symbols:
         return symbol in symbols[module]
     if module in modules and (symbol is None or symbol in modules[module]):

@@ -434,7 +434,7 @@ class Database:
                 require_live_root(self.path)
             with self.connect() as connection:
                 version = connection.execute('PRAGMA user_version').fetchone()[0]
-                if version not in {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28}:
+                if version not in {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}:
                     raise ValueError('Unsupported application schema for checkpoint inspection')
                 self._validate_workspace_schema(connection)
                 if version >= 17:
@@ -472,6 +472,9 @@ class Database:
                         if version >= 28:
                             from .company_contexts import validate_company_context_schema
                             validate_company_context_schema(connection)
+                            if version >= 29:
+                                from .tester_access import validate_schema
+                                validate_schema(connection)
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize(verified_admissions, clock, fixture_execution)
@@ -483,7 +486,7 @@ class Database:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if fixture_execution and (version != 0 or connection.execute('SELECT 1 FROM sqlite_schema LIMIT 1').fetchone()):
                 raise Conflict('Fixture execution requires a fresh application store')
-            if not 0 <= version <= 28:
+            if not 0 <= version <= 29:
                 raise ValueError(f"Unsupported database schema {version}")
             if (verified_admissions and version < 10
                     and connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone()
@@ -595,6 +598,11 @@ class Database:
             if version < 28:
                 self._apply_migration(connection, company_context_migration(connection))
             validate_company_context_schema(connection)
+            if version < 29:
+                from .tester_access import SCHEMA as TESTER_ACCESS
+                self._apply_migration(connection, TESTER_ACCESS)
+            from .tester_access import validate_schema as validate_tester_access
+            validate_tester_access(connection)
             if verified_admissions:
                 # Seal under the same write lock that skipped legacy recovery.
                 from .admission_guard import seal_legacy_writes
@@ -664,7 +672,7 @@ class Database:
         database=cls.__new__(cls);database.path=Path(path)
         if not database.path.is_file():raise ValueError('Authoritative application store is unavailable')
         with database.connect() as db:
-            if db.execute('PRAGMA user_version').fetchone()[0] not in {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28}:
+            if db.execute('PRAGMA user_version').fetchone()[0] not in {14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29}:
                 raise ValueError('Migrate the authoritative application store before workspace access')
         return database
 

@@ -7,6 +7,50 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## Gateplane tester consumer, 29 November 2026
+
+The [consumer contract](tester-access.md) implements an opt-in local/test API for
+company/brief drafts and recorded outcomes. It does not activate hosted access.
+Gateplane current human/workspace decisions intersect with native organization,
+store, operator, revision, preview and learning checks. Schema 29 durably pins
+workspace ownership; startup/login/replay cannot provision or retarget it.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Client identity/roles/IDs cannot cross organizations | Two scopes in one real SQLite store reject foreign credentials and guessed object IDs; exact actor comes from Gateplane context |
+| Revocation/outage at commit cannot leave staged results or receipts | Draft and native outcome audit fault cases observe zero committed rows |
+| A delayed decision cannot authorize a later commit | SQLite COMMIT checks the monotonic/wall-clock decision window after an injected scheduling delay |
+| A historical result cannot renew authority | Revoked receipt/download/replay fails; recovery after restored access returns the one original result |
+| Startup/configuration cannot retarget saved data | Durable tuple/store/provenance binding rejects changed tenant, issuer and organization; SQL update/delete/replacement guards reject edits |
+| Migration interruption preserves historical bytes | Injected failure after v29 DDL retains v28, original intake receipts and absent new table; retry migrates atomically |
+| Unsupported capabilities and decisions never execute product work | Unknown effects/versions/obligations, substituted hashes/actors/targets and expired decisions reject; no model/run rows |
+
+The focused storage portfolio passed 47 tests: 18 access tests plus existing
+initialization and remote-storage conformance. The final access/company-context
+portfolio passed 33 tests. Three disposable semantic mutations were detected:
+omitting the remote commit check, ignoring input-hash substitution and bypassing
+the actual-COMMIT deadline check. These are 3/3 selected mutations, not a claim
+about the full failure space. Counterfeit decision cases cover 15 selected
+changes, context cases cover five, and the bounded HTTP ambiguity cases cover
+four header configurations plus duplicate JSON, query proof and body size.
+
+An independent opt-in check executes unmodified Gateplane commit
+`1c90e996aa137ae35186989328ee9d9db29e0314` over real HTTP and disposable migrated
+PostgreSQL, then calls native product SQLite through the consumer. A synthetic
+signed RSA/JWKS/introspection fixture supplies identity proof. It verifies a
+bound non-primary tenant, ignored admin/tenant token claims, current write
+permissions, one original native receipt after replay and SQL membership
+revocation blocking later reads. The report retains source hashes; live OIDC,
+BFF login, managed Turso, cloud activation and provider effects are excluded.
+
+Full-suite and integrated-boundary results are recorded with the final
+commit-bound evidence after source freeze. Gateplane and product commits are not
+cross-database atomic; revocation after the last authority snapshot can race
+inside the remaining decision window, at most five seconds. Per-channel evidence
+filtering, hosted UI/storage composition, queued work, finite invitation access
+and operational restore remain explicit release gates. No deployment or paid
+model call is authorized or evidenced by these tests.
+
 ## Portable outcomes browser evidence, 28 November 2026
 
 PR #155's first [interface partition 2 run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46174098430/job/141068831881)

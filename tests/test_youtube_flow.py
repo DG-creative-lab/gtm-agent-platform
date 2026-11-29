@@ -376,7 +376,7 @@ class YouTubeFlowTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT * FROM conversation_messages').fetchall(), before)
         Database(path)
         with sqlite3.connect(path) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 29)
             self.assertEqual(db.execute('SELECT * FROM conversation_messages').fetchall(), before)
 
     def test_plural_channel_requests_clarify_without_admitting_youtube_work(self):
@@ -437,7 +437,7 @@ class YouTubeFlowTests(unittest.TestCase):
         current = self.open()
         self.assertEqual(current.campaigns.command('export', command)['result'], original['result'])
         with current.campaigns.store.database.connect() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 29)
             self.assertEqual(db.execute('SELECT id FROM application_store_identity').fetchone()[0], identity)
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
 
@@ -483,7 +483,7 @@ class YouTubeFlowTests(unittest.TestCase):
                          'content': 'Prepare YouTube placements', 'draft_permission': 'placements'})
         self.assertIsNotNone(youtube.campaigns.interactions(chat)[0]['campaign_id'])
         with youtube.campaigns.store.database.connect() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 29)
             self.assertEqual([tuple(row) for row in db.execute('SELECT * FROM intake_planning_sources')], source)
 
     def test_published_youtube_schema26_and_reviewed_intake_coexist_after_atomic_upgrade(self):
@@ -522,7 +522,7 @@ class YouTubeFlowTests(unittest.TestCase):
         self.assertEqual(reviewed['context']['selected_inputs']['company_name'],'Different supplied company')
         self.assertEqual(reviewed['context']['authority'],'none')
         with intake.store.database.connect() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
             self.assertEqual({t:[tuple(r) for r in db.execute('SELECT * FROM '+t)] for t in tables},before)
             self.assertEqual(db.execute('SELECT count(*) FROM model_calls').fetchone()[0],0)
         reopened=self.open()

@@ -3,3 +3,5 @@ from .ports import WorkspaceControlStore, WorkspaceStorageFaults, WorkspaceStora
 from .state import WorkspaceStateAccess
 from .ports import WorkspaceApplications, WorkspaceModelSessions, ModelSelectionRejected, ModelSessionExpired
 from .service import Workspace, MonitoringRejected
+from .intake import WorkspaceIntake
+from .outcomes import WorkspaceOutcomes
