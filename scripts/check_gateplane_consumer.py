@@ -108,8 +108,11 @@ async def prove(gateplane, output, temp):
                 payload={'payload':{'request_id':'original','id':None,'expected_revision':0,'draft':{'company_name':'Authored fixture'}}}
                 async def command(operation, arguments):
                     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=consumer),base_url='https://tester.example.test') as client:
-                        response=await client.post('/api/tester/commands',json={'operation':operation,'arguments':arguments},
-                            headers={'Origin':'https://tester.example.test','Authorization':'Bearer '+token})
+                        headers={'Origin':'https://tester.example.test','Authorization':'Bearer '+token}
+                        context=await client.post('/api/tester/context',json={'operation':operation},headers=headers)
+                        if context.status_code!=200:return context.status_code,context.json()
+                        response=await client.post('/api/tester/commands',json={'operation':operation,'arguments':arguments,
+                            'expected_scope':context.json()['scope_id']},headers=headers)
                         return response.status_code, response.json()
                 status,saved=await command('companies.save',payload)
                 assert status==200, ('native save status',status)

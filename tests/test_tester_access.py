@@ -100,15 +100,20 @@ class Peer:
         return 200, result
 
 
-async def asgi_request(app, token, operation, arguments, *, raw=None, headers=None, path='/api/tester/commands', query=b''):
-    output = []
-    async def receive():
-        return {'type': 'http.request', 'body': raw if raw is not None else encoded({'operation':operation,'arguments':arguments})}
-    async def send(value):output.append(value)
+async def asgi_request(app, token, operation, arguments, *, raw=None, headers=None, path='/api/tester/commands', query=b'', expected_scope=None):
     base = [(b'host', b'tester.example.test'),(b'origin',b'https://tester.example.test'),
         (b'content-type', b'application/json'), (b'authorization', ('Bearer ' + token).encode())]
-    await app({'type':'http','method':'POST','path':path,'query_string':query,'headers':base if headers is None else headers}, receive, send)
-    return output[0]['status'], json.loads(output[1]['body'])
+    async def submit(target, body):
+        output=[]
+        async def receive():return {'type':'http.request','body':body}
+        async def send(value):output.append(value)
+        await app({'type':'http','method':'POST','path':target,'query_string':query,'headers':base if headers is None else headers},receive,send)
+        return output[0]['status'],json.loads(output[1]['body'])
+    if expected_scope is None and raw is None and headers is None and not query and path=='/api/tester/commands':
+        status,context=await submit('/api/tester/context',encoded({'operation':operation}))
+        if status!=200:return status,context
+        expected_scope=context['scope_id']
+    return await submit(path,raw if raw is not None else encoded({'operation':operation,'arguments':arguments,'expected_scope':expected_scope}))
 
 
 class TesterAccessTests(unittest.TestCase):
@@ -234,6 +239,24 @@ print(json.dumps({'status':status,'value':value}))'''
         self.assertEqual(sorted(v['replayed'] for _,v in results),[False,True])
         self.assertEqual(self.count('intake_requests'),1)
         self.assertEqual(self.count('intake_company_revisions'),1)
+
+    def test_original_context_survives_restart_and_rejects_workspace_or_actor_switch(self):
+        status,context=asyncio.run(asgi_request(self.apps['a'],'human-a','companies.save',{},
+            path='/api/tester/context',raw=encoded({'operation':'companies.save'})))
+        self.assertEqual(status,200,context)
+        data={'payload':{'request_id':'uncertain','id':None,'expected_revision':0,'draft':{'company_name':'Original'}}}
+        status,original=self.call('companies.save',data,expected_scope=context['scope_id']);self.assertEqual(status,200,original)
+        # Both target workspaces are legitimately provisioned, but a retry may
+        # not silently become a different workspace's new request.
+        self.assertEqual(self.call('companies.save',data,'b',expected_scope=context['scope_id'])[0],409)
+        peer=copy.deepcopy(self.peer.tokens['human-a']);peer['actor']['principal_id']='another-authorized-human'
+        self.peer.tokens['human-peer']=peer
+        self.assertEqual(self.call('companies.save',data,token='human-peer',expected_scope=context['scope_id'])[0],409)
+        self.apps['a']=self.compose('a')
+        status,retry=self.call('companies.save',data,expected_scope=context['scope_id'])
+        self.assertEqual(status,200,retry);self.assertTrue(retry['replayed'])
+        self.assertEqual(retry['snapshot'],original['snapshot'])
+        self.assertEqual(self.count('intake_requests'),1)
 
     def test_revocation_while_waiting_for_writer_lock_blocks_queued_save(self):
         admitted=threading.Event()

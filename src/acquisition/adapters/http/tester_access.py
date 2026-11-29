@@ -46,7 +46,7 @@ class TesterASGI:
             return
         status, result = 400, {'error': 'invalid_request'}
         try:
-            if scope['method'] != 'POST' or scope['path'] != '/api/tester/commands' or scope.get('query_string', b''):
+            if scope['method'] != 'POST' or scope['path'] not in {'/api/tester/commands', '/api/tester/context'} or scope.get('query_string', b''):
                 raise NotFound()
             headers = {}
             for name, value in scope['headers']:
@@ -79,9 +79,13 @@ class TesterASGI:
                 if not message.get('more_body', False):
                     break
             body = parse_request(b''.join(parts))
-            if type(body) is not dict or set(body) != {'operation', 'arguments'}:
+            context = scope['path'] == '/api/tester/context'
+            if type(body) is not dict or set(body) != ({'operation'} if context else {'operation', 'arguments', 'expected_scope'}):
                 raise ValueError()
-            result = await to_thread(self.application.execute, auth[7:], body['operation'], body['arguments'])
+            if context:
+                result = await to_thread(self.application.context, auth[7:], body['operation'])
+            else:
+                result = await to_thread(self.application.execute, auth[7:], body['operation'], body['arguments'], body['expected_scope'])
             status = 200
         except InvalidCredential:
             status, result = 401, {'error': 'invalid_credential', 'recovery': 'reconcile_original_request'}

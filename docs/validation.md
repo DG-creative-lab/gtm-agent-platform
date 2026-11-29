@@ -21,13 +21,14 @@ workspace ownership; startup/login/replay cannot provision or retarget it.
 | Revocation/outage at commit cannot leave staged results or receipts | Draft and native outcome audit fault cases observe zero committed rows |
 | A delayed decision cannot authorize a later commit | SQLite COMMIT checks the monotonic/wall-clock decision window after an injected scheduling delay |
 | A historical result cannot renew authority | Revoked receipt/download/replay fails; recovery after restored access returns the one original result |
+| An uncertain request cannot move into a new scope | The original server-derived context ID survives restart; switching to another authorized workspace or actor conflicts before native dispatch |
 | Startup/configuration cannot retarget saved data | Durable tuple/store/provenance binding rejects changed tenant, issuer and organization; SQL update/delete/replacement guards reject edits |
 | Migration interruption preserves historical bytes | Injected failure after v29 DDL retains v28, original intake receipts and absent new table; retry migrates atomically |
 | Unsupported capabilities and decisions never execute product work | Unknown effects/versions/obligations, substituted hashes/actors/targets and expired decisions reject; no model/run rows |
 
-The focused storage portfolio passed 47 tests: 18 access tests plus existing
-initialization and remote-storage conformance. The final access/company-context
-portfolio passed 33 tests. Three disposable semantic mutations were detected:
+The focused access suite passes 21 tests, including two bounded concurrent
+request schedules. Existing initialization, remote-storage, checkpoint and legacy
+migration suites also passed focused verification. Three disposable semantic mutations were detected:
 omitting the remote commit check, ignoring input-hash substitution and bypassing
 the actual-COMMIT deadline check. These are 3/3 selected mutations, not a claim
 about the full failure space. Counterfeit decision cases cover 15 selected

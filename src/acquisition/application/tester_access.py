@@ -26,6 +26,7 @@ class InvalidCredential(AccessDenied):
 
 class TesterAuthority(Protocol):
     def context(self, credential: str, capability: str) -> dict: ...
+    def scope_id(self, principal: dict) -> str: ...
     def authorize(self, credential: str, principal: dict, operation: str,
                   arguments: dict, effect: str) -> Callable[[], None]: ...
 
@@ -68,11 +69,20 @@ class TesterAccess:
     def __init__(self, authority: TesterAuthority, applications: TesterApplications):
         self.authority, self.applications = authority, applications
 
-    def execute(self, credential, operation, arguments):
+    def context(self, credential, operation):
+        # This identifies a potential request scope, not execution permission.
+        if type(operation) is not str or operation not in OPERATIONS:
+            raise AccessDenied('This tester capability is not installed')
+        principal = self.authority.context(credential, OPERATIONS[operation][0])
+        return {'scope_id': self.authority.scope_id(principal)}
+
+    def execute(self, credential, operation, arguments, expected_scope):
         # Freeze caller-owned inputs before either remote admission or SQL.
         arguments = json.loads(canonical(arguments))
         capability, effect = operation_spec(operation, arguments)
         principal = self.authority.context(credential, capability)
+        if type(expected_scope) is not str or expected_scope != self.authority.scope_id(principal):
+            raise Conflict('Recover this request in its original workspace and actor scope')
 
         def check():
             return self.authority.authorize(credential, principal, operation, arguments, effect)

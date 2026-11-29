@@ -75,10 +75,13 @@ SQLite only, including the commit-time authorization deadline hook.
 ## API and capabilities
 
 The new boundary is a separate ASGI callable, not the loopback `http.server`.
-`POST /api/tester/commands` accepts exactly:
+Before a new action, `POST /api/tester/context` with `{"operation":"companies.list"}`
+resolves current workspace eligibility and returns an opaque `scope_id`. This
+identity grants no execution permission. Freeze it with the original request,
+including through a lost response or reload. `POST /api/tester/commands` accepts:
 
 ```json
-{"operation":"companies.list","arguments":{"after_id":"","limit":50}}
+{"operation":"companies.list","arguments":{"after_id":"","limit":50},"expected_scope":"<original scope_id>"}
 ```
 
 It requires the exact configured Host and Origin, JSON and a single actual human
@@ -146,6 +149,11 @@ An acknowledgement can be lost after the native commit. A final permission
 failure does not undo that commit or make a new request safe. Error envelopes
 direct callers to reconcile the original request. Retrying reauthenticates and
 reevaluates current permission before recovering the original native receipt.
+The frozen context identity binds the durable workspace mapping and actor. A
+different legitimately provisioned workspace or a different authorized actor
+returns conflict before native dispatch. A recovering client must retain the
+original `expected_scope`, never replace it with a new handshake result. A fresh
+login for the same actor and mapping can still reconcile the original receipt.
 No request, provider operation or credential exchange is automatically retried.
 An outage returns 503, never cached authority or the local operator.
 

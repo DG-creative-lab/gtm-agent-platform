@@ -153,6 +153,9 @@ class GateplaneAuthority:
     def __init__(self, binding: TesterBinding, http: GateplaneHTTP, *, clock=time.time, monotonic=time.monotonic):
         self.binding, self.http, self.clock, self.monotonic = binding, http, clock, monotonic
 
+    def scope_id(self, principal):
+        return digest({'binding': self.binding.subject(), 'actor': principal['actor']})
+
     def context(self, token, capability):
         token = credential(token)
         started = self.monotonic()
