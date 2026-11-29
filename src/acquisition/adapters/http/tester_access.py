@@ -11,6 +11,12 @@ from acquisition.application import AccessDenied, AccessUnavailable, InvalidCred
 from acquisition.contracts import Conflict, NotFound
 
 
+# One native four-MiB UTF-8 JSON source can expand by six when embedded in a
+# JSON string (for example ASCII DEL serialized as \\u007f). Bound that envelope
+# plus metadata here; the native parser still enforces the source's own limit.
+MAX_REQUEST_BYTES = 6 * 4 * 1024 * 1024 + 64 * 1024
+
+
 def parse_request(raw):
     def pairs(items):
         value = {}
@@ -73,7 +79,7 @@ class TesterASGI:
                     return  # A disconnect before admission has no product effect.
                 part = message.get('body', b'')
                 total += len(part)
-                if total > 1_048_576:
+                if total > MAX_REQUEST_BYTES:
                     raise ValueError()
                 parts.append(part)
                 if not message.get('more_body', False):

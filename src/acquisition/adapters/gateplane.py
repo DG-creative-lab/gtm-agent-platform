@@ -198,7 +198,11 @@ class GateplaneAuthority:
             'actor': principal['actor'], 'operation': operation, 'arguments': arguments})
         payload = arguments.get('payload', {})
         native_key = payload.get('request_id') if type(payload) is dict else None
-        key = digest({'actor': principal['actor'], 'operation': operation,
+        # Gateplane binds keys per installation; native outcome journals also
+        # distinguish register/import/finalize. Preserve both scope boundaries.
+        key = digest({'profile': 'acquisition-tester-key.v2', 'workspace_binding': subject_hash,
+                      'actor': principal['actor'], 'operation': operation,
+                      'native_operation': arguments['operation'] if operation == 'outcomes.command' else None,
                       'key': native_key if native_key is not None else input_hash})
         reference = 'tester_' + secrets.token_urlsafe(24)
         request = {'schema_version': 1, **self.binding.scope(), 'request_id': reference,

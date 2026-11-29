@@ -7,6 +7,30 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## Gateplane tester access review corrections, 29 November 2026
+
+Decision-key v2 binds the complete immutable workspace mapping, actor, outer
+operation, nested native outcome operation and native request ID. The native
+registration/import/finalization namespaces remain independent, including when
+a human reuses an ID in different workspaces of one installation. Changed exact
+inputs within a namespace still conflict; retries recover the original native
+receipt under freshly checked permission. Earlier Gateplane assessments remain
+historical and never become current authority.
+
+The bounded ASGI envelope now permits six times four MiB plus 64 KiB for JSON
+string escaping and metadata. Native source parsing and normalized evidence
+remain bounded to four MiB, with their existing population/event limits.
+Regression checks reproduce all three original failures, then verify native
+operation/workspace key separation, exact replay, changed-input rejection,
+valid four-MiB final-report import and finalization, and rejection above both
+native and transport limits. The large report contains 5,000 valid events but
+still counts only its six independent business outcomes. Native finalization
+replay retains the original receipt with its historical authority label.
+
+Focused regressions and architecture pass. Final frozen verification is recorded
+in the [review evidence](evaluations/gateplane-tester-access-review-2026-11-29.json).
+The earlier dated implementation evidence below is retained unchanged.
+
 ## Gateplane tester consumer, 29 November 2026
 
 The [consumer contract](tester-access.md) implements an opt-in local/test API for

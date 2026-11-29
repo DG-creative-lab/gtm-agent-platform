@@ -91,6 +91,11 @@ responses are not cached. No CORS, session store, invitation mechanism, OAuth fl
 or browser credential persistence is added. A later BFF must use Gateplane's
 reviewed login/session contract; it cannot substitute an identity DTO for proof.
 
+The outer request limit is six times four MiB plus 64 KiB of metadata, allowing
+the worst JSON string escaping of one native evidence source. The native parser
+still rejects source text above four MiB and retains its event/population limits.
+Transport capacity does not enlarge those native evidence contracts.
+
 | Operations | Gateplane capability | Decision effect |
 | --- | --- | --- |
 | `companies.list/get`, `briefs.list/get` | `acquisition:intake.read.v1` | read |
@@ -120,7 +125,12 @@ scope. Target is `acquisition/workspace/<workspace UUID>`; subject profile
 `acquisition-workspace-subject.v1` hashes the complete durable mapping. Input
 profile `acquisition-tester-input.v1` hashes the actor, operation and exact frozen
 arguments using existing canonical serialization. A native request ID binds a
-stable decision key scoped by actor and operation; changed inputs conflict.
+stable v2 decision key scoped by the complete workspace binding, actor, outer
+operation and nested native outcome operation. Registration, import and
+finalization can reuse a native request ID; different workspaces in the same
+installation remain independent. Changed inputs within the same scope still
+conflict. Existing Gateplane assessments remain historical; a retry obtains a
+fresh assessment under the new key and reconciles the original native receipt.
 No company description, raw report or credential enters Gateplane facts/audit.
 Native object IDs and revisions remain bound through the input hash and checked
 by organization-scoped product queries.

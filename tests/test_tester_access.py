@@ -278,10 +278,17 @@ print(json.dumps({'status':status,'value':value}))'''
             for i,m in enumerate(cohort['assignments'])],final=True)
         data={'source':encoded(source).decode(),'cohort_id':cohort_id}
         status,p=self.call('outcomes.preview',{'operation':'import','payload':data});self.assertEqual(status,200,p)
-        status,r=self.call('outcomes.command',{'operation':'import','payload':data|{'request_id':'import','preview_id':p['preview_id']}})
+        # Native outcome keys are scoped by operation. Reusing the registration
+        # ID for import and finalization must remain valid at the access layer.
+        imported={'operation':'import','payload':data|{'request_id':'register','preview_id':p['preview_id']}}
+        status,r=self.call('outcomes.command',imported)
         self.assertEqual(status,200,r)
+        self.assertEqual(self.call('outcomes.command',imported),(200,r))
+        changed=copy.deepcopy(imported);changed['payload']['source']+=' '
+        self.assertEqual(self.call('outcomes.command',changed)[0],409)
+        self.assertEqual(self.call('outcomes.command',imported),(200,r))
         status,p=self.call('outcomes.preview',{'operation':'finalize','payload':{'cohort_id':cohort_id}});self.assertEqual(status,200,p)
-        status,r=self.call('outcomes.command',{'operation':'finalize','payload':{'cohort_id':cohort_id,'request_id':'final','preview_id':p['preview_id']}})
+        status,r=self.call('outcomes.command',{'operation':'finalize','payload':{'cohort_id':cohort_id,'request_id':'register','preview_id':p['preview_id']}})
         self.assertEqual(status,200,r)
         args={'cohort_id':cohort_id,'report_id':'report'}
         status,s=self.call('outcomes.snapshot',args);self.assertEqual(status,200,s);self.assertEqual(s['snapshot'],source)
@@ -294,6 +301,58 @@ print(json.dumps({'status':status,'value':value}))'''
         self.assertEqual(self.call('outcomes.command',command)[0],403)
         self.assertEqual(self.count('model_calls'),0);self.assertEqual(self.count('runs'),0)
         self.assertEqual(self.count('learning_beliefs'),0)
+
+    def test_same_actor_and_installation_keep_workspace_command_keys_distinct(self):
+        sibling=replace(self.scopes['a'],workspace_id='00000000-0000-0000-0001-000000000099',organization='organization-sibling')
+        self.scopes['sibling']=sibling;provision_tester_access(self.path,sibling)
+        self.peer.bindings['Bearer service-sibling']=sibling
+        self.peer.tokens['human-sibling']=copy.deepcopy(self.peer.tokens['human-a'])
+        self.peer.tokens['human-sibling']['workspace_id']=sibling.workspace_id
+        self.apps['sibling']=self.compose('sibling')
+        status,first=self.save(key='same-request');self.assertEqual(status,200,first)
+        status,second=self.save(key='same-request',label='sibling');self.assertEqual(status,200,second)
+        self.assertNotEqual(first['snapshot']['id'],second['snapshot']['id'])
+        for label,original in (('a',first),('sibling',second)):
+            status,retry=self.save(key='same-request',label=label)
+            self.assertEqual(status,200,retry);self.assertTrue(retry['replayed'])
+            self.assertEqual(retry['snapshot'],original['snapshot'])
+            self.assertEqual(self.save(key='same-request',name='Changed',label=label)[0],409)
+        self.assertEqual(self.count('intake_requests'),2)
+
+    def test_four_mib_final_report_survives_json_envelope_and_finishes_once(self):
+        receipt,_=self.registration();cohort_id=receipt['result']['cohort_id']
+        status,view=self.call('outcomes.view',{'cohort_id':cohort_id});self.assertEqual(status,200,view)
+        cohort=view['cohort']
+        rows=[event(cohort['assignments'][i%6],'qualified_enquiry',event_id='large-event-'+str(i)) for i in range(5000)]
+        value=report(cohort,rows,identity='large-final',final=True)
+        document=encoded(value).decode()
+        self.assertGreater(len(document.encode()),1024*1024)
+        self.assertLess(len(document.encode()),4*1024*1024)
+        document+=' '*(4*1024*1024-len(document.encode()))
+        # Independent native parser accepts the exact source-size boundary.
+        from acquisition.bootstrap import build_outcomes
+        self.assertEqual(build_outcomes(self.path).parse_document(document),value)
+        data={'cohort_id':cohort_id,'source':document}
+        self.assertGreater(len(encoded({'operation':'outcomes.preview','arguments':{'operation':'import','payload':data},'expected_scope':'x'*64})),4*1024*1024)
+        status,preview=self.call('outcomes.preview',{'operation':'import','payload':data})
+        self.assertEqual(status,200,preview)
+        self.assertEqual(self.call('outcomes.preview',{'operation':'import','payload':data|{'source':document+' '}})[0],400)
+        command={'operation':'import','payload':data|{'request_id':'large-import','preview_id':preview['preview_id']}}
+        status,imported=self.call('outcomes.command',command);self.assertEqual(status,200,imported)
+        self.assertEqual(self.call('outcomes.command',command),(200,imported))
+        status,preview=self.call('outcomes.preview',{'operation':'finalize','payload':{'cohort_id':cohort_id}})
+        self.assertEqual(status,200,preview)
+        final={'operation':'finalize','payload':{'cohort_id':cohort_id,'request_id':'large-finalize','preview_id':preview['preview_id']}}
+        status,result=self.call('outcomes.command',final);self.assertEqual(status,200,result)
+        audits=self.count('learning_events')
+        status,replay=self.call('outcomes.command',final);self.assertEqual(status,200,replay)
+        self.assertEqual(replay['result']['original_receipt'],result['result'])
+        self.assertEqual(replay['result']['observation'],'HISTORICAL_RECEIPT_NO_CURRENT_AUTHORITY')
+        self.assertEqual(self.count('learning_events'),audits)
+        status,snapshot=self.call('outcomes.snapshot',{'cohort_id':cohort_id,'report_id':'large-final'})
+        self.assertEqual(status,200,snapshot);self.assertEqual(snapshot['snapshot'],value)
+        self.assertEqual(self.call('outcomes.view',{'cohort_id':cohort_id})[1]['received'],6)
+        self.assertEqual(self.count('model_calls'),0)
 
     def test_removed_native_operator_is_not_recreated_despite_gateplane_allow(self):
         receipt, command=self.registration()
@@ -361,7 +420,9 @@ print(json.dumps({'status':status,'value':value}))'''
             self.assertIn(self.call('companies.list',{'after_id':'','limit':50},headers=headers)[0],(400,403))
         self.assertEqual(self.call('companies.list',{},raw=b'{"operation":"companies.list","operation":"companies.save","arguments":{}}')[0],400)
         self.assertEqual(self.call('companies.list',{},query=b'token=human-a')[0],404)
-        self.assertEqual(self.call('companies.list',{},raw=b'x'*1_048_577)[0],400)
+        oversized=encoded({'operation':'companies.list','arguments':{'after_id':'','limit':50},'expected_scope':'x'*64})
+        oversized+=b' '*(6*4*1024*1024+64*1024+1-len(oversized))
+        self.assertEqual(self.call('companies.list',{},raw=oversized)[0],400)
         self.assertEqual(len(self.peer.calls),0)
 
     def test_store_mapping_and_hosted_startup_fail_closed_without_provisioning(self):
