@@ -26,6 +26,8 @@ dist/
 
 !/docs/ci-performance.md
 !/docs/architecture.md
+!/docs/tester-access.md
+!/docs/evaluations/gateplane-tester-access-2026-11-29.json
 !/docs/gtm-platform-map.md
 !/docs/index.md
 !/docs/product-discovery.md

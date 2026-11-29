@@ -1,0 +1,190 @@
+# Gateplane tester access consumer
+
+Status: opt-in local/test integration, 29 November 2026. This is the first
+consumer slice under #70, not an activated hosted tester release. The existing
+loopback workspace, its token checks, root lock and local identities are unchanged.
+
+A permitted human can save and reopen company/brief drafts, register recorded
+email/postal campaign outcomes, preview/import reports, finalize eligible evidence
+and retrieve an exact inspected snapshot. Gateplane supplies current identity,
+workspace eligibility and access decisions. Native intake and learning services
+retain ownership of validation, optimistic revision checks, preview confirmation,
+operator attestation, population coverage, maturity, immutable evidence and receipts.
+
+## Contract and ownership
+
+The consumer is pinned to Gateplane commit
+`1c90e996aa137ae35186989328ee9d9db29e0314`. Its
+[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/upstream-access.md)
+and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/access-decisions.md)
+support explicit local/development/test activation. Gateplane #77/#78/#79/#81/#84,
+the hosted issuer/owner decision and actual consumer login remain release gates.
+The private client wheel is not ready in that reviewed source. This bounded
+standard-library HTTP adapter implements only the existing human workspace
+context and read/write decision profile, ready to be replaced by that client.
+It imports no Gateplane source into the installed product.
+
+| Claim or effect | Authoritative owner | Enforcement |
+| --- | --- | --- |
+| Actual human and control credential | Gateplane's configured verifier and upstream issuer | Separate server control Bearer plus actual human evidence on every call |
+| Tenant, application, installation and workspace eligibility | Current Gateplane primary authority | Context plus fresh exact capability/resource decision; no positive cache |
+| Gateplane workspace to product organization/store mapping | Explicit product operator provisioning | Immutable schema-v29 binding checked on startup, native reads and writes |
+| User company facts and requirements | User assertions, preserved as drafts | No fact-verification or campaign authority inferred from saving |
+| Recorded outcomes writer | Current Gateplane access intersected with existing native operator | No local role creation on login, registration or replay |
+| Learning result and source download | Existing learning service and exact snapshot identity | Coverage/maturity/provenance and native preview checks remain in place |
+| Review, generation, delivery and resumed work | Not installed in this consumer | Operation allowlist rejects them before native invocation |
+
+The Gateplane principal ID is retained as the native actor. Its pinned issuer and
+workspace mapping are durable provenance. A client cannot submit organization,
+actor, roles, provider endpoints or store paths. Selecting a different app
+instance does not grant membership in that instance's configured workspace.
+
+## Provisioning and migration
+
+Schema 29 adds only `tester_workspace_bindings`. Organization is its primary key;
+the Gateplane application/tenant/installation/workspace tuple is independently
+unique in the database. The immutable payload also pins store ID, issuer,
+attester and source. Update, delete and replacement guards prohibit retargeting.
+The migration shares the normal local/remote atomic migration transaction.
+Existing company, campaign, actor, artifact and receipt identities are unchanged.
+Current-version test assertions advance to 29; historical migration scripts,
+saved bytes and legacy cutoffs retain their original versions.
+
+An operator first migrates a dedicated evaluation store, obtains its persistent
+store identity, enrolls the matching Gateplane application/control/attester and
+workspace relationships, then calls `bootstrap.provision_tester_access(path,
+binding)` explicitly. This never creates an operator role. Provision the finite
+tester principal's native operator role separately if recorded evidence writes
+are intended. Gateplane access and the native role must both remain valid.
+
+Startup calls `bootstrap.build_tester_access(path, binding, endpoint=...,
+control_credential=..., origin=..., environment=...)`. It opens only an existing
+schema-29 live store with an exact durable binding. It does not migrate,
+provision users, repair mappings or select a local operator. The credential
+supplier is trusted server configuration, not a browser field. Protect its
+secrets and lifecycle outside this app's data and artifacts.
+
+Each app instance has one explicit workspace binding. No arbitrary root or
+organization selector is exposed. Separate provisioned scopes can use disjoint
+organizations in one SQLite database; transactions still use native SQLite
+locking. This consumer does not introduce a hosted storage configuration,
+distributed lock or multi-worker release contract. The remote database adapter
+continues to migrate schema 29, but this access consumer currently composes local
+SQLite only, including the commit-time authorization deadline hook.
+
+## API and capabilities
+
+The new boundary is a separate ASGI callable, not the loopback `http.server`.
+`POST /api/tester/commands` accepts exactly:
+
+```json
+{"operation":"companies.list","arguments":{"after_id":"","limit":50}}
+```
+
+It requires the exact configured Host and Origin, JSON and a single actual human
+Authorization Bearer credential. Cookies, duplicate headers/JSON keys, credential
+query parameters, unknown fields and oversized bodies reject. Requests and
+responses are not cached. No CORS, session store, invitation mechanism, OAuth flow
+or browser credential persistence is added. A later BFF must use Gateplane's
+reviewed login/session contract; it cannot substitute an identity DTO for proof.
+
+| Operations | Gateplane capability | Decision effect |
+| --- | --- | --- |
+| `companies.list/get`, `briefs.list/get` | `acquisition:intake.read.v1` | read |
+| `companies.save`, `briefs.save` | `acquisition:intake.write.v1` | write |
+| `outcomes.list/view/snapshot/download/receipt` | `acquisition:outcomes.read.v1` | read |
+| `outcomes.preview` | `acquisition:outcomes.write.v1` | read |
+| `outcomes.command` | `acquisition:outcomes.write.v1` | write |
+
+These are explicit shared intake and recorded-evidence permissions. They confer
+no email, postal or YouTube preparation/generation entitlement. Recorded outcomes
+permission covers the supported email/postal evidence in that workspace, not a
+channel-specific read filter. Do not grant it as a side effect of a single-channel
+subscription. Per-channel evidence filtering remains a separately scoped extension.
+Platform admin labels and login success do not bypass any operation's capability.
+
+`save` uses the existing exact intake payload. Outcomes `preview/command/receipt`
+require an explicit `register`, `import` or `finalize` operation. A download
+requires cohort ID, report ID and the displayed `snapshot_id`; successful output
+is the same exact JSON envelope as the inspected snapshot. Existing raw-source
+parsing, synthetic/recorded labels and historical/current comparison distinctions
+remain in the native workflow. There is no mutable path-based file download.
+
+## Decision use, commits and recovery
+
+The native resource attested to Gateplane is the provisioned workspace data
+scope. Target is `acquisition/workspace/<workspace UUID>`; subject profile
+`acquisition-workspace-subject.v1` hashes the complete durable mapping. Input
+profile `acquisition-tester-input.v1` hashes the actor, operation and exact frozen
+arguments using existing canonical serialization. A native request ID binds a
+stable decision key scoped by actor and operation; changed inputs conflict.
+No company description, raw report or credential enters Gateplane facts/audit.
+Native object IDs and revisions remain bound through the input hash and checked
+by organization-scoped product queries.
+
+Before dispatch, the consumer checks fresh context and an exact allow. Writes
+perform another decision check after native result/audit/receipt staging inside
+the SQLite writer transaction. Rejection or outage rolls the entire transaction
+back. SQLite's COMMIT authorizer rechecks the returned decision's monotonic and
+wall-clock expiry, including scheduling delay after the remote reply. Reads,
+downloads and historical receipts also require a fresh check before returning.
+Unsupported schemas/obligations, substituted actor/scope/target/hashes, missing
+authority versions, expiry and unknown outcomes are unusable.
+
+Both mandatory product obligations are honored: the durable native resource
+binding is rechecked and only native draft/evidence commands with their existing
+confirmation rules are installed. Gateplane business-approval obligations cannot
+enable campaign approval through this router. Review and generation endpoints
+are absent, so no capability or actor label can trigger inference or sending.
+
+Gateplane and SQLite do not share a transaction. A revocation committed after
+the last Gateplane authority snapshot can race a product commit within the
+remaining decision window, capped at five seconds and shortened by token expiry
+and observed network time. This is not instantaneous fleet revocation.
+
+An acknowledgement can be lost after the native commit. A final permission
+failure does not undo that commit or make a new request safe. Error envelopes
+direct callers to reconcile the original request. Retrying reauthenticates and
+reevaluates current permission before recovering the original native receipt.
+No request, provider operation or credential exchange is automatically retried.
+An outage returns 503, never cached authority or the local operator.
+
+Restored inspection-only roots stay inspection-only. Startup refuses them; old
+snapshots remain inspectable through the existing authorized offline process.
+Forward migration preserves binding history; binaries that support only schema
+28 refuse the newer store. Reverting to an old writer, deleting a binding or
+retargeting an existing organization is not a supported rollback. Restores need
+current Gateplane verification and the existing inspection/reconciliation gate.
+
+## Verification and remaining release gates
+
+`test_tester_access` uses an independent protocol peer plus real SQLite and ASGI,
+two organizations, fresh-process reads, actor removal, exact replay/download,
+commit-time revocation/outage/expiry, retargeting, malformed responses and atomic
+migration interruption. This is not a live identity-provider proof.
+
+`scripts/check_gateplane_consumer.py` separately runs the actual pinned Gateplane
+context/decision routes over HTTP, migrated disposable PostgreSQL and the native
+product store. Its RSA/JWKS/introspection fixture is synthetic. Run it from the
+product using Gateplane's existing verification environment:
+
+```sh
+/path/to/gateplane/venv/bin/python scripts/check_gateplane_consumer.py \
+  --gateplane-root /path/to/clean/pinned-gateplane \
+  --postgres-bin /path/to/postgresql/bin \
+  --output /tmp/gtm-gateplane-conformance.json
+```
+
+The script refuses another Gateplane commit or dirty checkout, creates its own
+temporary loopback database, and stops/removes it after the check. No production
+database, real credentials, cloud resource or paid provider is used. It is opt-in
+because this repository's ordinary tests remain dependency-free and must not
+silently depend on a neighboring private checkout.
+
+Before online tester activation, complete the private client and hosted Gateplane
+release contract, invitation/login/BFF integration, finite tester expiry and
+operating ownership. Then integrate the hosted React/API and remote storage
+composition, channel-specific grants/connection scope, retention and restore
+drills, bounded queued/resumed-work authorization and actual two-visitor hosted
+acceptance. This slice does not close #70 or Gateplane #82 and authorizes no
+deployment, real campaign data, paid inference or outbound delivery.
