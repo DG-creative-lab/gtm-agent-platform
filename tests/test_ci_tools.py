@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.browser_ci_scope import changed_paths, select_suite
+from scripts.browser_ci_scope import changed_paths, select_checks, select_suite
 from scripts.check_failure_mutations import CASES, partition
 from scripts.run_backend_shard import CASE_SPLIT_CLASSES, TimingResult, cases, split_suite
 
@@ -84,6 +84,7 @@ class CIToolTests(unittest.TestCase):
             'tests/test_preparations.py', 'tests/test_conversations.py',
             'tests/test_conversation_actions.py', 'tests/test_conversational_copy_revision.py',
             'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
+            'tests/test_external_outcomes.py',
             'tests/prepared_workspace_fixture.py',
             'tests/browser_workspace.py',
         )
@@ -97,6 +98,7 @@ class CIToolTests(unittest.TestCase):
             'src/acquisition/workflows/sequence_journeys.py', 'src/acquisition/bootstrap.py',
             'src/acquisition/entrypoints/workspace.py', 'src/acquisition/workspace_server.py',
             'src/acquisition/conversations/checkpoint_recovery.py',
+            'src/acquisition/campaigns/domain.py', 'src/acquisition/youtube/measurement.py',
             'src/acquisition/new_boundary.py', 'pyproject.toml',
         ):
             with self.subTest(path=path):
@@ -110,8 +112,45 @@ class CIToolTests(unittest.TestCase):
         self.assertIsNone(changed_paths('not-a-commit'))
         self.assertEqual(select_suite('pull_request', [], ['README.md', 'tests/test_ci_tools.py'])[0], 'smoke')
         self.assertEqual(select_suite('push', ['skip-browser-checks'], ['README.md'])[0], 'full')
-        self.assertEqual(select_suite('pull_request', ['skip-browser-checks'], ['frontend/src/App.tsx'])[0], 'skip')
+        self.assertEqual(select_suite('pull_request', ['skip-browser-checks'], ['frontend/src/App.tsx'])[0], 'full')
         self.assertEqual(select_suite('pull_request', ['skip-browser-checks', 'FULL-BROWSER-CHECKS'], [])[0], 'full')
+
+    def test_ci_layers_skip_only_independent_inputs(self):
+        # Expected layers come from their runtime inputs, not selector constants.
+        scenarios = [
+            (['README.md', 'docs/architecture.md'], False, False, 'skip'),
+            ([], False, False, 'skip'),
+            (['frontend/src/App.tsx'], False, True, 'full'),
+            (['frontend/tests/new.spec.mjs', 'docs/workspace.md'], False, True, 'full'),
+            (['frontend/package.json', 'frontend/pnpm-lock.yaml'], False, True, 'full'),
+            (['tests/test_reviews.py'], True, True, 'smoke'),
+            (['tests/browser_workspace.py'], True, True, 'full'),
+            (['scripts/run_backend_shard.py'], True, True, 'smoke'),
+            (['src/acquisition/reviews/domain.py'], True, True, 'full'),
+            (['config/editorial-v3.json'], True, True, 'full'),
+            (['README.md', 'frontend/src/App.tsx', 'src/acquisition/bootstrap.py'], True, True, 'full'),
+            (['.github/workflows/ci.yml'], True, True, 'full'),
+            (['scripts/browser_ci_scope.py'], True, True, 'full'),
+            (['docs/evaluations/retained.json'], True, True, 'full'),
+            (['docs/evaluations/retained.md'], True, True, 'full'),
+            (['docs/new-harness.py'], True, True, 'full'),
+            (['new-build-input.toml'], True, True, 'full'),
+            (['api/preparation.py'], True, True, 'full'),
+            (None, True, True, 'full'),
+        ]
+        for paths, backend, frontend, suite in scenarios:
+            with self.subTest(paths=paths):
+                selected = select_checks('pull_request', [], paths)
+                self.assertEqual((selected['backend'], selected['frontend'], selected['suite']),
+                                 (backend, frontend, suite))
+                self.assertEqual(json.loads(selected['browser_shards']),
+                                 [1, 2] if suite == 'full' else [1])
+        for event, labels in [('workflow_dispatch', []), ('pull_request', ['FULL-BROWSER-CHECKS'])]:
+            with self.subTest(event=event, labels=labels):
+                selected = select_checks(event, labels, ['README.md'])
+                self.assertTrue(selected['backend'])
+                self.assertTrue(selected['frontend'])
+                self.assertEqual(selected['suite'], 'full')
 
     def test_browser_scope_cli_falls_back_to_full_for_missing_event(self):
         root = Path(__file__).resolve().parents[1]
@@ -122,10 +161,13 @@ class CIToolTests(unittest.TestCase):
                          GITHUB_EVENT_PATH=str(Path(directory) / 'missing'), GITHUB_OUTPUT=str(output)),
                 check=True, capture_output=True, text=True)
             self.assertIn('suite=full\n', output.read_text())
+            self.assertIn('backend=true\n', output.read_text())
+            self.assertIn('frontend=true\n', output.read_text())
 
     def test_product_rename_cannot_hide_the_old_path_from_browser_scope(self):
         script_root = Path(__file__).resolve().parents[1]
-        for original in ('frontend/src/example.ts', 'frontend/tests/regression.spec.mjs'):
+        for original in ('frontend/src/example.ts', 'frontend/tests/regression.spec.mjs',
+                         'src/acquisition/example.py'):
             with self.subTest(original=original), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 def git(*args):
@@ -137,7 +179,7 @@ class CIToolTests(unittest.TestCase):
                 git('add', '.')
                 git('-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid', 'commit', '-m', 'Initial fixture')
                 base = git('rev-parse', 'HEAD')
-                moved = root / 'docs/moved-example.txt'
+                moved = root / 'docs/moved-example.md'
                 moved.parent.mkdir()
                 product.rename(moved)
                 git('add', '-A')
@@ -147,8 +189,10 @@ class CIToolTests(unittest.TestCase):
                     env=dict(os.environ, PYTHONPATH=str(script_root)), text=True)
                 paths = json.loads(result)
                 self.assertIn(original, paths)
-                self.assertIn('docs/moved-example.txt', paths)
+                self.assertIn('docs/moved-example.md', paths)
                 self.assertEqual(select_suite('pull_request', [], paths)[0], 'full')
+                if original.startswith('src/'):
+                    self.assertTrue(select_checks('pull_request', [], paths)['backend'])
 
     def test_timing_preserves_test_identity_when_fixture_assigns_id(self):
         class UsesSubjectId(unittest.TestCase):

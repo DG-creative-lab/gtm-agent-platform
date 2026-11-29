@@ -1,21 +1,28 @@
 name: Python checks
 on:
-  push:
-    branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      mutations:
+        description: Run only the mutation audit instead of full validation
+        type: boolean
+        default: false
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   browser_scope:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' || !inputs.mutations
     runs-on: ubuntu-latest
+    timeout-minutes: 3
     outputs:
+      backend: ${{ steps.coverage.outputs.backend }}
+      frontend: ${{ steps.coverage.outputs.frontend }}
       suite: ${{ steps.coverage.outputs.suite }}
+      browser_shards: ${{ steps.coverage.outputs.browser_shards }}
       reason: ${{ steps.coverage.outputs.reason }}
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +35,10 @@ jobs:
       - id: coverage
         run: python3 scripts/browser_ci_scope.py
   test:
-    if: github.event_name != 'workflow_dispatch'
+    needs: browser_scope
+    if: needs.browser_scope.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +66,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   mutation:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.mutations
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -74,14 +84,15 @@ jobs:
   interface:
     needs: browser_scope
     env:
-      ACTIVE_INTERFACE: ${{ matrix.shard == 1 || needs.browser_scope.outputs.suite == 'full' }}
+      ACTIVE_INTERFACE: ${{ needs.browser_scope.outputs.frontend == 'true' && (matrix.shard == 1 || needs.browser_scope.outputs.suite == 'full') }}
       RUN_BROWSER_CHECKS: ${{ needs.browser_scope.outputs.suite != 'skip' && (matrix.shard == 1 || needs.browser_scope.outputs.suite == 'full') }}
-    if: always() && github.event_name != 'workflow_dispatch'
+    if: needs.browser_scope.outputs.frontend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.browser_scope.outputs.browser_shards || '[1]') }}
     steps:
       - name: Require a valid browser coverage decision
         if: needs.browser_scope.result != 'success' || !contains(fromJSON('["smoke", "full", "skip"]'), needs.browser_scope.outputs.suite)
@@ -141,4 +152,32 @@ jobs:
           REASON: ${{ needs.browser_scope.outputs.reason }}
         run: |
           echo "Browser suite: $SUITE. $REASON." >> "$GITHUB_STEP_SUMMARY"
-          echo "Partition active: $ACTIVE_INTERFACE. Backend coverage is unchanged." >> "$GITHUB_STEP_SUMMARY"
+          echo "Partition active: $ACTIVE_INTERFACE." >> "$GITHUB_STEP_SUMMARY"
+  ci:
+    name: CI
+    if: always()
+    needs: [browser_scope, test, interface, mutation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected check to pass
+        env:
+          SCOPE_RESULT: ${{ needs.browser_scope.result }}
+          BACKEND: ${{ needs.browser_scope.outputs.backend }}
+          FRONTEND: ${{ needs.browser_scope.outputs.frontend }}
+          SUITE: ${{ needs.browser_scope.outputs.suite }}
+          BACKEND_RESULT: ${{ needs.test.result }}
+          FRONTEND_RESULT: ${{ needs.interface.result }}
+          MUTATIONS: ${{ github.event_name == 'workflow_dispatch' && inputs.mutations }}
+          MUTATION_RESULT: ${{ needs.mutation.result }}
+        run: |
+          if [ "$MUTATIONS" = true ]; then
+            test "$SCOPE_RESULT:$BACKEND_RESULT:$FRONTEND_RESULT:$MUTATION_RESULT" = skipped:skipped:skipped:success
+            exit $?
+          fi
+          test "$SCOPE_RESULT" = success
+          case "$SUITE" in full|smoke|skip) ;; *) exit 1 ;; esac
+          for pair in "$BACKEND:$BACKEND_RESULT" "$FRONTEND:$FRONTEND_RESULT" "$MUTATIONS:$MUTATION_RESULT"; do
+            case "$pair" in true:success|false:skipped) ;; *) echo "Unexpected check result: $pair" >&2; exit 1 ;; esac
+          done
+          if [ "$FRONTEND" = false ]; then test "$SUITE" = skip; else test "$SUITE" != skip; fi

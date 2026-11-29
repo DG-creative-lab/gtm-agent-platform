@@ -1,5 +1,56 @@
 # CI execution cost
 
+## Change-based PR checks, 29 November 2026
+
+The latest successful [PR run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46282176168)
+and [post-merge run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46283355564)
+provide the pre-change baseline. Durations below sum job `started_at` to
+`completed_at` from GitHub's jobs API. These are runner durations, excluding
+queue time, rather than billed usage or the workflow's elapsed time.
+
+| Run | Backend runners | Interface runners | Scope | Total runner-minutes |
+| --- | ---: | ---: | ---: | ---: |
+| PR | 23.88 | 15.57 | 0.13 | 39.58 |
+| Main after merge | 29.63 | 15.02 | 0.15 | 44.80 |
+| Combined | 53.52 | 30.58 | 0.28 | 84.38 |
+
+Removing the automatic main rerun avoids the observed 44.80 runner-minutes for
+a similar merge, about half this paired baseline. The new final `CI` job adds a
+small runner startup. Actual billed savings depend on job rounding and future
+workloads; no new hosted performance result is claimed. Parallel shards shorten
+waiting but all runners contribute to usage.
+
+| Changed inputs on a PR | Backend and architecture | Frontend | Browser |
+| --- | --- | --- | --- |
+| README/AGENTS or non-evaluation docs Markdown only | Skip | Skip | Skip |
+| Frontend only, optionally with those docs | Skip | Build, types, format, catalogue | Full |
+| Application source, config or Python dependencies | All backend cases; architecture once | Build, types, format, catalogue | Full |
+| Backend tests or tooling without shared browser helpers | All backend cases; architecture once | Build, types, format, catalogue | Smoke |
+| Shared browser helpers, CI, evidence, unknown or unavailable diff | All backend cases; architecture once | Build, types, format, catalogue | Full |
+
+Smoke coverage creates one interface job, avoiding the previously idle second
+runner. Full coverage retains both complete browser partitions.
+The scope and final result jobs still run for docs-only PRs. Skipping those heavy
+layers does not mean their tests passed. Full browser discovery currently contains
+169 cases; the existing 12 smoke identities are retained and the two complete
+partitions contain 38 and 131 cases. No native or browser regression is retired.
+
+There is no automatic main, schedule, label-only, live-model or mutation run.
+Manual full validation checks both layers; a dispatch with `mutations: true`
+runs only the full mutation catalogue. Local commands remain unchanged:
+
+```sh
+make test
+make arch-check
+make interface-check
+BROWSER_SUITE=smoke make interface-check
+make mutation-check
+```
+
+Use full manual validation after a risky integration or before release. A direct
+main push has no automatic checks. See [gate purpose and limits](ci-gate-audit.md).
+The following sections retain historical policies, allocations and measurements.
+
 ## MVP PR gate, 23 November 2026
 
 Every PR still executes all backend cases. Four small CI-selection regressions

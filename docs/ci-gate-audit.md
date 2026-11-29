@@ -1,27 +1,58 @@
 # CI gate audit
 
-The original implementation introduced Python 3.11 through 3.14 without a
-recorded customer or deployment requirement for that range. CI now uses only
-Python 3.14, and the minimum required version is 3.14. Compatibility with other
-versions is not currently checked. The full invariant ledger and executable evidence
-are in [validation.md](validation.md).
+## Current cadence, 29 November 2026
 
-| Check | Protection | Decision |
+CI validates pull requests once per update. It no longer repeats the suite on
+pushes to main. Manual dispatch runs full validation; select `mutations` to run
+only the mutation audit. There is no recurring full-suite schedule consuming the
+remaining allowance. Direct pushes to main have no automatic test gate, and
+individually validated PRs do not establish that their later combination passes.
+Use PRs and dispatch full validation after an integration when that risk matters,
+and before release. This is a deliberate cost/coverage tradeoff.
+CI uses Python 3.14, the declared project minimum; other versions are not checked.
+
+| Check | Protection | Current decision |
 | --- | --- | --- |
-| Backend on 3.14 | Domain behavior, scoped SQLite transactions, restart/replay, approval and final authority, inference budgets and synthetic learning | Keep every case in four partitions. Modules stay whole except the explicitly isolated expensive journey class. Other Python versions are not checked. |
-| Architecture | Module boundaries, private imports and cycles | Keep once, before backend tests. |
-| Mutation catalogue | Audits whether existing regression tests detect deliberately damaged implementations | Manual full audit for the MVP. Run on approval/isolation/lease/replay changes or before release. It is not a routine PR gate. |
-| Build and type check | Broken frontend types, imports and production assets | Keep once on routine PRs; once per isolated runner when full browsers run. |
-| Browser partitions | Displayed subjects, user decisions, reloads and lost responses against the real loopback API | Retain all cases. Routine PRs use 11 critical smoke cases; browser test/harness/configuration, product UI/API/persistence/runtime/recovery changes and main use all 118. Explicit full and skip labels are available. |
-| Formatting | Source consistency | Optional quality policy; run once. |
-| Timing and browser artifacts | Diagnosis and shard estimates | Keep as diagnostics, with non-blocking uploads. |
-| Integrated crash, rebuild and replay | Preserve authoritative rows and original command receipts through projection loss and process restart | Extend the existing lifecycle test in the backend suite. Run the broader evidence bundle on demand for boundary changes. |
+| Backend on Python 3.14 | Domain rules, real scoped SQLite, restarts, replay, approval, final authority, budgets and learning | Keep every case for backend, shared, CI and unknown input changes. Skip for frontend-only and documentation-only PRs. Four partitions reduce elapsed time, not total compute. |
+| Architecture | Module boundaries, public contracts and cycles | Run once before the selected backend suite. |
+| Mutation catalogue | Whether regressions detect deliberately damaged implementations | Explicit manual audit for approval, isolation, lease or replay changes and before release. Its target regressions still execute in the backend suite. No automatic paid/live-provider checks. |
+| Frontend build/types and formatting | Broken client imports, assets, types and inconsistent source | Run with selected interface checks. Skip for documentation-only changes. |
+| Browser portfolio | Displayed subjects, exact decisions, reloads and lost responses against the real loopback API | Full for any application source, frontend, config/dependency, browser harness or unknown change. Existing smoke contract for unrelated backend tests/tooling only. No Chromium for documentation-only changes. |
+| Browser catalogue | Smoke membership and complete, disjoint full partitions | Keep with interface checks. Discovery does not prove test execution. |
+| Timing and failure evidence | Diagnosis and shard estimates | Retain non-blocking uploads. |
+| Integrated evidence bundle | Authoritative history through crashes, rebuilds and replay | Existing backend regressions remain; run `make boundary-check` on demand for integrated recovery or architecture changes. |
+| Final `CI` check | No selected job may fail, be cancelled or disappear behind a skip | Always run. Accept skips only when selection explicitly excludes that layer; reject missing/invalid selection. Use this check if branch protection is enabled. |
 
-New CI gates and runtime versions should document the failure they catch, their
-value beyond existing checks, cost and cadence. Offline checks do not establish
-live model quality, real delivery, public authentication or universal race
-coverage. GitHub's effective main-branch rules had no required checks when
-inspected on 15 November 2026; repository settings were not changed.
+Documentation exemptions cover root README/AGENTS and Markdown under `docs/`,
+except retained evaluation evidence. Unknown files, evidence artifacts and
+unavailable diffs select full coverage. Git supplies the complete diff and both
+ends of renames, avoiding hosted path-filter limits. Changes to tests and tooling
+still execute their backend tests; known browser helpers force full Chromium.
+
+The `full-browser-checks` label forces both complete layers on the next PR update
+or reopen. Label edits alone no longer rerun CI or cancel an active check.
+`skip-browser-checks` is retired: omitting the post-merge run must not leave an
+application change with no browser execution. Use the automatic selection instead.
+Smoke coverage creates only one interface runner; full coverage creates two.
+New pushes cancel superseded runs of the same PR. Backend/interface jobs time out
+after 20 minutes; mutation partitions after 30 minutes.
+
+No application test, assertion or mutation was deleted. Filename-only selection
+inside the backend is intentionally deferred: bootstrap, native state, imported
+fixtures and cross-module authority checks make an unverified module map unsafe.
+There is no evidence here that all similar-looking tests catch the same failure
+at the same boundary. The immediate savings come from cadence and independent
+layers. See [measured cost](ci-performance.md) and the
+[invariant ledger](validation.md). Live model quality and real delivery remain
+separate, opt-in verification.
+
+Main has no classic branch protection or repository rulesets as inspected on
+29 November 2026. This change does not enable them or alter account budgets.
+
+## Historical decisions
+
+The following dated records describe earlier policies and measurements. They do
+not override the current cadence above.
 
 ## MVP refinement, 23 November 2026
 

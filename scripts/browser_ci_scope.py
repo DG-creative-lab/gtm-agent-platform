@@ -1,4 +1,4 @@
-"""Select PR smoke or full browser coverage without changing backend coverage."""
+"""Select independent CI layers from the complete Git diff, defaulting to full."""
 
 import json
 import os
@@ -8,17 +8,10 @@ import subprocess
 
 
 PRODUCT_PREFIXES = (
-    'frontend/src/', 'frontend/public/', 'config/',
-    'src/acquisition/adapters/http/', 'src/acquisition/adapters/sqlite/',
-    'src/acquisition/adapters/turso/',
-    'src/acquisition/application/workspace/', 'src/acquisition/runtime/',
-    'src/acquisition/workflows/',
+    'frontend/', 'config/', 'src/',
 )
 PRODUCT_FILES = frozenset({
-    'frontend/index.html', 'frontend/package.json', 'frontend/pnpm-lock.yaml',
-    'frontend/vite.config.ts', 'frontend/tsconfig.json',
-    'src/acquisition/bootstrap.py', 'src/acquisition/entrypoints/workspace.py',
-    'src/acquisition/workspace_server.py', 'pyproject.toml',
+    'pyproject.toml',
 })
 BROWSER_PREFIXES = ('frontend/tests/', 'frontend/scripts/')
 BROWSER_FILES = frozenset({
@@ -29,41 +22,55 @@ BROWSER_FILES = frozenset({
     'tests/test_preparations.py', 'tests/test_conversations.py',
     'tests/test_conversation_actions.py', 'tests/test_conversational_copy_revision.py',
     'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
+    'tests/test_external_outcomes.py',
     'tests/prepared_workspace_fixture.py',
     'tests/browser_workspace.py',
 })
 FAST_PREFIXES = (
-    'docs/', 'tests/', 'scripts/', '.github/',
-    'src/acquisition/audiences/', 'src/acquisition/campaigns/',
-    'src/acquisition/creative/', 'src/acquisition/reasoning/',
-    'src/acquisition/learning/', 'src/acquisition/reviews/',
-    'src/acquisition/conversations/', 'src/acquisition/engagements/',
+    'tests/', 'scripts/',
 )
 FAST_FILES = frozenset({
-    'README.md', 'AGENTS.md', '.gitignore', 'Makefile',
+    'Makefile',
 })
+
+
+def documentation(path):
+    # Evidence fixtures and new file types are deliberately not exempted.
+    return path in {'README.md', 'AGENTS.md'} or (
+        path.startswith('docs/') and not path.startswith('docs/evaluations/')
+        and path.endswith('.md'))
 
 
 def select_suite(event_name, labels, paths):
     labels = {label.casefold() for label in labels}
     if event_name != 'pull_request':
-        return 'full', 'Main always runs the full browser suite'
+        return 'full', 'Explicit validation runs the full browser suite'
     if 'full-browser-checks' in labels:
         return 'full', 'Explicit full-browser-checks label'
     if paths is None:
         return 'full', 'Changed paths could not be established'
+    paths = [path for path in paths if not documentation(path)]
+    if not paths:
+        return 'skip', 'Documentation only; no executable inputs changed'
     if any(path in BROWSER_FILES or path.startswith(BROWSER_PREFIXES) for path in paths):
         return 'full', 'Browser tests, shared harness or coverage configuration changed'
-    if 'skip-browser-checks' in labels:
-        return 'skip', 'Explicit skip-browser-checks label'
     if any(path in PRODUCT_FILES or path.startswith(PRODUCT_PREFIXES) for path in paths):
-        return 'full', 'Product UI, HTTP, persistence, runtime or composition changed'
-    if any(path.startswith('src/') and any(term in Path(path).name for term in ('recovery', 'checkpoint'))
-           for path in paths):
-        return 'full', 'Recovery or checkpoint code changed'
+        return 'full', 'Application, frontend, configuration or dependency inputs changed'
     if any(path not in FAST_FILES and not path.startswith(FAST_PREFIXES) for path in paths):
         return 'full', 'Unclassified paths require full browser coverage'
-    return 'smoke', 'Routine PR: critical browser journeys; full portfolio on main'
+    return 'smoke', 'Backend tests or tooling only: critical browser journeys'
+
+
+def select_checks(event_name, labels, paths):
+    suite, reason = select_suite(event_name, labels, paths)
+    # Unknown inputs and explicit full requests must never look like docs-only
+    # or frontend-only changes. These decisions govern whole executable layers.
+    full = event_name != 'pull_request' or paths is None or any(
+        label.casefold() == 'full-browser-checks' for label in labels)
+    executable = [] if paths is None else [path for path in paths if not documentation(path)]
+    backend = full or any(not path.startswith('frontend/') for path in executable)
+    return {'backend': backend, 'frontend': suite != 'skip', 'suite': suite,
+            'browser_shards': '[1,2]' if suite == 'full' else '[1]', 'reason': reason}
 
 
 def changed_paths(base):
@@ -73,7 +80,7 @@ def changed_paths(base):
         # Include both ends of renames, so moving a product file cannot avoid full coverage.
         result = subprocess.run(['git', 'diff', '--no-renames', '--name-only', '-z',
                                  base + '...HEAD'], capture_output=True, check=True)
-        return result.stdout.decode('utf-8', errors='surrogateescape').rstrip('\0').split('\0')
+        return [path for path in result.stdout.decode('utf-8', errors='surrogateescape').split('\0') if path]
     except (OSError, subprocess.CalledProcessError):
         return None
 
@@ -88,10 +95,15 @@ def main():
     labels = [label['name'] for label in pr.get('labels', [])
               if isinstance(label, dict) and isinstance(label.get('name'), str)]
     paths = changed_paths(pr.get('base', {}).get('sha')) if name == 'pull_request' else None
-    suite, reason = select_suite(name, labels, paths)
+    selection = select_checks(name, labels, paths)
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as stream:
-        stream.write(f'suite={suite}\nreason={reason}\n')
-    print(f'Browser coverage: {suite}. {reason}.')
+        for key, value in selection.items():
+            stream.write(f'{key}={str(value).lower() if isinstance(value, bool) else value}\n')
+    print(json.dumps(selection, sort_keys=True))
+    if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+        with Path(summary).open('a') as stream:
+            stream.write(f"Backend: {selection['backend']}. Frontend: {selection['frontend']}. "
+                         f"Browser suite: {selection['suite']}. {selection['reason']}.\n")
 
 
 if __name__ == '__main__':

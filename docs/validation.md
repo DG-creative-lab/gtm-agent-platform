@@ -7,6 +7,38 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## Economical CI selection, 29 November 2026
+
+Reviewed current main `4ed65db` in an isolated `feature/economical-ci` worktree.
+The original checkout's unrelated local work is preserved. The current
+[gate contract](ci-gate-audit.md) and [measured baseline](ci-performance.md) own
+the policy and cost calculations; earlier dated CI records remain historical.
+
+| Invariant | Evidence and finite boundary |
+| --- | --- |
+| Executable changes cannot masquerade as documentation | Independent path examples cover frontend, native source, configuration, shared fixtures, CI, unknown files and retained evaluation evidence. Missing diff information selects both full layers. Real Git renames into exempt Markdown retain the original product path. |
+| Independent layers can be omitted without claiming they passed | Docs-only selects neither heavy layer. Frontend-only selects full browsers/build/types/format/catalogue without backend jobs. Mixed and unknown changes select both. Test/tooling changes retain backend execution and the existing critical browser contract. The Outcomes browser's imported Python helper now explicitly forces full coverage. |
+| A failed or missing selected job cannot produce a green final gate | The actual workflow shell passes 81 cases covering selected/excluded layers, scope failure, absent/invalid selection, failure, cancellation, unexpected skips and the mutation-only dispatch. The actual YAML conditions also pass 12 job/shard contexts using GitHub's expression interpreter. This is local execution, not a hosted branch-protection proof. |
+| Test identities and assertions remain | No application or browser test body is removed. CI-tool discovery still checks complete, exactly-once backend partitions. Actual Playwright discovery retains all 169 full identities, 12 smoke identities and full partitions of 38/131. |
+| Selection regressions are observable | Six controlled harmful variants are detected by assertions: omitted backend, unnecessary backend on frontend-only inputs, source browser opt-out, lost rename source, skipped browsers for an unknown diff, and an omitted full browser partition. An earlier variant that caused an exception was excluded as an invalid experiment. This is not the full application mutation audit. |
+
+Local verification passes all nine CI-tool tests, actionlint 1.7.12, architecture
+(263 classified modules, zero temporary exceptions), frontend production build,
+types and formatting. All 12 existing browser smoke cases pass in 55.0 seconds
+with one worker against real loopback/SQLite fixtures. Full browser execution is
+not repeated: the actual catalogue check verifies selection and partition
+membership, and the retained latest hosted run supplies the pre-change full
+browser baseline. No live model, managed database or delivery provider is used.
+
+`make test` executed all 1,399 backend cases in 1,315.588 seconds: 1,380 passed
+and 19 evaluator setups rejected the source fingerprint changed by CI edits
+after test discovery. This is not a clean single-run pass. No application
+assertion failed. After freezing source, all 19 evaluator cases passed in a
+fresh process in 22.659 seconds. The final CI-tool refinements were separately
+rechecked with all nine tests passing. No source-integrity check was weakened.
+Logs are retained under the ignored `.local/ci-economy-review/` directory.
+No GitHub Actions run, deployment or account-budget change was triggered.
+
 ## YouTube measurement and Outcomes integration, 29 November 2026
 
 PR #156 integrates current main `b5e1e85` after the Outcomes workspace in #155.

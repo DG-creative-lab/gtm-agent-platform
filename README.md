@@ -145,6 +145,8 @@ for another destination. It fails on missing/failed cases, network attempts or
 changed source/historical evidence. See
 [boundary verification](docs/hexagonal-boundaries.md) for its finite scope.
 CI gate purpose, measured cost and cadence belong in the
-[gate audit](docs/ci-gate-audit.md).
+[gate audit](docs/ci-gate-audit.md). PR checks select independent layers from the
+changed files, and merges do not repeat CI. Use manual dispatch for full
+integration validation or the optional mutation-only audit.
 
 Development branches use `feature/...`. No license terms have been selected.
