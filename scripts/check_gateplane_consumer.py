@@ -6,8 +6,7 @@ test issuer/introspection fixture is explicit; this is not live OIDC proof.
 """
 import argparse
 import asyncio
-from contextlib import asynccontextmanager, closing
-from dataclasses import asdict
+from contextlib import asynccontextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import hashlib
@@ -107,16 +106,20 @@ async def prove(gateplane, output, temp):
             token=issue('human',{'roles':['platform_admin'],'tenant_id':str(ids.tenant_a)})
             async with verifier:
                 payload={'payload':{'request_id':'original','id':None,'expected_revision':0,'draft':{'company_name':'Authored fixture'}}}
-                saved=await asyncio.to_thread(consumer.application.execute,token,'companies.save',payload)
-                retry=await asyncio.to_thread(consumer.application.execute,token,'companies.save',payload)
+                async def command(operation, arguments):
+                    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=consumer),base_url='https://tester.example.test') as client:
+                        response=await client.post('/api/tester/commands',json={'operation':operation,'arguments':arguments},
+                            headers={'Origin':'https://tester.example.test','Authorization':'Bearer '+token})
+                        return response.status_code, response.json()
+                status,saved=await command('companies.save',payload)
+                assert status==200, ('native save status',status)
+                status,retry=await command('companies.save',payload)
+                assert status==200, ('native replay status',status)
                 assert retry['replayed'] and retry['snapshot']==saved['snapshot']
-                from acquisition.application import AccessDenied
                 async with sessions.begin() as db:
                     await db.execute(text("UPDATE tenant_memberships SET status='revoked' WHERE tenant_id=:id"),{'id':ids.tenant_b})
-                try:
-                    await asyncio.to_thread(consumer.application.execute,token,'companies.list',{'after_id':'','limit':50})
-                except AccessDenied:pass
-                else:raise AssertionError('Revoked membership read product data')
+                status,_=await command('companies.list',{'after_id':'','limit':50})
+                assert status==403,'Revoked membership read product data'
                 async with sessions.begin() as db:
                     count=(await db.execute(text('SELECT count(*) FROM access_write_decisions'))).scalar_one()
                     assert count>=3
@@ -127,6 +130,7 @@ async def prove(gateplane, output, temp):
             result={'gateplane_commit':GATEPLANE_COMMIT,'product_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
                 'product_source_sha256':{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((ROOT/'src').rglob('*.py'))},
                 'checks':{'real_gateplane_context_and_write_decisions':True,'real_http_wire':True,
+                    'product_asgi_request_guard':True,
                     'migrated_disposable_postgresql':True,'native_sqlite_one_original_receipt':True,
                     'sql_membership_revocation_blocks_read':True,'platform_admin_claim_does_not_select_primary_tenant':True},
                 'issuer':'synthetic signed RSA/JWKS/introspection fixture; not live OIDC',
