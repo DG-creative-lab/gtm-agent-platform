@@ -90,6 +90,18 @@ Only the local fake-provider descriptor is installed. A changed key cannot
 create another job, and changed task bytes conflict.
 
 Reservation and a separate dispatch marker are saved before provider submission.
+Each new job also reserves two result slots: one for its initial observation and
+one for recovery if that observation is unknown. The immutable job itself is the
+durable reservation; pending capacity is reconstructed from jobs and outcomes
+under the SQLite writer lock. Admission and dispatch both check that all pending
+jobs fit, including jobs whose provider call is still in flight. Insufficient
+capacity rejects a new request before any provider submission or job write.
+An initial unknown consumes one reserved slot, keeping the other for a conclusive
+outcome. Further distinct unknowns may use only unreserved space. A conclusive
+outcome releases the job's remaining reservation, and exact observation replays
+consume no capacity. These checks survive restart and do not resubmit jobs.
+Older overbooked work can use existing physical space without increasing its
+reservation deficit; it cannot authorize new dispatches or increase the row limit.
 Concurrent callers cannot submit two jobs. An interrupted reservation or marked
 dispatch remains reserved/unknown and cannot automatically resubmit. A provider
 timeout or exception does not become a known negative. Reconciliation only reads

@@ -103,6 +103,23 @@ class SqliteYouTubeMeasurement:
             raise NotFound('YouTube measurement object unavailable in this scope')
         return result
 
+    def require_result_capacity(self, db, scope, *, new_job=False, observation=None, results=None):
+        """Saved jobs reserve initial and resolving observations under the same writer lock."""
+        results = self.rows(db, scope, 'result') if results is None else results
+        seen = {r['job_id'] for r in results}
+        terminal = {r['job_id'] for r in results if r['status'] != 'unknown'}
+        pending = {j['id']: 1 if j['id'] in seen else 2 for j in self.rows(db, scope, 'job')
+                   if j['id'] not in terminal}
+        used = len(results) + sum(pending.values())
+        required, ceiling = used + (2 if new_job else 0), RECORD_LIMITS['result']
+        if observation is not None:
+            required = used + 1 - pending[observation['job_id']] + (1 if observation['status'] == 'unknown' else 0)
+            # Older writers may have overbooked work. Resolving it can reduce that
+            # deficit, but extra unknowns cannot grow it. put() still enforces the
+            # physical row limit; no history or limit is rewritten.
+            ceiling = max(ceiling, used)
+        measurement_check(required <= ceiling, 'measurement_capacity_exhausted')
+
     def command(self, db, scope, actor, op, command, result=None):
         identity(actor), identity(command['request_id'])
         operation = 'youtube.measurement.command.' + op + '.v1'
@@ -217,6 +234,7 @@ class SqliteYouTubeMeasurement:
                 self.active(db, scope, actor, link, now)
                 measurement_check(assignment['assigned_at_ms'] <= now <= assignment['assigned_at_ms'] + WINDOW_MS,
                                   'measurement_request_window_closed')
+                self.require_result_capacity(db, scope, new_job=True)
                 job = {'id': 'ytmj_' + token_hex(16), 'assignment_id': assignment['id'],
                        'link_id': link['id'], 'binding': assignment['binding'], 'task_version': assignment['binding']['task_version'],
                        'input_sha256': command['input_sha256'], 'provider': provider, 'requested_at_ms': now}
@@ -243,6 +261,7 @@ class SqliteYouTubeMeasurement:
             assignment = self.load(db, scope, 'assignment', job['assignment_id'])
             measurement_check(now <= assignment['assigned_at_ms'] + WINDOW_MS, 'measurement_request_window_closed')
             measurement_check(self.get(db, scope, 'dispatch', job_id) is None, 'measurement_dispatch_uncertain')
+            self.require_result_capacity(db, scope)
             self.put(db, scope, 'dispatch', job_id, {'job_id': job_id, 'at_ms': now})
             self.active(db, scope, actor, link, self.now())
             self.finish(db, scope, actor, generation, now, draft=True)
@@ -275,13 +294,15 @@ class SqliteYouTubeMeasurement:
             native_key = [job['provider'], value['provider_receipt_id']]
             owner = {'job_id': job_id, 'assignment_id': job['assignment_id'], 'profile_id': scope.profile_id}
             occupied = self.require_provider_receipt(db, scope, native_key, owner)
-            prior = [r for r in self.rows(db, scope, 'result') if r['job_id'] == job_id]
+            results = self.rows(db, scope, 'result')
+            prior = [r for r in results if r['job_id'] == job_id]
             for saved in prior:
                 original = {k: v for k, v in saved.items() if k not in {'observed_at_ms', 'id'}}
                 if original == stable:
                     measurement_check(occupied, 'measurement_provider_receipt_conflict')
                     return saved
                 measurement_check(saved['status'] == 'unknown', 'measurement_result_conflict')
+            self.require_result_capacity(db, scope, observation=value, results=results)
             if not occupied:
                 self.put(db, scope, 'provider-receipt', native_key, owner, global_key=True)
             value['id'] = 'ytmr_' + digest(stable)

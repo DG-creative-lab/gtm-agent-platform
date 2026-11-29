@@ -7,6 +7,39 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## YouTube pre-dispatch result reservations, 29 November 2026
+
+Review base `d51033b`. The red regression reproduces a second provider submission
+with a full result journal. It also shows that a single spare slot admitted a
+job without guaranteeing room for an unknown response and later resolution.
+
+Saving a new job now reserves two observation slots under the SQLite writer
+lock. Pending capacity is reconstructed from immutable jobs and results, including
+in-flight jobs and previously unknown outcomes. Dispatch rechecks that capacity.
+An initial unknown consumes one slot; its resolving outcome retains the other.
+Further distinct unknowns can use only unreserved space. Terminal outcomes release
+unused reservation capacity, and exact replays require no new result slot.
+Older overbooked work may use physical space without increasing its reservation
+deficit; new dispatches cannot deepen that deficit. Physical append limits and
+all historical records remain unchanged. No schema migration is required.
+
+Four added regressions cover full/one-spare-slot denial before effects, concurrent
+in-flight admission and later reuse of released capacity, two lost responses
+resolved in a fresh interpreter with zero resubmissions, extra-unknown denial,
+reservation rollback and capacity revalidation before a dispatch marker commits.
+All 46 measurement tests and the full 1,386-test backend suite pass. Two controlled
+mutations, undercounting in-flight work and allowing unknowns to consume reserved
+space, are detected. Architecture classifies 262 modules with zero exceptions;
+`git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`74951ee3cd4380e6f0b29d02af4baa59df453f825b3c5b3c37db816ab248b9a9`.
+Red/green logs, mutation evidence and the boundary report remain under the ignored
+`.local/measurement-dispatch-capacity/` directory. Verification used temporary
+SQLite stores and fake providers. No live provider calls, participant collection,
+frontend changes or deployment were involved.
+
 ## YouTube measurement capacity correction, 28 November 2026
 
 Review base `357a4c9`. With 10,000 valid unknown result records for one job,

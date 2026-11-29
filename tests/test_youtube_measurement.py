@@ -804,6 +804,134 @@ print(json.dumps({'snapshot':app.read('snapshot',sys.argv[3]),'calls':app.provid
         self.assertEqual(self.rows(), before)
         self.assertEqual(self.app.read('snapshot', saved['id']), saved)
 
+    def test_new_job_requires_initial_and_recovery_result_capacity_before_effect(self):
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        for limit in (1, 2):
+            with self.subTest(limit=limit):
+                app, provider, link, first = self.other_organization_measurement('dispatch-capacity-' + str(limit))
+                command = {'request_id': 'first', 'assignment_id': first['id'], 'text': 'First task'}
+                saved = app.request_sample(command)
+                second = app.arrive({'request_id': 'second', 'link_id': link['id'], 'visit_id': 'second'})
+                before, calls = self.rows(), list(provider.calls)
+                with patch.dict(RECORD_LIMITS, {'result': limit}):
+                    with self.assertRaises(YouTubeError) as denied:
+                        app.request_sample({'request_id': 'second', 'assignment_id': second['id'], 'text': 'Second task'})
+                    self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+                    self.assertEqual(provider.calls, calls)
+                    self.assertEqual(self.rows(), before)
+                    self.assertEqual(app.request_sample(command), saved)
+                    self.assertEqual(app.reconcile(saved['id']), saved)
+                    self.assertEqual(self.rows(), before)
+
+    def test_concurrent_inflight_job_reserves_both_observation_slots(self):
+        from threading import Event
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        first, second = self.arrive(key='first'), self.arrive(key='second')
+        started, release = Event(), Event()
+        submit = self.provider.submit
+        def delayed(job, text):
+            if job['assignment_id'] == first['id']:
+                started.set()
+                if not release.wait(10):
+                    raise TimeoutError('Authored delayed provider')
+            return submit(job, text)
+        with patch.dict(RECORD_LIMITS, {'result': 3}), patch.object(self.provider, 'submit', side_effect=delayed):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                future = pool.submit(self.sample, first, 'first')
+                try:
+                    self.assertTrue(started.wait(5))
+                    before = self.rows()
+                    denied = pool.submit(self.sample, second, 'second')
+                    with self.assertRaises(YouTubeError) as failure:
+                        denied.result(timeout=5)
+                    self.assertEqual(failure.exception.code, 'measurement_capacity_exhausted')
+                    self.assertEqual(self.rows(), before)
+                finally:
+                    release.set()
+                saved = future.result(timeout=5)
+            self.assertEqual(saved['execution_status'], 'succeeded')
+            self.assertEqual(self.provider.calls, [saved['id']])
+            self.assertEqual(self.open().reconcile(saved['id']), saved)
+            second_job = self.sample(second, 'second')
+            self.assertEqual(second_job['execution_status'], 'succeeded')
+            self.assertEqual(self.provider.calls, [saved['id'], second_job['id']])
+
+    def test_pending_jobs_keep_recovery_slots_across_restart_and_extra_unknowns(self):
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        directory = Path(self.temp) / 'provider-receipts'
+        provider = FakeDemoTaskProvider(self.clock, directory)
+        self.app = self.open(provider)
+        assignments = [self.arrive(key=key) for key in ('first', 'second', 'third')]
+        submit = provider.submit
+        def lost(job, text):
+            submit(job, text)
+            raise TimeoutError('Authored lost response after provider acceptance')
+        with patch.dict(RECORD_LIMITS, {'result': 4}):
+            with patch.object(provider, 'submit', side_effect=lost):
+                jobs = [self.sample(a, key='sample-' + str(i)) for i, a in enumerate(assignments[:2])]
+            self.assertEqual([j['execution_status'] for j in jobs], ['unknown', 'unknown'])
+            before = self.rows()
+            with self.assertRaises(YouTubeError) as denied:
+                self.sample(assignments[2], key='third')
+            self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+            extra = {'job_id': jobs[0]['id'], 'receipt_id': 'extra-pending-receipt', 'status': 'unknown',
+                     'occurred_at_ms': jobs[0]['requested_at_ms'], 'content': None}
+            with patch.object(provider, 'observe', return_value=extra):
+                with self.assertRaises(YouTubeError) as denied:
+                    self.app.reconcile(jobs[0]['id'])
+            self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+            self.assertEqual(self.rows(), before)
+            self.assertEqual(len(provider.calls), 2)
+            code = """import json, sys
+from acquisition.bootstrap import build_youtube, build_youtube_measurement
+from acquisition.adapters.youtube_fixture import LocalYouTubeAuthority
+from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider
+from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+RECORD_LIMITS['result'] = 4
+clock = lambda:float(sys.argv[2])
+campaigns = build_youtube(sys.argv[1], clock, organization='A', authority=LocalYouTubeAuthority('A')).campaigns
+provider = FakeDemoTaskProvider(clock, sys.argv[3])
+app = build_youtube_measurement(campaigns, provider=provider)
+jobs = [app.reconcile(value) for value in sys.argv[4:]]
+print(json.dumps({'jobs':jobs, 'calls':provider.calls}))
+"""
+            child = subprocess.run([sys.executable, '-c', code, str(self.path), str(self.clock()), str(directory),
+                                    *[j['id'] for j in jobs]], env=dict(os.environ, PYTHONPATH='src'),
+                                   capture_output=True, text=True, timeout=20)
+            self.assertEqual(child.returncode, 0, child.stderr)
+            recovered = json.loads(child.stdout)
+            self.assertEqual(recovered['calls'], [])
+            self.assertEqual([j['execution_status'] for j in recovered['jobs']], ['succeeded', 'succeeded'])
+            self.assertEqual([len(j['observations']) for j in recovered['jobs']], [2, 2])
+            for job in recovered['jobs']:
+                self.assertEqual(self.app.read('job', job['id']), job)
+            self.mature()
+            self.assertEqual(self.snapshot(self.link())['counts'], {'S': 2, 'F': 1, 'U': 0, 'N': 3})
+
+    def test_capacity_reservation_rolls_back_and_dispatch_rechecks_saved_work(self):
+        from acquisition.adapters.sqlite.youtube_measurement import RECORD_LIMITS
+        from acquisition.contracts import digest
+        assignment = self.arrive()
+        command = {'request_id': 'sample', 'assignment_id': assignment['id'],
+                   'input_sha256': digest({'task_version': 'generated-voice-sample/v1', 'text': 'A task'})}
+        before = self.rows()
+        with patch.dict(RECORD_LIMITS, {'result': 2}):
+            with patch.object(self.app.store, 'finish', side_effect=OSError('Authored reservation write failure')):
+                with self.assertRaises(OSError):
+                    self.app.store.reserve(self.app.scope, self.app.actor, command, self.provider.descriptor())
+            self.assertEqual(self.rows(), before)
+            job, dispatch = self.app.store.reserve(self.app.scope, self.app.actor, command, self.provider.descriptor())
+            self.assertTrue(dispatch)
+            before = self.rows()
+            with patch.dict(RECORD_LIMITS, {'result': 1}):
+                with self.assertRaises(YouTubeError) as denied:
+                    self.app.store.before_dispatch(self.app.scope, self.app.actor, job['id'])
+                self.assertEqual(denied.exception.code, 'measurement_capacity_exhausted')
+            self.assertEqual(self.rows(), before)
+            self.assertEqual(self.provider.calls, [])
+            self.assertFalse(self.app.read('job', job['id'])['dispatch_recorded'])
+            self.assertEqual(self.app.store.before_dispatch(self.app.scope, self.app.actor, job['id']), job)
+
     def seed_measurement_records(self, records):
         """Seed valid historical journal envelopes in one real SQLite transaction."""
         from acquisition.adapters.sqlite.youtube_measurement import RECORD_ACTOR, RECORD_OP
