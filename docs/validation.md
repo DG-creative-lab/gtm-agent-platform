@@ -27,8 +27,13 @@ native and transport limits. The large report contains 5,000 valid events but
 still counts only its six independent business outcomes. Native finalization
 replay retains the original receipt with its historical authority label.
 
-Focused regressions and architecture pass. Final frozen verification is recorded
-in the [review evidence](evaluations/gateplane-tester-access-review-2026-11-29.json).
+All 1,375 backend tests pass on frozen commit `cae389809105a90f9296ceb19080f6a139253924`
+in 1,415.368 seconds, including 23 access cases. The four targeted regressions,
+architecture (262 modules, zero exceptions), all five integrated boundary cases
+and actual Gateplane API/disposable PostgreSQL conformance also pass. Boundary
+checks retain stable source, unchanged historical bytes and zero network attempts.
+The full suite ran as one reduced-priority process. See the
+[review evidence](evaluations/gateplane-tester-access-review-2026-11-29.json).
 The earlier dated implementation evidence below is retained unchanged.
 
 ## Gateplane tester consumer, 29 November 2026
