@@ -146,7 +146,9 @@ changed source/historical evidence. See
 [boundary verification](docs/hexagonal-boundaries.md) for its finite scope.
 CI gate purpose, measured cost and cadence belong in the
 [gate audit](docs/ci-gate-audit.md). PR checks select independent layers from the
-changed files, and merges do not repeat CI. Use manual dispatch for full
-integration validation or the optional mutation-only audit.
+changed files and reviewed component boundaries. Drafts wait until ready for
+review. Public standard runner compute is free, so main pushes retain full
+integration validation. Use manual dispatch for full checks on any branch or
+the optional mutation-only audit.
 
 Development branches use `feature/...`. No license terms have been selected.

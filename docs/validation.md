@@ -7,6 +7,64 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## Component-focused CI and draft workflow, 29 November 2026
+
+Follow-up to local `8bba715`. The current gate contract now uses exact allowlists
+for private offline YouTube leaves and CI tooling. Core/public interfaces,
+bootstrap, schema, HTTP, runtime and unknown paths retain complete native and
+browser selection. Mixed known components union their native consumers; an
+additional shared input restores broad coverage. Main pushes and manual full validation override
+component selection. Selected-module and shard identities are printed and stored
+in timing receipts; missing/invalid modules fail rather than silently disappear.
+
+The offline profile retains all six YouTube test modules, real SQLite/remote-wire
+storage, workspace HTTP and architecture/CI checks. It has 189 cases; the CI-only
+native profile has 34; full discovery has 1,403. Four additional CI regressions
+cover focused-module membership, complete filtering/partitioning, failure stopping
+and new unselected consumers. Existing application and browser tests are intact.
+The consumer check covers canonical imports, private API attributes, bootstrap
+factory references, literal lookups and browser/test-helper references. Arbitrary
+computed reflection is not certified by this finite static check.
+
+Draft PR events select no runner jobs. Ready-for-review starts checks; converting
+back to a draft cancels the old run. Native and browser runners stop at the first
+failure and their own matrices cancel sibling jobs. The matrices remain
+independent; local complete diagnostics and explicit mutation audit semantics
+are retained. Redundant interface activity flags were removed because the dynamic
+matrix already creates only selected jobs.
+
+All 13 CI-tool tests and architecture pass. Actionlint 1.7.12 passes; GitHub's
+expression interpreter verifies 13 workflow scenarios and 24 job/shard contexts,
+including drafts, main pushes, manual modes, early failures, focused and full matrices. Eight controlled
+variants are detected by assertions: new native import, aliased consumer,
+bootstrap registration, browser consumer, omitted required native module,
+ignored shared input, ignored filter and disabled failure stopping. The actual final-result shell guard passes all 81 success/failure/cancellation
+and missing-output cases. Architecture and consumer checks run before
+heavy job admission; failed scope checks cannot start either worker matrix.
+
+An initial CI-only runner passed 33 cases in 27.155 seconds; the component runner
+passed 188 in 242.624 seconds. Both preceded the additional consumer regression.
+The new first-failure browser command passed all 12 smoke cases in 2.6 minutes,
+concurrently with native verification. These are local measurements, not hosted
+savings guarantees. No Actions run, account change, deployment or live provider
+call was triggered. Prior dated records below remain unchanged.
+
+The complete four-shard CI fallback passed all 1,403 backend cases on frozen
+Python sources, with zero failed or skipped cases. Executed timing IDs are
+compared with independent discovery for exact multiplicity and full population
+coverage. After the final main/early-gate wiring, all 13 CI-tool tests, the preflight
+consumer check and architecture pass again. All 19 source-frozen ranking cases
+pass in a fresh process in 35.590 seconds. Final workflow conditions and
+concurrency are verified against the actual YAML; no hosted run is preclaimed.
+Public verification logs and timing receipts are retained under ignored
+`.local/ci-economy-review/`.
+
+Billing verification corrected the first pass's quota premise: this repository
+is public and uses standard free Ubuntu compute. Full main integration is retained;
+latest automatic main/PR runs cancel obsolete runs, while manual audits are
+separate. These optimizations reduce work and feedback latency, with no claim of
+recovering private-repository allowance. See the current gate/cost guides.
+
 ## Economical CI selection, 29 November 2026
 
 Reviewed current main `4ed65db` in an isolated `feature/economical-ci` worktree.
