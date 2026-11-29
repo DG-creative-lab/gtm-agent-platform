@@ -22,11 +22,16 @@ __all__ += ['RANKING_PROMPT', 'RANKING_EVALUATION', 'ranking_request', 'ranking_
 from .measurement import (MEASUREMENT, TASK, WINDOW_MS, GRACE_MS, DAY_MS,
     measurement_check, measurement_time, measurement_hash, measurement_binding,
     measurement_cohort, measurement_result, measurement_summary, measurement_partition)
-from .measurement_ports import DemoTaskProvider, DemoOutputVerifier, YouTubeMeasurementStore
+from .measurement_ports import (DemoTaskProvider, ExternalDemoTaskProvider, DemoFundingAuthority,
+                                DemoOutputVerifier, YouTubeMeasurementStore)
 from .measurement_application import YouTubeMeasurement, FAKE_DEMO_PROVIDER
+from .demo_admission import (DEMO_ADMISSION, EXTERNAL_MEASUREMENT, demo_provider, demo_limits,
+                             demo_input_bytes, demo_receipt_key, demo_provider_metadata, demo_funding_binding)
 
 __all__ += ['MEASUREMENT', 'TASK', 'WINDOW_MS', 'GRACE_MS', 'DAY_MS',
             'measurement_check', 'measurement_time', 'measurement_hash', 'measurement_binding',
             'measurement_cohort', 'measurement_result', 'measurement_summary', 'measurement_partition',
-            'DemoTaskProvider', 'DemoOutputVerifier', 'YouTubeMeasurementStore',
+            'DemoTaskProvider', 'ExternalDemoTaskProvider', 'DemoFundingAuthority', 'DemoOutputVerifier', 'YouTubeMeasurementStore',
             'YouTubeMeasurement', 'FAKE_DEMO_PROVIDER']
+__all__ += ['DEMO_ADMISSION', 'EXTERNAL_MEASUREMENT', 'demo_provider', 'demo_limits',
+            'demo_input_bytes', 'demo_receipt_key', 'demo_provider_metadata', 'demo_funding_binding']

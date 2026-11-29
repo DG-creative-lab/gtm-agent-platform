@@ -7,6 +7,7 @@ from .decisioning import freeze_decision, DECISION_CONTRACT, REWARD
 
 
 MEASUREMENT = 'youtube-generated-sample/v1'
+EXTERNAL_MEASUREMENT = 'youtube-generated-sample/external-rehearsal-v1'
 TASK = 'generated-voice-sample/v1'
 WINDOW_MS = 30 * 60 * 1000
 GRACE_MS = 5 * 60 * 1000
@@ -52,8 +53,11 @@ def measurement_binding(scope, view, source, campaign_revision, placement_id, cr
 
 
 def measurement_partition(binding):
-    return {key: binding[key] for key in ('organization', 'profile_id', 'input_id', 'cell_id',
+    value = {key: binding[key] for key in ('organization', 'profile_id', 'input_id', 'cell_id',
             'reward_version', 'policy_version', 'measurement_version', 'task_version', 'source')}
+    if 'task_config_sha256' in binding:
+        value['task_config_sha256'] = measurement_hash(binding['task_config_sha256'])
+    return value
 
 
 def measurement_cohort(binding, day):
@@ -92,6 +96,7 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
     cohort = measurement_cohort(binding, day)
     measurement_check(cutoff >= day + DAY_MS + WINDOW_MS + GRACE_MS, 'measurement_day_not_mature')
     counts = {'S': 0, 'F': 0, 'U': 0, 'N': len(assignments)}
+    fake = binding['measurement_version'] == MEASUREMENT
     evidence = []
     for assignment in assignments:
         measurement_check(measurement_partition(assignment['binding']) == measurement_partition(binding)
@@ -103,7 +108,9 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
                            and r['observed_at_ms'] <= cutoff
                            and (correction or r['observed_at_ms'] <= deadline)], key=lambda r: r['observed_at_ms'])
         result = observed[-1] if observed else None
-        outcome = 'F' if job is None else 'U'
+        # Only the original closed fake-provider protocol certifies absence as no request.
+        # External admission may have failed before a job could be recorded.
+        outcome = 'F' if job is None and fake else 'U'
         if result and result['status'] != 'unknown':
             outcome = ('S' if result['status'] == 'succeeded'
                        and result['occurred_at_ms'] <= assignment['assigned_at_ms'] + WINDOW_MS else 'F')
@@ -116,11 +123,13 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
     return {'schema': 'youtube-measurement-snapshot/v1', 'cohort_id': cohort, 'partition': measurement_partition(binding),
             'binding': binding,
             'day_start_ms': day, 'cutoff_ms': cutoff, 'source': 'rehearsal',
-            'manifest_complete': True, 'coverage_basis': 'closed_local_fake_provider_journal',
+            'manifest_complete': True, 'coverage_basis': ('closed_local_fake_provider_journal' if fake
+                                                        else 'closed_local_external_provider_rehearsal'),
             'coverage_complete': complete, 'counts': counts, 'immature': 0,
             'rehearsal_rate': s / n if n and complete else None,
             'missing_outcome_bounds': [s / n, (s + u) / n] if n else None,
             'participant_support': 0, 'participant_rate': None, 'posterior_update': None,
             'acquisition_efficiency': None, 'evidence': evidence,
-            'limitations': ['Fake provider rehearsal; not participant or independent-person evidence.',
+            'limitations': [('Fake provider rehearsal; not participant or independent-person evidence.' if fake
+                             else 'External provider rehearsal; missing jobs remain unknown, not no-request failures.'),
                             'No exposure, auction selection, spend or causal lift is measured.']}

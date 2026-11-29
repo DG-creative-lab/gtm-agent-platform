@@ -267,7 +267,10 @@
     "acquisition.youtube.measurement_ports": "ports",
     "acquisition.youtube.measurement_application": "application",
     "acquisition.adapters.sqlite.youtube_measurement": "adapter",
-    "acquisition.adapters.demo_task_fixture": "adapter"
+    "acquisition.adapters.demo_task_fixture": "adapter",
+    "acquisition.youtube.demo_admission": "domain",
+    "acquisition.adapters.elevenlabs_demo": "adapter",
+    "acquisition.adapters.local_demo_funding": "adapter"
   },
   "exceptions": []
 }

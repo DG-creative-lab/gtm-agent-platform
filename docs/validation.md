@@ -5370,3 +5370,64 @@ integration. It was not repeated locally after merging main; the normal PR CI
 runs the combined suite. Local suites ran sequentially, with no frontend or live
 provider/model checks. The original checkout remains preserved. This evidence
 follow-up changes documentation only.
+
+### Issue 133: owner-funded voice demo connector, 29 November 2026
+
+Built on merged PR #156 at `4ed65db26de57d8235bd68418b37972a533a30ee`.
+The [private provider workflow](youtube-demo-provider.md) adds an opt-in
+ElevenLabs adapter, independent funding authority, native campaign allowances,
+captured-reply recovery and authorized private WAV inspection. The agreed
+funding policy is campaign-owner funding through the owner's connection.
+Draft permission alone cannot fund requests. No funding authority or external
+provider is installed in the normal workspace composition.
+
+Allowances bound request count and UTF-8 input volume, not monetary billing.
+Provider-reported credits remain unverified metadata; failed or unknown work
+does not refund reserved capacity. The local funding adapter is an explicitly
+configured owner-session fixture with a fresh authority identity per session,
+not hosted membership or a second connection registry. #70/#130 retain hosted
+identity, connection and participant-ingress responsibility.
+
+The adapter verifies workspace identity before admission, rejects redirects,
+bounds replies, discards raw error bodies and captures only validated audio
+with normalized metadata. Keys stay in memory and submitted text is not
+journalled. A captured response can be recovered in a fresh process without a
+key or network request. A lost response stays unknown without another generation
+POST. Current read authority and exact committed audio hashes gate inspection.
+
+The external rehearsal has a separate measurement version and task configuration
+partition. A missing job is unknown because admission or preflight may have
+refused the request before a job existed. Original fake-provider v1 records,
+request bodies, absence semantics and historical snapshots remain unchanged.
+All new results remain rehearsal evidence with zero participant support and no
+posterior or allocator update.
+
+All **1,423 backend tests** passed (`make test`, 2473.171 seconds), including the
+**71 focused measurement/provider tests** that also passed separately. The new
+25 provider tests exercise real SQLite transactions, authored HTTP responses,
+loopback redirect handling, concurrent reservations and fresh-process recovery.
+Red/green regressions cover saved request fingerprints across recipe changes,
+denied work incorrectly becoming a negative outcome, and expiry during the
+final dispatch write. Five controlled mutations were detected: bypassed job
+limits, ignored revocation, omitted final read authority, split account-wide
+receipt ownership and funding inferred from draft permission.
+
+The standalone zero-cost protocol check made two stub POSTs, refused a third
+job, recovered the second captured reply after an application write failure and
+reopened exact output through read-only inspection. Recovery added zero
+submissions. The initial `S=1,F=0,U=2,N=3` snapshot stayed immutable; the explicit
+correction is `S=2,F=0,U=1,N=3`. The denied arrival remains unknown.
+
+Architecture passed with **266 classified modules and zero exceptions**. All
+five boundary cases passed with zero network attempts, stable source and all
+55 historical evaluation artifacts unchanged. The 482 evaluated source files
+have SHA-256
+`3cc0a3fd61589c3a814403446e752b41a05ab66c7caa7c558438bdb90bcdf35c`.
+Ignored logs, captured test tones, the source manifest and reports are retained
+under `.local/demo-provider-verification/`; they contain authored fixture inputs,
+not live account evidence. The verification summary attributes the final local
+commit to these exact evaluated bytes.
+
+No genuine speech generation, provider account/billing verification, hosted
+participant collection, UI/browser verification, deployment or ad spending was
+performed. Those remain separate activation and integration work under #133.
