@@ -44,8 +44,15 @@ permissions, one original native receipt after replay and SQL membership
 revocation blocking later reads. The report retains source hashes; live OIDC,
 BFF login, managed Turso, cloud activation and provider effects are excluded.
 
-Full-suite and integrated-boundary results are recorded with the final
-commit-bound evidence after source freeze. Gateplane and product commits are not
+The final frozen source `4a0323184d8091d70256f641064fe3a3dc14fa2a` passes all 1,373 backend
+tests in 1,306.788 seconds, architecture (262 modules, zero exceptions), all five
+integrated boundary cases (zero network attempts, stable source and unchanged
+historical bytes), four outcomes browser scenarios with one worker, the frontend
+build, actual Gateplane API/SQL conformance and all three selected mutation probes.
+See the [commit-bound report](evaluations/gateplane-tester-access-2026-11-29.json).
+An earlier run rejected 19 evaluator setups after a verification-script edit; the
+source guard was retained, all 19 passed in a fresh interpreter, and the clean
+full run above passed with the complete source tree frozen. Gateplane and product commits are not
 cross-database atomic; revocation after the last authority snapshot can race
 inside the remaining decision window, at most five seconds. Per-channel evidence
 filtering, hosted UI/storage composition, queued work, finite invitation access
