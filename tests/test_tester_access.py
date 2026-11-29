@@ -6,6 +6,7 @@ an issuer. Separate opt-in composed conformance executes the actual service.
 import asyncio
 import copy
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
@@ -224,6 +225,27 @@ print(json.dumps({'status':status,'value':value}))'''
             self.peer.endpoint,original['snapshot']['id']],env={**os.environ,'PYTHONPATH':'src:tests'},capture_output=True,text=True,timeout=20)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(json.loads(result.stdout),{'status':200,'value':original['snapshot']})
+
+    def test_competing_identical_http_commands_converge_on_one_native_receipt(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(lambda _:self.save(),range(2)))
+        self.assertEqual([s for s,_ in results],[200,200])
+        self.assertEqual(results[0][1]['snapshot'],results[1][1]['snapshot'])
+        self.assertEqual(sorted(v['replayed'] for _,v in results),[False,True])
+        self.assertEqual(self.count('intake_requests'),1)
+        self.assertEqual(self.count('intake_company_revisions'),1)
+
+    def test_revocation_while_waiting_for_writer_lock_blocks_queued_save(self):
+        admitted=threading.Event()
+        self.peer.before_reply=lambda path,count:admitted.set() if path.endswith('/decisions') else None
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.db.transaction():
+                pending=pool.submit(self.save)
+                self.assertTrue(admitted.wait(5))
+                self.peer.denied=True
+            self.assertEqual(pending.result(timeout=10)[0],403)
+        self.assertEqual(self.count('intake_requests'),0)
+        self.assertEqual(self.count('intake_company_revisions'),0)
 
     def test_outcomes_import_finalize_exact_download_and_receipts_recheck_authority(self):
         receipt, command = self.registration();cohort_id=receipt['result']['cohort_id']
