@@ -258,7 +258,12 @@
     "acquisition.youtube.ranking": "domain",
     "acquisition.workflows.youtube_ranking": "workflow",
     "acquisition.conversations.company_context": "domain",
-    "acquisition.adapters.sqlite.company_contexts": "adapter"
+    "acquisition.adapters.sqlite.company_contexts": "adapter",
+    "acquisition.youtube.measurement": "domain",
+    "acquisition.youtube.measurement_ports": "ports",
+    "acquisition.youtube.measurement_application": "application",
+    "acquisition.adapters.sqlite.youtube_measurement": "adapter",
+    "acquisition.adapters.demo_task_fixture": "adapter"
   },
   "exceptions": []
 }

@@ -497,6 +497,18 @@ def build_youtube(path, clock=time.time, *, organization='local-conversations', 
     return YouTubePreparation(campaigns, tasks, worker, initialize_authority=initialize_authority)
 
 
+def build_youtube_measurement(campaigns, *, provider=None, source=None):
+    """Private local rehearsal only; no workspace routes, live generation or participants."""
+    from acquisition.youtube import YouTubeMeasurement
+    from acquisition.adapters.sqlite.youtube_measurement import SqliteYouTubeMeasurement
+    from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider, WavDemoVerifier
+    from acquisition.adapters.youtube_decision_inputs import BundledDecisionInputs
+    source = source or BundledDecisionInputs(Path(__file__).resolve().parents[2])
+    store = SqliteYouTubeMeasurement(campaigns, source)
+    provider = provider or FakeDemoTaskProvider(campaigns.store.clock)
+    return YouTubeMeasurement(store, campaigns.scope, campaigns.actor, provider, WavDemoVerifier())
+
+
 def build_youtube_recommendations(campaigns, *, source=None, ranker=None):
     """Offline read-only recommendations; no new live model/provider path."""
     from acquisition.youtube import YouTubeRecommendations

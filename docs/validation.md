@@ -7,6 +7,170 @@ requirements. Use the [product overview](product.md) and
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
 
+## YouTube measurement and Outcomes integration, 29 November 2026
+
+PR #156 integrates current main `b5e1e85` after the Outcomes workspace in #155.
+The two content conflicts were in the documentation index and validation ledger;
+both feature descriptions and all dated evidence are preserved. The shared
+bootstrap and architecture inventory combine without changing either command path.
+
+All 148 combined measurement, Outcomes workspace, external-outcome, remote-storage,
+architecture and ranking-recovery tests pass on the merged tree. Architecture
+classifies 263 modules with zero dependency exceptions. All five integrated
+boundary cases pass with stable source, zero network attempts and 53 historical
+evaluation artifacts unchanged. The source fingerprint is
+`952320ad9ed4d94298e78a14f8beb6ab756d4d3ff9cedbd8d0d0d769cd4509aa`.
+The earlier full 1,386-test result below remains attributed to `cad6d75`, before
+this main integration; it was not rerun locally after the merge. Attributable
+integration logs and the boundary report are retained under the ignored
+`.local/measurement-pr-integration/` directory. There is no frontend change
+relative to current main, browser rerun, live provider call or deployment.
+
+## YouTube pre-dispatch result reservations, 29 November 2026
+
+Review base `d51033b`. The red regression reproduces a second provider submission
+with a full result journal. It also shows that a single spare slot admitted a
+job without guaranteeing room for an unknown response and later resolution.
+
+Saving a new job now reserves two observation slots under the SQLite writer
+lock. Pending capacity is reconstructed from immutable jobs and results, including
+in-flight jobs and previously unknown outcomes. Dispatch rechecks that capacity.
+An initial unknown consumes one slot; its resolving outcome retains the other.
+Further distinct unknowns can use only unreserved space. Terminal outcomes release
+unused reservation capacity, and exact replays require no new result slot.
+Older overbooked work may use physical space without increasing its reservation
+deficit; new dispatches cannot deepen that deficit. Physical append limits and
+all historical records remain unchanged. No schema migration is required.
+
+Four added regressions cover full/one-spare-slot denial before effects, concurrent
+in-flight admission and later reuse of released capacity, two lost responses
+resolved in a fresh interpreter with zero resubmissions, extra-unknown denial,
+reservation rollback and capacity revalidation before a dispatch marker commits.
+All 46 measurement tests and the full 1,386-test backend suite pass. Two controlled
+mutations, undercounting in-flight work and allowing unknowns to consume reserved
+space, are detected. Architecture classifies 262 modules with zero exceptions;
+`git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`74951ee3cd4380e6f0b29d02af4baa59df453f825b3c5b3c37db816ab248b9a9`.
+Red/green logs, mutation evidence and the boundary report remain under the ignored
+`.local/measurement-dispatch-capacity/` directory. Verification used temporary
+SQLite stores and fake providers. No live provider calls, participant collection,
+frontend changes or deployment were involved.
+
+## YouTube measurement capacity correction, 28 November 2026
+
+Review base `357a4c9`. With 10,000 valid unknown result records for one job,
+reconciliation committed another result, receipt claim and clock record before
+its response failed. The red regression detects all three unexpected writes.
+
+The shared journal insertion path now checks each enumerated kind's capacity
+inside the SQLite writer transaction. Links retain their 1,000-record limit;
+assignments, jobs, results and snapshots each retain a 10,000-record limit per
+organization/profile. Rejection rolls back related writes. Exact replays bypass
+new-record admission, and inclusive readers remain usable at the limit. No
+historical records are deleted, rewritten or silently omitted.
+
+The three added regressions cover the real 10,000-result boundary with readable
+jobs and mature snapshots, exact replays, independent organizations, all other
+enumerated kinds and competing observations for the final result slot. All 42
+measurement tests and the full 1,382-test backend suite pass. Architecture
+classifies 262 modules with zero exceptions; `git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`9b5efc424f4abf9ae52e2581110fc1bcb7ae86194217a06301646ac48dbb43c6`.
+Attributable red/green logs and the boundary report remain under the ignored
+`.local/measurement-capacity-fix/` directory. Verification used temporary stores
+and fake providers. No live provider calls, participant collection, deployment,
+schema migration or frontend changes were involved. Existing over-limit journals
+are not repaired by this admission fix.
+
+## YouTube measurement review corrections, 28 November 2026
+
+Review base `799058c`. Both findings reproduced with temporary SQLite stores
+and fake providers. A clock change between the checked value and stored value
+allowed a backdated arrival; one shared provider/account receipt also acquired
+owners in two organizations.
+
+Finalization now captures one timestamp, checks that same value against the
+operation and highest stored clock/snapshot floor, and persists it unchanged.
+Preserved snapshot cutoffs fence lower clock floors saved by an older writer.
+No historical record is rewritten.
+
+Receipt ownership is checked across organizations in the shared application
+store under the same writer transaction that records the observation. The
+cross-organization query returns existence only. Conflicts contain no foreign
+IDs or payloads. Exact observation replay and new snapshot certification also
+reject colliding older claims, while historical receipts/snapshots remain
+inspectable. Distinct receipts from the same account remain usable.
+
+The six added regressions cover clock drift at commit, legacy corrupt floors,
+cross-organization reuse with a positive distinct-receipt control, competing
+claims, claim rollback and existing duplicate history. All 39 measurement tests
+pass with network access denied and zero network attempts. Three targeted
+mutations restoring the faulty behavior are detected.
+
+The full backend attempt ran 1,378 collected cases: 1,359 passed and all 19
+ranking-evaluator cases refused to start because the source changed after their
+module was imported. The source guard was preserved. After freezing source,
+the final combined run passed all 79 measurement, architecture and ranking
+tests, including the later-added compatibility case. Architecture remains
+262 modules with zero exceptions.
+
+All five final boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. Its source fingerprint is
+`1d2d2a1f961f065ffc245798405ab00b0201c7b43a11be31d72ecee5d683c209`.
+The local rehearsal preserves both snapshots with zero repeat submissions.
+Attributable logs and red/green regressions are retained under
+`.local/measurement-review-fixes/`. No live providers, participant collection,
+deployment or frontend changes were involved.
+
+## YouTube trusted measurement foundation, 28 November 2026
+
+Base: merged PR #154 at `e56dca12f8dca4d1dc7e371992036a5a922404ac`.
+The private local API binds rehearsal links, server-issued assignments and
+requested demo jobs to exact native campaign/context/creative/reward/policy
+lineage. It reuses immutable YouTube journal records without changing schema 28.
+Ordinary workspace routes, tools, workers and postal learning remain unchanged.
+
+Current authority, source revision/assets, link expiry/revocation and a durable
+clock floor fence new work. Exact requests and semantic visit/job/receipt
+identities prevent duplicate support or submission. Reservation/dispatch records
+precede the fake provider effect. A hard-exit regression recovers provider
+acceptance by observation in another process, with no repeat submission.
+
+The complete mature cell/day includes every link and actor generation under
+the same input/cell policy. Unknown outcomes never become zeros or selected-case
+rates. First snapshots respect ingestion grace; late results need an explicit
+immutable correction. All support is rehearsal-only, with no participant rate,
+posterior update or acquisition-efficiency estimate.
+
+Review reproduced an unreadable-output error: it counted a failed outcome and
+blocked a later complete read of the same provider receipt. The final version
+keeps it unknown with `output_unverified`, preserves receipt ownership, and
+permits verification to resolve the same job. Conclusive provider failures remain
+known negatives; terminal contradictions remain rejected.
+
+The full backend run passed all 1,373 tests before that final private-path
+correction. Final verification then passed all 33 measurement tests, 40
+architecture/ranking tests, all seven targeted semantic mutations and the
+five integrated boundary cases. Architecture classifies 262 modules with zero
+exceptions. The final rehearsal and boundary gate record zero network attempts.
+Historical evaluation bytes remain unchanged and source attribution is stable.
+The boundary source fingerprint is
+`916d092075d2f4a2abc1c475a006a92f78b589db3d0c294660e3ef2031285be8`.
+
+The rehearsal produces `S=1,F=1,U=1,N=3` with no point rate and 1/3 to 2/3
+bounds, then a separate corrected snapshot `S=2,F=1,U=0,N=3`. Fresh-process
+inspection preserves both and adds zero submissions. Ignored local evidence
+lives under `.local/measurement-verification/`. No live provider calls,
+participant collection, deployment or browser verification was performed;
+frontend files are unchanged. #133 remains open for actual generated-product
+delivery, trusted hosted ingress and reviewed learning reuse.
+See [the measurement contract and local command](youtube-measurement.md).
+
 ## Portable outcomes browser evidence, 28 November 2026
 
 PR #155's first [interface partition 2 run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46174098430/job/141068831881)
