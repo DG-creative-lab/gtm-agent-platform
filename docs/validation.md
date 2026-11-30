@@ -319,6 +319,23 @@ frontend files are unchanged. #133 remains open for actual generated-product
 delivery, trusted hosted ingress and reviewed learning reuse.
 See [the measurement contract and local command](youtube-measurement.md).
 
+## Gateplane tester access main integration, 30 November 2026
+
+Current main `f99b07421245d573ccadb39ac1b2e9f4b4fe9306` is merged into the reviewed feature.
+The only conflict was the architecture inventory; both access and YouTube
+measurement classifications are retained with zero exceptions. The merged
+source `92cc6ac1927b9c2a33a6985f64e430862661e336` passes 69 access/measurement tests
+sequentially, architecture (267 modules), all five integrated boundary cases and
+actual Gateplane API/disposable PostgreSQL conformance with synthetic credentials.
+Boundary checks retain stable source, unchanged historical bytes and zero network
+attempts. No frontend differences from current main are introduced by this PR.
+
+The previous frozen feature passed all 1,375 backend tests. The complete combined
+suite has not been rerun locally after merging main; PR CI remains an integration
+gate. See the [main-integration evidence](evaluations/gateplane-tester-access-main-integration-2026-11-30.json).
+Earlier reports retain their original tested commits and bytes. Hosted login,
+production activation and provider effects remain outside this slice.
+
 ## Gateplane tester access review corrections, 29 November 2026
 
 Decision-key v2 binds the complete immutable workspace mapping, actor, outer
