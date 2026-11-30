@@ -184,14 +184,19 @@ class CIToolTests(unittest.TestCase):
                 self.assertEqual(selected['suite'], 'full')
 
     def test_focused_components_bind_consumers_and_shared_changes_force_full(self):
-        expected = {'test_youtube_measurement', 'test_youtube_contextual',
+        expected = {'test_youtube_measurement', 'test_youtube_demo_provider', 'test_youtube_contextual',
                     'test_youtube_model_ranking', 'test_youtube_decision_contract',
                     'test_youtube_flow', 'test_workspace_youtube', 'test_turso_storage',
                     'test_architecture', 'test_ci_tools'}
         for path in ('src/acquisition/youtube/measurement.py',
                      'src/acquisition/youtube/decisioning.py',
                      'src/acquisition/adapters/sqlite/youtube_measurement.py',
-                     'scripts/rehearse_youtube_measurement.py'):
+                     'scripts/rehearse_youtube_measurement.py',
+                     'src/acquisition/youtube/demo_admission.py',
+                     'src/acquisition/adapters/elevenlabs_demo.py',
+                     'src/acquisition/adapters/local_demo_funding.py',
+                     'scripts/rehearse_youtube_demo_provider.py',
+                     'tests/test_youtube_demo_provider.py'):
             with self.subTest(path=path):
                 selected = select_checks('pull_request', [], [path, 'docs/product.md'])
                 self.assertEqual(set(json.loads(selected['backend_modules'])), expected)
@@ -232,14 +237,16 @@ class CIToolTests(unittest.TestCase):
     def test_offline_component_does_not_gain_unselected_consumers(self):
         root = Path(__file__).resolve().parents[1]
         private = {'acquisition.youtube.' + name for name in (
-            'measurement', 'measurement_application', 'measurement_ports',
+            'measurement', 'measurement_application', 'measurement_ports', 'demo_admission',
             'decisioning', 'recommendations', 'ranking')}
         private.update({'acquisition.adapters.sqlite.youtube_measurement',
                         'acquisition.adapters.demo_task_fixture',
+                        'acquisition.adapters.elevenlabs_demo',
+                        'acquisition.adapters.local_demo_funding',
                         'acquisition.adapters.youtube_decision_inputs',
                         'acquisition.workflows.youtube_ranking'})
         private.update({'scripts.' + name for name in (
-            'rehearse_youtube_measurement', 'evaluate_youtube_contextual',
+            'rehearse_youtube_measurement', 'rehearse_youtube_demo_provider', 'evaluate_youtube_contextual',
             'evaluate_youtube_model_ranking', 'youtube_contextual_fixture',
             'check_youtube_decision_contract')})
         factories = {'build_youtube_measurement', 'build_youtube_recommendations',
@@ -249,12 +256,12 @@ class CIToolTests(unittest.TestCase):
                    if ref.module in private}
         targets = private | {'acquisition.youtube.' + name for name in exports}
         targets.update('acquisition.bootstrap.' + name for name in factories)
-        test_helpers = {'test_youtube_measurement', 'test_youtube_contextual',
+        test_helpers = {'test_youtube_measurement', 'test_youtube_demo_provider', 'test_youtube_contextual',
                         'test_youtube_model_ranking', 'test_youtube_decision_contract'}
         targets.update(test_helpers)
         allowed = private | {'acquisition.youtube', 'test_architecture', 'test_ci_tools',
                              'test_turso_storage', 'test_workspace_youtube', 'test_youtube_flow',
-                             'test_youtube_measurement', 'test_youtube_contextual',
+                             'test_youtube_measurement', 'test_youtube_demo_provider', 'test_youtube_contextual',
                              'test_youtube_model_ranking', 'test_youtube_decision_contract'}
         violations = []
         for directory in ('src', 'scripts', 'tests'):

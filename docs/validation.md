@@ -5473,3 +5473,45 @@ The `sample-rate-*` logs, source manifest, boundary report and review summary
 are retained under ignored `.local/demo-provider-verification/`, separately
 from the original implementation evidence. No live provider call, browser/UI
 verification or deployment was performed.
+
+### PR 159: current-main rebase and CI consumer map, 30 November 2026
+
+The original [CI run 46460054518](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46460054518)
+failed in the component-consumer preflight, before backend or interface workers
+started. The merged tree already used the newer CI workflow, but the reviewed
+YouTube leaf inventory did not include the new funding module, ElevenLabs/local
+funding adapters, protocol runner or provider test module. The guard reported
+26 undeclared references. Rebasing alone reproduces that failure locally.
+
+Rebased the two reviewed commits from `3b772b9` onto current main
+`6bdf118bc69534ca1debd0d39f01f37d567ad9ad`, producing `fdc6186` and `0be35e1`.
+The rebased tree is exactly the previously computed automatic merge tree
+`9b11e72516434bad006db3d050e10c5f862ad788`. Both tester-access and measurement
+composition/inventories are retained; no application conflict was resolved by
+changing reviewed behavior.
+
+Extended the exact leaf ownership and independent consumer inventory together.
+All existing YouTube component changes now select the provider test module as
+well as the earlier native consumers. The existing profile regression checks
+the new leaves, and the static guard still rejects unselected consumers/public
+or browser wiring. A controlled mutation removing the provider tests from the
+selected modules fails the profile assertions. No guard, test or workflow job
+was disabled.
+
+The projected PR diff selects all four backend partitions and both full browser
+partitions because CI-tool changes retain their full-browser requirement even
+alongside shared bootstrap changes. Hosted results for the published head are
+tracked through [PR 159 checks](https://github.com/DG-creative-lab/gtm-agent-platform/pull/159/checks);
+this local record does not assert a future hosted result.
+
+Local integration passed **97 measurement/provider and tester-access tests**
+and all **13 CI-tool tests**. Architecture passed with 270 modules and zero
+exceptions. All five boundary cases passed with zero network attempts, stable
+source and all 58 retained historical evaluation artifacts unchanged. The
+evaluated source SHA-256 is
+`d3f339f5472459a6f77e445801b6157214eb4e978710cc17f0745be8362a102a`.
+The prior 1,426-case local backend result above belongs to the pre-rebase tree;
+the required hosted run checks the complete rebased native/browser portfolio.
+Ignored `ci-integration-*` logs, manifests, selection and boundary evidence are
+retained under `.local/demo-provider-verification/`. No live provider call or
+deployment was performed.

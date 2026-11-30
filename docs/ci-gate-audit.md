@@ -55,6 +55,15 @@ coverage with critical browsers. Unclassified inputs force both full layers.
 Mixed known profiles take the union of native consumers and the stricter browser decision. Explicit full
 validation still overrides all component selection.
 
+The reviewed YouTube profile also owns the private owner-funded demo connector,
+funding rules and protocol rehearsal. Changes to these leaves or the existing
+measurement leaves select `test_youtube_demo_provider` together with measurement,
+decisioning, ranking, HTTP/storage conformance and CI/architecture tests. The
+consumer guard tracks these modules and their public exports; a new unselected
+consumer still fails preflight. Bootstrap, schema and public-interface changes
+retain broad native coverage. Editing the selector or its contract tests retains
+the full browser requirement, including when mixed with shared application files.
+
 A component's full-browser requirement survives mixed inputs that invalidate its
 focused native profile. For example, changing the backend shard runner together
 with HTTP application code requires all four native partitions and both full
