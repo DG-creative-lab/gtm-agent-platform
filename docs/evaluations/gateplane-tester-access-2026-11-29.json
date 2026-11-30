@@ -1,0 +1,174 @@
+{
+  "schema": "gtm-gateplane-tester-access-evaluation/v1",
+  "recorded_at": "2026-11-29T11:48:34.121940+00:00",
+  "implementation_commit": "4a0323184d8091d70256f641064fe3a3dc14fa2a",
+  "base_commit": "b5e1e858e316897d56683ef7e024e6637fc56a99",
+  "branch": "feature/gateplane-tester-access",
+  "mode": "LOCAL_TEST_CONSUMER_ONLY",
+  "application_schema": 29,
+  "source_state": {
+    "files_sha256_before": "535a797e4a95c011f1c77bcbe5a5fbf5eff995f4e1fa4e929599bb901598e0a9",
+    "files_sha256_after": "535a797e4a95c011f1c77bcbe5a5fbf5eff995f4e1fa4e929599bb901598e0a9",
+    "stable": true,
+    "changed_production_files": {
+      "src/acquisition/adapters/gateplane.py": "14b5f6079c5617ca161b82a0d0819e55b8070a483399c8bbaec231f1bfee756c",
+      "src/acquisition/adapters/http/tester_access.py": "3c689194892e2781e9682d34db8a2952557e406bc50790aeffe6ba93fe7ba4d8",
+      "src/acquisition/adapters/sqlite/database.py": "45e4c77c2104ab78b9338cbf8e6a3aa9491cab5654499274cb9abdd3d186eb43",
+      "src/acquisition/adapters/sqlite/legacy_inventory.py": "7664bd2e5b92915640bba29174762f52df2bf16c0f74ad06b98cad8893f76f66",
+      "src/acquisition/adapters/sqlite/legacy_migration.py": "e190eef1aeb3e196b04e97b996b65faee302a3769dcf94f6d0b28a18e7e764ff",
+      "src/acquisition/adapters/sqlite/tester_access.py": "4814e2bbfca72b57614cb2d76007e1aba6510ced77418977738cce788dc5325d",
+      "src/acquisition/adapters/sqlite/workspace_checkpoint.py": "d9e8317b49e693b31cd2fee93da83f7e1e1c75f493ecbaf7b2fe1fb2ad550cbe",
+      "src/acquisition/adapters/turso/database.py": "25c80201626d6b1b1a21f95c0de4c83bf409656cf1264f28dff6a6453254719a",
+      "src/acquisition/application/__init__.py": "9e436aeb43f60ad50e41b93a004169358b5923775ad86672b54b39b721e17f2f",
+      "src/acquisition/application/tester_access.py": "d159b819c65a6412206b6159585620c1d94e4e9cf0ff99b21d530fd576e747f5",
+      "src/acquisition/application/workspace/__init__.py": "696f19d62e08a51053912f8a7cb4b7d5fb57779501ac12772786dde97d2ae137",
+      "src/acquisition/application/workspace/intake.py": "b454d0a8513b8b08d12a05aaf3a1230dd8afb6e8a9a16ccdbe693eeca1b3ee76",
+      "src/acquisition/application/workspace/outcomes.py": "cc3a88e7538c6d58bf77a41b1c0c2c8554ab2cc00b3f63f876d376d5f27c53ef",
+      "src/acquisition/bootstrap.py": "febf00434f29356914e94d59e2dcc48a88ede7ed0308ab9788ca075f72361b34",
+      "src/acquisition/conversations/legacy_migration.py": "5c17d21b35d3020eb8235d5b6cac312e93618c5fcdfe2d6cbd5f1deb1de706a5"
+    }
+  },
+  "verification": {
+    "make_test": {
+      "passed": true,
+      "tests": 1373,
+      "seconds": 1306.788,
+      "runner": "one unittest process, nice 10"
+    },
+    "make_arch_check": {
+      "passed": true,
+      "modules": 262,
+      "exceptions": 0
+    },
+    "make_boundary_check": {
+      "passed": true,
+      "cases": 5,
+      "network_attempts": 0,
+      "source_stable": true,
+      "historical_bytes_unchanged": true
+    },
+    "frontend_build": {
+      "passed": true,
+      "frontend_sources_unchanged_vs_main": true
+    },
+    "browser_smoke": {
+      "passed": 4,
+      "workers": 1,
+      "seconds": 7.3,
+      "suite": "tests/outcomes-workspace.spec.mjs"
+    },
+    "access_cases": {
+      "passed": 21,
+      "focused_seconds": 12.455
+    },
+    "real_gateplane_conformance": {
+      "passed": true,
+      "gateplane_commit": "1c90e996aa137ae35186989328ee9d9db29e0314",
+      "checks": {
+        "real_gateplane_context_and_write_decisions": true,
+        "real_http_wire": true,
+        "product_asgi_request_guard": true,
+        "migrated_disposable_postgresql": true,
+        "native_sqlite_one_original_receipt": true,
+        "sql_membership_revocation_blocks_read": true,
+        "platform_admin_claim_does_not_select_primary_tenant": true
+      },
+      "issuer": "synthetic signed RSA/JWKS/introspection fixture; not live OIDC"
+    },
+    "semantic_mutations": {
+      "detected": 3,
+      "selected": 3,
+      "results": [
+        {
+          "mutation": "commit_check",
+          "detected": true,
+          "log": "/private/tmp/gtm-access-mutant-commit_check-frozen.log"
+        },
+        {
+          "mutation": "input_binding",
+          "detected": true,
+          "log": "/private/tmp/gtm-access-mutant-input_binding-frozen.log"
+        },
+        {
+          "mutation": "commit_expiry",
+          "detected": true,
+          "log": "/private/tmp/gtm-access-mutant-commit_expiry-frozen.log"
+        }
+      ]
+    }
+  },
+  "acceptance": {
+    "two_organizations_and_guessed_ids": "PASS: independent protocol peer, product ASGI and real SQLite",
+    "current_membership_and_sql_revocation": "PASS: unmodified Gateplane routes over real HTTP and disposable migrated PostgreSQL",
+    "original_workspace_and_actor_recovery": "PASS: frozen context rejects a different authorized scope; original scope replays one receipt after restart",
+    "commit_revocation_outage_and_expiry": "PASS: native draft and outcome journals roll back; SQLite COMMIT checks deadline",
+    "native_roles": "PASS: Gateplane allow cannot recreate a removed native operator",
+    "exact_download_and_historical_read": "PASS: exact inspected snapshot required and current permission rechecked",
+    "unavailable_dependency": "PASS: no local operator or cached permission fallback",
+    "unsupported_generation_review_delivery_and_workers": "PASS: absent capabilities deny before dispatch"
+  },
+  "prior_verification": {
+    "interrupted_initial_run": "Migration fixtures and asyncio namespace exception failed; corrected before final verification. Existing guards were retained.",
+    "source_drift_full_run": {
+      "tests": 1372,
+      "errors": 19,
+      "cause": "A verification-only script was edited after evaluator import; its source integrity guard correctly rejected setup.",
+      "fresh_evaluator_rerun": {
+        "passed": 19,
+        "seconds": 20.541
+      },
+      "resolution": "Final clean full run above passes on a frozen complete source tree."
+    }
+  },
+  "original_checkout_preserved": {
+    "branch": "feature/offline-journey-evaluation",
+    "preexisting_paths_sha256": {
+      ".gitignore": "b7bb8a574b328b96ed0656c518e870868c561c605ea71b0a3b53310bb011f77e",
+      "docs/channel-expansion-plan.md": "381f76feddc2d7f08b4d2a7740264fe9b2b60cae4535340ae2b68d9602f34927",
+      "frontend/test-results/.last-run.json": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903"
+    }
+  },
+  "limits": [
+    "No hosted login, invitation, BFF or production activation",
+    "Gateplane private client and hosted issuer/operating acceptance remain upstream gates",
+    "Gateplane access consumer currently composes local SQLite, not managed Turso",
+    "Recorded-outcome permissions cover supported email/postal evidence in one workspace; no per-channel evidence filtering",
+    "No queued/resumed generation, campaign approval or provider connection integration",
+    "No live identity provider, model, CRM, paid provider or delivery calls",
+    "Gateplane and product commits are not atomic; remaining decision validity bounds the post-authority-snapshot revocation race to at most five seconds"
+  ],
+  "artifacts": {
+    "backend": {
+      "path": "/private/tmp/gtm-tester-full-backend-clean.log",
+      "sha256": "063d5f4fbf23eb8b3a190fa292e378820d42d0262116c47a81c63fdb8d88c3fe"
+    },
+    "architecture": {
+      "path": "/private/tmp/gtm-tester-arch-frozen.log",
+      "sha256": "fd1bee3e4f31ada12430b9bc9f2c5a46832f172d82c91d54075465350a05335f"
+    },
+    "boundary": {
+      "path": "/private/tmp/gtm-tester-boundary-frozen/results.json",
+      "sha256": "af0f17bee482d8d62d231c88479913edcb17e07322b5dc4e6768257c05669b0a"
+    },
+    "browser": {
+      "path": "/private/tmp/gtm-tester-browser-frozen.log",
+      "sha256": "f7ae979589780ba8ea55c1154cfef4ed6f62291675b8dcf67ea24b09081eb4cf"
+    },
+    "gateplane": {
+      "path": "/private/tmp/gtm-gateplane-real-conformance-frozen.json",
+      "sha256": "819f1db441502b17b442fefd95b38ca23bf57606429e2050ae2586c5367b3f14"
+    },
+    "mutations": {
+      "path": "/private/tmp/gtm-access-mutations-frozen.json",
+      "sha256": "a0fafa903b113f57705f37fb212032db8875b2b1b946cda3b73455752eb0bfca"
+    },
+    "evaluator_rerun": {
+      "path": "/private/tmp/gtm-tester-evaluator-rerun.log",
+      "sha256": "53f49de33e27f39cb742b8521ebc0658d98a994bc20506b31682f5bc405e0232"
+    },
+    "prior_source_drift": {
+      "path": "/private/tmp/gtm-tester-full-backend-final.log",
+      "sha256": "59e1bddeca88b619b2fe4cc772c05a5da4e23317de34b9f0f4c550f580ddf22b"
+    }
+  }
+}

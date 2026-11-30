@@ -18,8 +18,9 @@ def array(value):
 
 
 class WorkspaceIntake:
-    def __init__(self, intake: CampaignIntake):
+    def __init__(self, intake: CampaignIntake, *, organization='local-conversations', actor='local-operator'):
         self.intake = intake
+        self.organization, self.actor = organization, actor
 
     def store_identity(self):
         return self.intake.store_identity()
@@ -117,12 +118,13 @@ class WorkspaceIntake:
 
     def listing(self, kind, after_id='', limit=50):
         listing = {'companies': self.intake.companies, 'briefs': self.intake.briefs}[kind]
-        return {'items': listing('local-conversations', after_id=after_id, limit=limit),
-                'mode': 'LOCAL_OPERATOR_INTAKE', 'hosted_authentication': False}
+        return {'items': listing(self.organization, after_id=after_id, limit=limit),
+                'mode': 'LOCAL_OPERATOR_INTAKE' if self.organization == 'local-conversations' else 'GATEPLANE_TESTER_INTAKE',
+                'hosted_authentication': False}
 
     def get(self, kind, identity, revision=None):
         get = {'companies': self.intake.company, 'briefs': self.intake.brief}[kind]
-        return get('local-conversations', identity, revision)
+        return get(self.organization, identity, revision)
 
     def save(self, kind, payload):
         if (type(payload) is not dict
@@ -140,7 +142,7 @@ class WorkspaceIntake:
                 claims.append(CompanyClaimDraft(**(claim | {'source_urls': array(claim.get('source_urls', []))})))
             draft = CompanyDraft(**(value | {'claims': tuple(claims),
                                             'source_urls': array(value.get('source_urls', []))}))
-            return self.intake.save_company('local-conversations', 'local-operator', payload['request_id'], draft,
+            return self.intake.save_company(self.organization, self.actor, payload['request_id'], draft,
                                             company_id=payload['id'], expected_revision=payload['expected_revision'])
         if kind != 'briefs':
             raise ValueError('Use a supported intake kind')
@@ -152,5 +154,5 @@ class WorkspaceIntake:
             raise ValueError('Select an intake contact source')
         draft = CampaignBriefDraft(**(value | {'channels': array(value.get('channels', [])),
                                               'constraints': array(value.get('constraints', []))}))
-        return self.intake.save_brief('local-conversations', 'local-operator', payload['request_id'], draft,
+        return self.intake.save_brief(self.organization, self.actor, payload['request_id'], draft,
                                       brief_id=payload['id'], expected_revision=payload['expected_revision'])

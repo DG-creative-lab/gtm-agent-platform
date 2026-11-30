@@ -42,6 +42,12 @@ The current preparation deployment serves `public` and an operator endpoint. Its
 
 ### Hosted tester identity and workspace commands
 
+The [tester access consumer](tester-access.md) now provides an explicit local/test
+ASGI integration for saved intake and recorded outcomes, including immutable
+workspace mappings and fresh Gateplane checks at commit. It does not provide
+hosted login, React composition, remote-store access admission or queued work.
+Those release gates below remain open.
+
 Extend the existing authenticated-pilot boundary in [#70](https://github.com/DG-creative-lab/direct-acquisition-agent/issues/70). Resolve identity and organization using Gateplane's authoritative hosted contract. A fixed operator bearer token, local browser token, submitted organization field or old YouTube invite is insufficient evidence of visitor membership.
 
 Decide the bounded tester role set and permitted operations. Enforce current membership, revocation and object scope in application commands and commit-time checks, including downloads, evidence and model operations. Browser projections and model-selected tools cannot enlarge access. Scope caches and idempotency receipts to the same resolved identity contract.

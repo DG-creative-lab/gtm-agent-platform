@@ -7,7 +7,9 @@ class WorkspaceOutcomes:
     organization = 'local-conversations'
     actor = 'local-operator'
 
-    def __init__(self, application: ExternalOutcomes):self.application=application
+    def __init__(self, application: ExternalOutcomes, *, organization='local-conversations', actor='local-operator'):
+        self.application=application
+        self.organization,self.actor=organization,actor
     def store_identity(self):return self.application.store_identity()
     def listing(self,**page):return self.application.listing(self.organization,**page)
     def view(self,cohort_id):return self.application.view(self.organization,cohort_id)

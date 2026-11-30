@@ -417,24 +417,58 @@ def build_database(path, *, clock=time.time, verified_admissions=False, remote_s
                          verified_admissions=verified_admissions, initialize=not read_only, deadline=remote_storage.get('deadline'))
 
 
-def build_outcomes(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, local_operator=False):
+def provision_tester_access(path, binding):
+    """Explicit operator provisioning, independent of login and command replay."""
+    from acquisition.adapters.sqlite.tester_access import provision
+    provision(build_database(path), binding)
+
+
+def build_tester_access(path, binding, *, endpoint, control_credential, origin, environment,
+                        clock=time.time, monotonic=time.monotonic):
+    """Explicit local/test consumer composition. No local authority or login fallback.
+
+    The operator supplies an existing migrated store and immutable Gateplane
+    mapping. Native outcome operator roles must already have been provisioned.
+    """
+    from acquisition.application import TesterAccess
+    from acquisition.adapters.gateplane import GateplaneAuthority, GateplaneHTTP
+    from acquisition.adapters.sqlite.tester_access import TesterNativeApplications, verify_binding, validate_schema
+    from acquisition.adapters.http.tester_access import TesterASGI
+    # Validate activation before opening a store or obtaining any credential.
+    http = GateplaneHTTP(endpoint, control_credential, environment=environment, clock=monotonic)
+    database = Database.existing(path)
+    with database.connect() as connection:
+        row = connection.execute('SELECT id FROM application_store_identity WHERE singleton=1').fetchone()
+        if (row is None or row[0] != binding.store_id or database.inspection_only
+                or connection.execute('PRAGMA user_version').fetchone()[0] != 29):
+            raise ValueError('Provision the exact live tester workspace store before activation')
+        validate_schema(connection)
+        verify_binding(connection, binding)
+    native = TesterNativeApplications(database, binding,
+        lambda db: build_intake(None, clock, _database=db),
+        lambda db: build_outcomes(None, clock, _database=db, local_operator=False))
+    return TesterASGI(TesterAccess(GateplaneAuthority(binding, http, clock=clock, monotonic=monotonic), native),
+                      origin=origin, environment=environment)
+
+
+def build_outcomes(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, local_operator=False, _database=None):
     """Operator-attested external evidence only; no provider execution or synthetic memory."""
     from acquisition.learning import ExternalOutcomes
     from acquisition.adapters.sqlite.external_outcomes import SqliteExternalOutcomes
     from acquisition.adapters.external_reports import ExternalOutcomeFiles
-    database = build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only,
+    database = _database or build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only,
                               verified_admissions=verified_admissions)
     return ExternalOutcomes(SqliteExternalOutcomes(database, clock, read_only=read_only, local_operator=local_operator), ExternalOutcomeFiles())
 
 
-def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False):
+def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, _database=None):
     """Internal intake API; the caller supplies trusted organization and actor scope.
 
     No hosted access or inferred campaign capability is activated here.
     """
     from acquisition.campaigns import CampaignIntake
     from acquisition.adapters.sqlite.intake import SqliteCampaignIntake
-    database = build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only,
+    database = _database or build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only,
                               verified_admissions=verified_admissions)
     from acquisition.campaigns import ReviewedPreparation
     from acquisition.adapters.sqlite.preparation_context import SqlitePreparationContexts

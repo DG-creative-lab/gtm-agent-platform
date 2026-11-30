@@ -1,0 +1,52 @@
+{
+  "schema": "gtm-gateplane-tester-main-integration/v1",
+  "recorded_at": "2026-11-30T10:32:49.859193+00:00",
+  "tested_merge_commit": "92cc6ac1927b9c2a33a6985f64e430862661e336",
+  "main_commit": "f99b07421245d573ccadb39ac1b2e9f4b4fe9306",
+  "reviewed_feature_commit": "c4463e4",
+  "conflict_resolution": "Union of access and YouTube measurement module classifications; no exceptions added.",
+  "verification": {
+    "focused_access_and_youtube_measurement": {
+      "passed": true,
+      "tests": 69,
+      "seconds": 42.033,
+      "runner": "one sequential reduced-priority process"
+    },
+    "architecture": {
+      "classified_modules": 267,
+      "errors": [],
+      "temporary_exceptions": 0
+    },
+    "boundary": {
+      "passed": true,
+      "cases": 5,
+      "network_attempts": 0,
+      "source_stable": true,
+      "historical_bytes_unchanged": true
+    },
+    "actual_gateplane_conformance": {
+      "passed": true,
+      "gateplane_commit": "1c90e996aa137ae35186989328ee9d9db29e0314",
+      "checks": {
+        "real_gateplane_context_and_write_decisions": true,
+        "real_http_wire": true,
+        "product_asgi_request_guard": true,
+        "migrated_disposable_postgresql": true,
+        "native_sqlite_one_original_receipt": true,
+        "sql_membership_revocation_blocks_read": true,
+        "platform_admin_claim_does_not_select_primary_tenant": true
+      },
+      "identity_fixture": "synthetic signed RSA/JWKS/introspection fixture; not live OIDC"
+    },
+    "full_backend_before_main_merge": {
+      "passed": 1375,
+      "tested_code_commit": "cae389809105a90f9296ceb19080f6a139253924"
+    },
+    "full_backend_after_main_merge": "not rerun locally; PR CI pending"
+  },
+  "limits": [
+    "Local/test consumer only; no hosted activation",
+    "No live provider, identity service, paid inference or sending",
+    "No frontend changes relative to current main"
+  ]
+}

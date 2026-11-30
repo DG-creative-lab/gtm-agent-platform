@@ -319,6 +319,104 @@ frontend files are unchanged. #133 remains open for actual generated-product
 delivery, trusted hosted ingress and reviewed learning reuse.
 See [the measurement contract and local command](youtube-measurement.md).
 
+## Gateplane tester access main integration, 30 November 2026
+
+Current main `f99b07421245d573ccadb39ac1b2e9f4b4fe9306` is merged into the reviewed feature.
+The only conflict was the architecture inventory; both access and YouTube
+measurement classifications are retained with zero exceptions. The merged
+source `92cc6ac1927b9c2a33a6985f64e430862661e336` passes 69 access/measurement tests
+sequentially, architecture (267 modules), all five integrated boundary cases and
+actual Gateplane API/disposable PostgreSQL conformance with synthetic credentials.
+Boundary checks retain stable source, unchanged historical bytes and zero network
+attempts. No frontend differences from current main are introduced by this PR.
+
+The previous frozen feature passed all 1,375 backend tests. The complete combined
+suite has not been rerun locally after merging main; PR CI remains an integration
+gate. See the [main-integration evidence](evaluations/gateplane-tester-access-main-integration-2026-11-30.json).
+Earlier reports retain their original tested commits and bytes. Hosted login,
+production activation and provider effects remain outside this slice.
+
+## Gateplane tester access review corrections, 29 November 2026
+
+Decision-key v2 binds the complete immutable workspace mapping, actor, outer
+operation, nested native outcome operation and native request ID. The native
+registration/import/finalization namespaces remain independent, including when
+a human reuses an ID in different workspaces of one installation. Changed exact
+inputs within a namespace still conflict; retries recover the original native
+receipt under freshly checked permission. Earlier Gateplane assessments remain
+historical and never become current authority.
+
+The bounded ASGI envelope now permits six times four MiB plus 64 KiB for JSON
+string escaping and metadata. Native source parsing and normalized evidence
+remain bounded to four MiB, with their existing population/event limits.
+Regression checks reproduce all three original failures, then verify native
+operation/workspace key separation, exact replay, changed-input rejection,
+valid four-MiB final-report import and finalization, and rejection above both
+native and transport limits. The large report contains 5,000 valid events but
+still counts only its six independent business outcomes. Native finalization
+replay retains the original receipt with its historical authority label.
+
+All 1,375 backend tests pass on frozen commit `cae389809105a90f9296ceb19080f6a139253924`
+in 1,415.368 seconds, including 23 access cases. The four targeted regressions,
+architecture (262 modules, zero exceptions), all five integrated boundary cases
+and actual Gateplane API/disposable PostgreSQL conformance also pass. Boundary
+checks retain stable source, unchanged historical bytes and zero network attempts.
+The full suite ran as one reduced-priority process. See the
+[review evidence](evaluations/gateplane-tester-access-review-2026-11-29.json).
+The earlier dated implementation evidence below is retained unchanged.
+
+## Gateplane tester consumer, 29 November 2026
+
+The [consumer contract](tester-access.md) implements an opt-in local/test API for
+company/brief drafts and recorded outcomes. It does not activate hosted access.
+Gateplane current human/workspace decisions intersect with native organization,
+store, operator, revision, preview and learning checks. Schema 29 durably pins
+workspace ownership; startup/login/replay cannot provision or retarget it.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Client identity/roles/IDs cannot cross organizations | Two scopes in one real SQLite store reject foreign credentials and guessed object IDs; exact actor comes from Gateplane context |
+| Revocation/outage at commit cannot leave staged results or receipts | Draft and native outcome audit fault cases observe zero committed rows |
+| A delayed decision cannot authorize a later commit | SQLite COMMIT checks the monotonic/wall-clock decision window after an injected scheduling delay |
+| A historical result cannot renew authority | Revoked receipt/download/replay fails; recovery after restored access returns the one original result |
+| An uncertain request cannot move into a new scope | The original server-derived context ID survives restart; switching to another authorized workspace or actor conflicts before native dispatch |
+| Startup/configuration cannot retarget saved data | Durable tuple/store/provenance binding rejects changed tenant, issuer and organization; SQL update/delete/replacement guards reject edits |
+| Migration interruption preserves historical bytes | Injected failure after v29 DDL retains v28, original intake receipts and absent new table; retry migrates atomically |
+| Unsupported capabilities and decisions never execute product work | Unknown effects/versions/obligations, substituted hashes/actors/targets and expired decisions reject; no model/run rows |
+
+The focused access suite passes 21 tests, including two bounded concurrent
+request schedules. Existing initialization, remote-storage, checkpoint and legacy
+migration suites also passed focused verification. Three disposable semantic mutations were detected:
+omitting the remote commit check, ignoring input-hash substitution and bypassing
+the actual-COMMIT deadline check. These are 3/3 selected mutations, not a claim
+about the full failure space. Counterfeit decision cases cover 15 selected
+changes, context cases cover five, and the bounded HTTP ambiguity cases cover
+four header configurations plus duplicate JSON, query proof and body size.
+
+An independent opt-in check executes unmodified Gateplane commit
+`1c90e996aa137ae35186989328ee9d9db29e0314` over real HTTP and disposable migrated
+PostgreSQL, then calls native product SQLite through the consumer. A synthetic
+signed RSA/JWKS/introspection fixture supplies identity proof. It verifies a
+bound non-primary tenant, ignored admin/tenant token claims, current write
+permissions, one original native receipt after replay and SQL membership
+revocation blocking later reads. The report retains source hashes; live OIDC,
+BFF login, managed Turso, cloud activation and provider effects are excluded.
+
+The final frozen source `4a0323184d8091d70256f641064fe3a3dc14fa2a` passes all 1,373 backend
+tests in 1,306.788 seconds, architecture (262 modules, zero exceptions), all five
+integrated boundary cases (zero network attempts, stable source and unchanged
+historical bytes), four outcomes browser scenarios with one worker, the frontend
+build, actual Gateplane API/SQL conformance and all three selected mutation probes.
+See the [commit-bound report](evaluations/gateplane-tester-access-2026-11-29.json).
+An earlier run rejected 19 evaluator setups after a verification-script edit; the
+source guard was retained, all 19 passed in a fresh interpreter, and the clean
+full run above passed with the complete source tree frozen. Gateplane and product commits are not
+cross-database atomic; revocation after the last authority snapshot can race
+inside the remaining decision window, at most five seconds. Per-channel evidence
+filtering, hosted UI/storage composition, queued work, finite invitation access
+and operational restore remain explicit release gates. No deployment or paid
+model call is authorized or evidenced by these tests.
+
 ## Portable outcomes browser evidence, 28 November 2026
 
 PR #155's first [interface partition 2 run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46174098430/job/141068831881)

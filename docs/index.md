@@ -33,6 +33,7 @@ or a second feature roadmap.
 | Inspect contextual recommendation and model-evaluation tools | [YouTube contextual benchmark](youtube-contextual-benchmark.md) |
 | Rehearse trusted demo-task assignments and missing-outcome measurement | [YouTube measurement foundation](youtube-measurement.md) |
 | Understand synthetic learning and recorded external results | [Learning](learning.md), [external outcomes registry](external-outcomes.md), [recorded outcomes workspace](outcomes-workspace.md) |
+| Verify the local/test Gateplane consumer boundary | [Tester access](tester-access.md) |
 
 The YouTube benchmark and external outcomes registry are separate capabilities,
 not new steps automatically invoked by the chat demo. External results are

@@ -1,0 +1,130 @@
+{
+  "schema": "gtm-gateplane-tester-access-review/v1",
+  "recorded_at": "2026-11-29T16:42:40.291095+00:00",
+  "reviewed_base": "cf88cf1",
+  "implementation_commit": "cae389809105a90f9296ceb19080f6a139253924",
+  "branch": "feature/gateplane-tester-access",
+  "production_source_sha256": {
+    "src/acquisition/adapters/gateplane.py": "e71b15ba7f20474c8524d47189afff3589a574f52ec54927ed24fbd621b55e3c",
+    "src/acquisition/adapters/http/tester_access.py": "71136a0e1bc2cdb8ee5b678e00abfa8fca35e3eb82f0f77fb40bdd7e2cf12556",
+    "tests/test_tester_access.py": "17471a7b3c9f28f94afa16973fbb98cf089a48f34b5960207db5897a82ca1cc8"
+  },
+  "source_state": {
+    "stable": true,
+    "before": "9c922df7145447b6331a8b9e042876b8bf81e95b31a1d19e7705c7d654cf3c36",
+    "after": "9c922df7145447b6331a8b9e042876b8bf81e95b31a1d19e7705c7d654cf3c36"
+  },
+  "findings": {
+    "decision_key_scope": {
+      "fixed": true,
+      "key_profile": "acquisition-tester-key.v2",
+      "scope": [
+        "complete immutable workspace binding",
+        "actor",
+        "outer operation",
+        "nested native outcome operation",
+        "native request ID or exact read input hash"
+      ],
+      "before": "Registration/import ID reuse and same-actor same-installation workspace reuse both reproduced HTTP 409.",
+      "after": "Distinct native operations/workspaces complete independently; exact retry recovers original receipt and changed inputs still return 409."
+    },
+    "evidence_envelope": {
+      "fixed": true,
+      "native_source_limit_bytes": 4194304,
+      "outer_envelope_limit_bytes": 25231360,
+      "before": "Valid source accepted by the native parser reproduced HTTP 400 at tester preview.",
+      "after": {
+        "valid_events": 5000,
+        "raw_source_bytes": 4194304,
+        "normalized_snapshot_above_one_mib": true,
+        "preview_import_finalize_replay_snapshot": "passed",
+        "independent_business_outcomes": 6,
+        "native_source_limit_plus_one": "HTTP 400",
+        "transport_limit_plus_one_valid_json": "HTTP 400 before authority calls",
+        "historical_finalization_receipt_label": "preserved"
+      }
+    }
+  },
+  "verification": {
+    "regressions_before": {
+      "failed": 3,
+      "expected_failures": true
+    },
+    "targeted_after": {
+      "passed": 4,
+      "seconds": 5.013
+    },
+    "make_test": {
+      "passed": true,
+      "tests": 1375,
+      "seconds": 1415.368,
+      "runner": "one sequential unittest process, nice 10"
+    },
+    "tester_access_cases": 23,
+    "make_arch_check": {
+      "classified_modules": 262,
+      "errors": [],
+      "temporary_exceptions": 0
+    },
+    "make_boundary_check": {
+      "passed": true,
+      "cases": 5,
+      "network_attempts": 0,
+      "source_stable": true,
+      "historical_bytes_unchanged": true
+    },
+    "actual_gateplane_conformance": {
+      "passed": true,
+      "gateplane_commit": "1c90e996aa137ae35186989328ee9d9db29e0314",
+      "product_commit": "cae389809105a90f9296ceb19080f6a139253924",
+      "checks": {
+        "real_gateplane_context_and_write_decisions": true,
+        "real_http_wire": true,
+        "product_asgi_request_guard": true,
+        "migrated_disposable_postgresql": true,
+        "native_sqlite_one_original_receipt": true,
+        "sql_membership_revocation_blocks_read": true,
+        "platform_admin_claim_does_not_select_primary_tenant": true
+      },
+      "issuer": "synthetic signed RSA/JWKS/introspection fixture; not live OIDC"
+    }
+  },
+  "preservation": {
+    "existing_implementation_evidence_sha256": "0206c0cb08f1b7b8b298a5e5b741d903af207fa0304b55467ff8531acc4c8862",
+    "existing_implementation_evidence_unchanged": true,
+    "original_checkout_preexisting_artifact_hashes_unchanged": true,
+    "native_schema_and_receipt_identity_unchanged": true
+  },
+  "unexecuted": [
+    "frontend/browser suites for this backend-only correction",
+    "live identity provider or hosted activation",
+    "managed Turso",
+    "paid models or real delivery"
+  ],
+  "artifacts": {
+    "red_regressions": {
+      "path": "/private/tmp/gtm-access-review-before.log",
+      "sha256": "34b5949ec9ef1d4c1ba41fbd3701cf013954555b47b464696eab72b7bde4c791"
+    },
+    "targeted_regressions": {
+      "path": "/private/tmp/gtm-access-review-regressions.log",
+      "sha256": "1f244dcef85f3d5167c5d17343d1bad0c8db37aeb37ba9cf8dca4316f2dd70bc"
+    },
+    "backend": {
+      "path": "/private/tmp/gtm-access-review-full.log",
+      "sha256": "236268498c73940d79c0f2d23e55cf78c143a69a79114d2765eb51c026843402"
+    },
+    "architecture": {
+      "path": "/private/tmp/gtm-access-review-arch.log",
+      "sha256": "fd1bee3e4f31ada12430b9bc9f2c5a46832f172d82c91d54075465350a05335f"
+    },
+    "boundary": {
+      "path": "/private/tmp/gtm-access-review-boundary/results.json",
+      "sha256": "a7c7c6044a599c511855b8e8d6047b37f95d607e9a5f162948c13f4ebede4d54"
+    },
+    "gateplane": {
+      "path": "/private/tmp/gtm-access-review-conformance.json",
+      "sha256": "995971f438c14e99f3520864b89d8d2279cf946f847c8828b9a50bf784f3ca3e"
+    }
+  }
+}

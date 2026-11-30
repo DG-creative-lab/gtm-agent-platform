@@ -968,7 +968,7 @@ class SequenceJourneyTests(unittest.TestCase):
         path=Path(self.temp.name)/'previous.sqlite';apply=Database._apply_migration
         def previous(db,script):
             if script not in {SEQUENCE_JOURNEYS, INTAKE, INTAKE_PLANNING, YOUTUBE, PREPARATION_CONTEXTS}:return apply(db,script)
-        with patch.object(Database,'_apply_migration',side_effect=previous),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.youtube.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
+        with patch.object(Database,'_apply_migration',side_effect=previous),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.youtube.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.tester_access.SCHEMA', ''), patch('acquisition.adapters.sqlite.tester_access.validate_schema'), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
             old=Database(path)
         with old.transaction() as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],22)
@@ -983,7 +983,7 @@ class SequenceJourneyTests(unittest.TestCase):
             self.assertIsNone(db.execute("SELECT name FROM sqlite_schema WHERE name='sequence_journeys'").fetchone())
         Database(path)
         with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],28)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
             self.assertEqual(db.execute('SELECT payload FROM audiences').fetchone()[0],'{"frozen":"Historical wording"}')
             self.assertEqual([tuple(r) for r in before],db.execute('SELECT * FROM legacy_task_admissions').fetchall())
 
