@@ -52,13 +52,24 @@ The [local checkpoint adapter](workspace-checkpoints.md) uses the same root lock
 
 The [YouTube measurement foundation](youtube-measurement.md) keeps task, reward,
 cohort and missing-outcome policy in `youtube`. Narrow ports separate native
-transactional storage from the fake task provider and bounded output verifier.
+transactional storage from task providers and the bounded output verifier.
 The SQLite adapter uses disjoint immutable YouTube journal records; schema 28
 and old requests remain unchanged. Bootstrap explicitly composes this private
 local rehearsal. Workspace HTTP routes, model tools and ordinary workers gain
 no observation or generation capability. No shared/postal learner consumes its
 rehearsal counts. First snapshots respect ingestion grace; late results require
 an explicit immutable correction. Read-only reconciliation cannot resubmit jobs.
+
+The opt-in [owner-funded demo connector](youtube-demo-provider.md) adds a pinned
+ElevenLabs HTTP adapter and private captured-reply storage. The YouTube module owns
+scoped request/input-volume allowances, immutable funding reservations and exact
+request replay; adapter headers cannot authorize more work. Account-only preflight
+requires a purpose-specific funding authority separate from draft access. A local
+owner-session adapter supplies only rehearsal permission, not hosted membership.
+Preflight is followed by a second transactional admission check before submission. Captured
+verified output can reopen without credentials or provider calls. Normal workspace
+composition still installs no external generation route. External rehearsal has
+its own task-configuration partition and never contributes participant support.
 
 The first [offline contextual benchmark](youtube-contextual-benchmark.md) adds
 a YouTube-owned read-only recommendation service and pure allocation/evidence

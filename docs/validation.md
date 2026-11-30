@@ -5370,3 +5370,148 @@ integration. It was not repeated locally after merging main; the normal PR CI
 runs the combined suite. Local suites ran sequentially, with no frontend or live
 provider/model checks. The original checkout remains preserved. This evidence
 follow-up changes documentation only.
+
+### Issue 133: owner-funded voice demo connector, 29 November 2026
+
+Built on merged PR #156 at `4ed65db26de57d8235bd68418b37972a533a30ee`.
+The [private provider workflow](youtube-demo-provider.md) adds an opt-in
+ElevenLabs adapter, independent funding authority, native campaign allowances,
+captured-reply recovery and authorized private WAV inspection. The agreed
+funding policy is campaign-owner funding through the owner's connection.
+Draft permission alone cannot fund requests. No funding authority or external
+provider is installed in the normal workspace composition.
+
+Allowances bound request count and UTF-8 input volume, not monetary billing.
+Provider-reported credits remain unverified metadata; failed or unknown work
+does not refund reserved capacity. The local funding adapter is an explicitly
+configured owner-session fixture with a fresh authority identity per session,
+not hosted membership or a second connection registry. #70/#130 retain hosted
+identity, connection and participant-ingress responsibility.
+
+The adapter verifies workspace identity before admission, rejects redirects,
+bounds replies, discards raw error bodies and captures only validated audio
+with normalized metadata. Keys stay in memory and submitted text is not
+journalled. A captured response can be recovered in a fresh process without a
+key or network request. A lost response stays unknown without another generation
+POST. Current read authority and exact committed audio hashes gate inspection.
+
+The external rehearsal has a separate measurement version and task configuration
+partition. A missing job is unknown because admission or preflight may have
+refused the request before a job existed. Original fake-provider v1 records,
+request bodies, absence semantics and historical snapshots remain unchanged.
+All new results remain rehearsal evidence with zero participant support and no
+posterior or allocator update.
+
+All **1,423 backend tests** passed (`make test`, 2473.171 seconds), including the
+**71 focused measurement/provider tests** that also passed separately. The new
+25 provider tests exercise real SQLite transactions, authored HTTP responses,
+loopback redirect handling, concurrent reservations and fresh-process recovery.
+Red/green regressions cover saved request fingerprints across recipe changes,
+denied work incorrectly becoming a negative outcome, and expiry during the
+final dispatch write. Five controlled mutations were detected: bypassed job
+limits, ignored revocation, omitted final read authority, split account-wide
+receipt ownership and funding inferred from draft permission.
+
+The standalone zero-cost protocol check made two stub POSTs, refused a third
+job, recovered the second captured reply after an application write failure and
+reopened exact output through read-only inspection. Recovery added zero
+submissions. The initial `S=1,F=0,U=2,N=3` snapshot stayed immutable; the explicit
+correction is `S=2,F=0,U=1,N=3`. The denied arrival remains unknown.
+
+Architecture passed with **266 classified modules and zero exceptions**. All
+five boundary cases passed with zero network attempts, stable source and all
+55 historical evaluation artifacts unchanged. The 482 evaluated source files
+have SHA-256
+`3cc0a3fd61589c3a814403446e752b41a05ab66c7caa7c558438bdb90bcdf35c`.
+Ignored logs, captured test tones, the source manifest and reports are retained
+under `.local/demo-provider-verification/`; they contain authored fixture inputs,
+not live account evidence. The verification summary attributes the final local
+commit to these exact evaluated bytes.
+
+No genuine speech generation, provider account/billing verification, hosted
+participant collection, UI/browser verification, deployment or ad spending was
+performed. Those remain separate activation and integration work under #133.
+
+### Issue 133 review: verify the pinned WAV sample rate, 30 November 2026
+
+Review base `fa701109b7cba68c935e7b2cb270a00e770a4932`. The regression
+reproduced both 8,000 Hz and 48,000 Hz replies being recorded as successful
+despite a frozen `wav_16000` request. The new wrong-rate test failed on both
+cases before the fix. ElevenLabs' documented output-format contract identifies
+the sample rate as part of the requested format; the connector now checks that
+contract against the decoded WAV, rather than treating playability as proof.
+
+External output verification emits `bounded-wav-parser/v2` with the decoded
+`sample_rate_hz`. Adapter capture, native recording, cached-reply recovery and
+private output inspection enforce the frozen job's format. Native attestation
+validation also rejects a mismatched rate. Wrong-rate replies remain unknown,
+retain their work reservation, contribute no success and trigger no repeat
+generation. New captures discard their audio payload. Matching authored replies
+and the protocol rehearsal now use actual 16,000 Hz WAV files.
+
+The default fake-provider WAV bytes and v1 attestations are unchanged. Existing
+external journal records and saved snapshots remain immutable. External v1
+attestations lack sample-rate proof, so new snapshots classify those successes
+as unknown; they are not silently upgraded or certified by current private
+output inspection. Recovery can still verify a matching uncommitted captured
+reply without credentials or a provider call. An old wrong-rate capture cannot
+bypass application verification during reconciliation.
+
+All **74 measurement/provider tests** passed, including three new regressions
+covering wrong-rate HTTP replies, cached-reply recovery, native rejection and
+legacy snapshot eligibility. The existing fresh-process recovery test also
+checks the saved 16,000 Hz attestation. A controlled mutation that falsely
+claimed 16,000 Hz instead of verifying the decoded rate was detected by both
+wrong-rate cases, through assertion failures rather than harness errors.
+
+All **1,426 backend tests** passed (`make test`, 1660.532 seconds). Architecture
+passed with 266 modules and zero exceptions. All five boundary cases passed
+with zero network attempts, stable source and all 55 historical evaluation
+artifacts unchanged. The evaluated source SHA-256 is
+`70b81496c5af69f5a47b2b97e4511074c5917504f9f86a46ed58d14c5ba6061f`.
+The `sample-rate-*` logs, source manifest, boundary report and review summary
+are retained under ignored `.local/demo-provider-verification/`, separately
+from the original implementation evidence. No live provider call, browser/UI
+verification or deployment was performed.
+
+### PR 159: current-main rebase and CI consumer map, 30 November 2026
+
+The original [CI run 46460054518](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46460054518)
+failed in the component-consumer preflight, before backend or interface workers
+started. The merged tree already used the newer CI workflow, but the reviewed
+YouTube leaf inventory did not include the new funding module, ElevenLabs/local
+funding adapters, protocol runner or provider test module. The guard reported
+26 undeclared references. Rebasing alone reproduces that failure locally.
+
+Rebased the two reviewed commits from `3b772b9` onto current main
+`6bdf118bc69534ca1debd0d39f01f37d567ad9ad`, producing `fdc6186` and `0be35e1`.
+The rebased tree is exactly the previously computed automatic merge tree
+`9b11e72516434bad006db3d050e10c5f862ad788`. Both tester-access and measurement
+composition/inventories are retained; no application conflict was resolved by
+changing reviewed behavior.
+
+Extended the exact leaf ownership and independent consumer inventory together.
+All existing YouTube component changes now select the provider test module as
+well as the earlier native consumers. The existing profile regression checks
+the new leaves, and the static guard still rejects unselected consumers/public
+or browser wiring. A controlled mutation removing the provider tests from the
+selected modules fails the profile assertions. No guard, test or workflow job
+was disabled.
+
+The projected PR diff selects all four backend partitions and both full browser
+partitions because CI-tool changes retain their full-browser requirement even
+alongside shared bootstrap changes. Hosted results for the published head are
+tracked through [PR 159 checks](https://github.com/DG-creative-lab/gtm-agent-platform/pull/159/checks);
+this local record does not assert a future hosted result.
+
+Local integration passed **97 measurement/provider and tester-access tests**
+and all **13 CI-tool tests**. Architecture passed with 270 modules and zero
+exceptions. All five boundary cases passed with zero network attempts, stable
+source and all 58 retained historical evaluation artifacts unchanged. The
+evaluated source SHA-256 is
+`d3f339f5472459a6f77e445801b6157214eb4e978710cc17f0745be8362a102a`.
+The prior 1,426-case local backend result above belongs to the pre-rebase tree;
+the required hosted run checks the complete rebased native/browser portfolio.
+Ignored `ci-integration-*` logs, manifests, selection and boundary evidence are
+retained under `.local/demo-provider-verification/`. No live provider call or
+deployment was performed.

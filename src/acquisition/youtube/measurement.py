@@ -7,6 +7,7 @@ from .decisioning import freeze_decision, DECISION_CONTRACT, REWARD
 
 
 MEASUREMENT = 'youtube-generated-sample/v1'
+EXTERNAL_MEASUREMENT = 'youtube-generated-sample/external-rehearsal-v1'
 TASK = 'generated-voice-sample/v1'
 WINDOW_MS = 30 * 60 * 1000
 GRACE_MS = 5 * 60 * 1000
@@ -52,14 +53,24 @@ def measurement_binding(scope, view, source, campaign_revision, placement_id, cr
 
 
 def measurement_partition(binding):
-    return {key: binding[key] for key in ('organization', 'profile_id', 'input_id', 'cell_id',
+    value = {key: binding[key] for key in ('organization', 'profile_id', 'input_id', 'cell_id',
             'reward_version', 'policy_version', 'measurement_version', 'task_version', 'source')}
+    if 'task_config_sha256' in binding:
+        value['task_config_sha256'] = measurement_hash(binding['task_config_sha256'])
+    return value
 
 
 def measurement_cohort(binding, day):
     measurement_time(day)
     measurement_check(day % DAY_MS == 0, 'invalid_measurement_day')
     return 'ytmc_' + digest({'partition': measurement_partition(binding), 'day_start_ms': day})
+
+
+def pinned_output_matches(job, output):
+    return (type(output) is dict and output.get('format') == 'wav'
+            and output.get('verifier') == 'bounded-wav-parser/v2'
+            and type(output.get('sample_rate_hz')) is int and 8000 <= output['sample_rate_hz'] <= 48000
+            and job['provider']['output_format'] == 'wav_' + str(output['sample_rate_hz']))
 
 
 def measurement_result(job, result, output, now):
@@ -75,9 +86,11 @@ def measurement_result(job, result, output, now):
     if status == 'succeeded' and output is None:
         status, reason = 'unknown', 'output_unverified'
     if output is not None:
-        fields(output, {'sha256', 'format', 'duration_ms', 'verifier'})
+        external = 'allowance_id' in job
+        fields(output, {'sha256', 'format', 'duration_ms', 'verifier'} | ({'sample_rate_hz'} if external else set()))
         measurement_hash(output['sha256'])
-        measurement_check(output['format'] == 'wav' and output['verifier'] == 'bounded-wav-parser/v1'
+        measurement_check((pinned_output_matches(job, output) if external else
+                           output['format'] == 'wav' and output['verifier'] == 'bounded-wav-parser/v1')
                           and type(output['duration_ms']) is int and 0 < output['duration_ms'] <= 30000,
                           'invalid_verified_output')
     return {'job_id': job['id'], 'provider_receipt_id': result['receipt_id'], 'status': status,
@@ -92,6 +105,7 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
     cohort = measurement_cohort(binding, day)
     measurement_check(cutoff >= day + DAY_MS + WINDOW_MS + GRACE_MS, 'measurement_day_not_mature')
     counts = {'S': 0, 'F': 0, 'U': 0, 'N': len(assignments)}
+    fake = binding['measurement_version'] == MEASUREMENT
     evidence = []
     for assignment in assignments:
         measurement_check(measurement_partition(assignment['binding']) == measurement_partition(binding)
@@ -103,10 +117,16 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
                            and r['observed_at_ms'] <= cutoff
                            and (correction or r['observed_at_ms'] <= deadline)], key=lambda r: r['observed_at_ms'])
         result = observed[-1] if observed else None
-        outcome = 'F' if job is None else 'U'
+        # Only the original closed fake-provider protocol certifies absence as no request.
+        # External admission may have failed before a job could be recorded.
+        outcome = 'F' if job is None and fake else 'U'
         if result and result['status'] != 'unknown':
             outcome = ('S' if result['status'] == 'succeeded'
                        and result['occurred_at_ms'] <= assignment['assigned_at_ms'] + WINDOW_MS else 'F')
+            # Old external attestations did not establish the pinned sample rate.
+            # Preserve their journal bytes, but do not certify them in a new snapshot.
+            if not fake and result['status'] == 'succeeded' and not pinned_output_matches(job, result['output']):
+                outcome = 'U'
         counts[outcome] += 1
         evidence.append({'assignment_id': assignment['id'], 'binding': assignment['binding'], 'outcome': outcome,
                          'observation_deadline_ms': deadline,
@@ -116,11 +136,13 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
     return {'schema': 'youtube-measurement-snapshot/v1', 'cohort_id': cohort, 'partition': measurement_partition(binding),
             'binding': binding,
             'day_start_ms': day, 'cutoff_ms': cutoff, 'source': 'rehearsal',
-            'manifest_complete': True, 'coverage_basis': 'closed_local_fake_provider_journal',
+            'manifest_complete': True, 'coverage_basis': ('closed_local_fake_provider_journal' if fake
+                                                        else 'closed_local_external_provider_rehearsal'),
             'coverage_complete': complete, 'counts': counts, 'immature': 0,
             'rehearsal_rate': s / n if n and complete else None,
             'missing_outcome_bounds': [s / n, (s + u) / n] if n else None,
             'participant_support': 0, 'participant_rate': None, 'posterior_update': None,
             'acquisition_efficiency': None, 'evidence': evidence,
-            'limitations': ['Fake provider rehearsal; not participant or independent-person evidence.',
+            'limitations': [('Fake provider rehearsal; not participant or independent-person evidence.' if fake
+                             else 'External provider rehearsal; missing jobs remain unknown, not no-request failures.'),
                             'No exposure, auction selection, spend or causal lift is measured.']}

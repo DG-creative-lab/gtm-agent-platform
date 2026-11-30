@@ -531,16 +531,21 @@ def build_youtube(path, clock=time.time, *, organization='local-conversations', 
     return YouTubePreparation(campaigns, tasks, worker, initialize_authority=initialize_authority)
 
 
-def build_youtube_measurement(campaigns, *, provider=None, source=None):
-    """Private local rehearsal only; no workspace routes, live generation or participants."""
+def build_youtube_measurement(campaigns, *, provider=None, source=None, external_rehearsal=False, funding_authority=None):
+    """Private rehearsal; external generation is opt-in and absent from workspace routes."""
     from acquisition.youtube import YouTubeMeasurement
     from acquisition.adapters.sqlite.youtube_measurement import SqliteYouTubeMeasurement
     from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider, WavDemoVerifier
     from acquisition.adapters.youtube_decision_inputs import BundledDecisionInputs
     source = source or BundledDecisionInputs(Path(__file__).resolve().parents[2])
-    store = SqliteYouTubeMeasurement(campaigns, source)
+    if type(external_rehearsal) is not bool or external_rehearsal and provider is None:
+        raise ValueError('External rehearsal requires an explicitly selected provider')
     provider = provider or FakeDemoTaskProvider(campaigns.store.clock)
-    return YouTubeMeasurement(store, campaigns.scope, campaigns.actor, provider, WavDemoVerifier())
+    store = SqliteYouTubeMeasurement(campaigns, source, external_rehearsal=external_rehearsal,
+                                    provider_binding=provider.descriptor() if external_rehearsal else None,
+                                    funding_authority=funding_authority)
+    return YouTubeMeasurement(store, campaigns.scope, campaigns.actor, provider, WavDemoVerifier(),
+                              external_rehearsal=external_rehearsal)
 
 
 def build_youtube_recommendations(campaigns, *, source=None, ranker=None):

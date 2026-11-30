@@ -11,7 +11,7 @@ from acquisition.youtube import FAKE_DEMO_PROVIDER
 
 
 class WavDemoVerifier:
-    def verify(self, content):
+    def verify(self, content, *, output_format=None):
         if type(content) is not bytes or not 44 < len(content) <= 1_000_000:
             raise ValueError('Demo output must be bounded WAV bytes')
         try:
@@ -21,6 +21,8 @@ class WavDemoVerifier:
                 if (audio.getcomptype() != 'NONE' or channels not in {1, 2} or width not in {1, 2}
                         or not 8000 <= rate <= 48000 or not 0 < frames <= rate * 30):
                     raise ValueError('Unsupported playable demo format')
+                if output_format is not None and output_format != 'wav_' + str(rate):
+                    raise ValueError('Demo sample rate differs from the pinned output format')
                 payload = audio.readframes(frames)
                 if len(payload) != frames * channels * width:
                     raise ValueError('Truncated demo output')
@@ -29,8 +31,11 @@ class WavDemoVerifier:
                     raise ValueError('Empty demo duration')
         except (wave.Error, EOFError) as error:
             raise ValueError('Malformed demo output') from error
-        return {'sha256': hashlib.sha256(content).hexdigest(), 'format': 'wav',
-                'duration_ms': duration, 'verifier': 'bounded-wav-parser/v1'}
+        output = {'sha256': hashlib.sha256(content).hexdigest(), 'format': 'wav',
+                  'duration_ms': duration, 'verifier': 'bounded-wav-parser/v1'}
+        if output_format is not None:
+            output.update(sample_rate_hz=rate, verifier='bounded-wav-parser/v2')
+        return output
 
 
 class FakeDemoTaskProvider:
@@ -44,12 +49,12 @@ class FakeDemoTaskProvider:
         return dict(FAKE_DEMO_PROVIDER)
 
     @staticmethod
-    def wav():
+    def wav(sample_rate=8000):
         buffer = BytesIO()
         with wave.open(buffer, 'wb') as audio:
             audio.setnchannels(1)
             audio.setsampwidth(2)
-            audio.setframerate(8000)
+            audio.setframerate(sample_rate)
             audio.writeframes(bytes([0, 32, 0, 224]) * 4000)
         return buffer.getvalue()
 

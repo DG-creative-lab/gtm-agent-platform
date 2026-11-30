@@ -2,7 +2,9 @@
 
 This first #133 slice records how an explicitly requested product-demo task
 relates to a native YouTube campaign. It is a private local rehearsal with a
-fake provider. It installs no viewer screen, participant endpoint, live generation,
+fake provider. The optional [owner-funded connector](youtube-demo-provider.md)
+adds an explicitly composed external-provider rehearsal, verified with authored
+HTTP replies. Neither composition installs a viewer screen, participant endpoint,
 ad allocation ledger, posterior update or hosted release.
 
 The [reward contract](youtube-data-reward-contract.md) remains authoritative.
@@ -86,8 +88,9 @@ ingress must provide its own authenticated/scoped protocol and retention policy.
 
 Each assignment may reserve one `generated-voice-sample/v1` job. The request
 hash binds the exact task/text; the journal retains the hash, not submitted text.
-Only the local fake-provider descriptor is installed. A changed key cannot
-create another job, and changed task bytes conflict.
+The default composition uses only the local fake-provider descriptor. External
+rehearsal needs explicit composition and an owner-approved allowance. A changed
+request key cannot create another job, and changed task bytes conflict.
 
 Reservation and a separate dispatch marker are saved before provider submission.
 Each new job also reserves two result slots: one for its initial observation and
@@ -146,6 +149,9 @@ Snapshots require day end plus the full observation/grace period.
 Every issued assignment is included. A no-request negative is permitted only
 under this closed local fake-provider journal's complete-coverage assumption;
 this does not establish real browser or provider tracking coverage.
+The external-provider rehearsal uses a separate measurement version and task
+configuration. It keeps missing jobs unknown: an admission or preflight failure
+can occur before a job is saved, so absence is not certified as no request.
 
 Jobs without a conclusive receipt remain unknown. Early successes do not enter
 a point estimate before the complete mature denominator. When `U>0`, the
