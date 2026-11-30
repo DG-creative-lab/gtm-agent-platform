@@ -1,5 +1,47 @@
 # CI execution cost
 
+## Backend-only PR browser cost, 30 November 2026
+
+The current policy keeps complete native enforcement on ordinary backend changes
+and runs the 25-case critical browser contract. Frontend, browser fixtures,
+configuration/dependencies, CI selection and unclassified inputs retain full
+browsers. Main and explicit full validation retain both complete layers. The
+reviewed offline YouTube and docs-only exclusions remain. No application test is
+deleted and local `make interface-check` still runs the full browser portfolio.
+
+Existing timing artifacts from successful main run
+[46283355564](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46283355564)
+identify the expensive obligations:
+
+| Native module | Sum of recorded case times | Retained obligation |
+| --- | ---: | --- |
+| `test_sequence_journeys` | 311.9 seconds | Account isolation, uncertain work, replay, restarts and one confirmed journey |
+| `test_sequence_reviews` | 172.4 seconds | Full readiness basis, evidence/reviewer expiry and atomic authority |
+| `test_sequences` | 158.5 seconds | Exact population/arms, bounded effects, stops and uncertain provider results |
+
+These three modules contribute 642.8 seconds of case execution. Their expensive
+cases exercise different state/timing failures and remain in ordinary backend
+PR validation. They are not redundant merely because browser tests also approve
+and simulate a campaign.
+
+The 169 browser cases recorded 802.2 seconds of summed case execution. The 25
+retained critical identities accounted for 102.4 seconds of that same run. Thus
+the selected case work is 87% smaller for backend-only PRs, and one browser
+runner replaces two. This is a replay of recorded costs, not a new hosted result
+or a promise of equal savings in total CI: installation, server/class setup,
+worker contention and native execution remain. The full interface jobs together
+took 15.02 runner-minutes in the baseline.
+
+The 65.8-second sequence completion browser case and 43.4-second synthetic-reply
+recovery case remain in full integration. Their native counterparts still check
+exact approval, sibling-account isolation and original command identity before
+merge. Smaller browser checks retain the displayed sequence target and late
+approval isolation. Unique full-journey rendering and task/reply controls are
+deferred only when the client and browser harness did not change.
+
+The older tables below describe earlier policies. The current gate and explicit
+limits are maintained in [ci-gate-audit.md](ci-gate-audit.md).
+
 ## Component and work-in-progress selection, 29 November 2026
 
 Billing scope matters: GitHub confirms this repository is public, and the

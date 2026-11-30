@@ -6,6 +6,45 @@ requirements. Use the [product overview](product.md) and
 [examples index](../examples/README.md) for current scope and demonstrations;
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
+## Backend and browser CI responsibilities, 30 November 2026
+
+Backend-only Python PRs keep complete native discovery outside the existing
+reviewed offline component. Browser execution uses the expanded 25-case critical
+contract; frontend, shared browser helpers, configuration/dependencies, CI
+selection and unclassified inputs still select full browsers. Main, manual full
+validation and the full-browser label override reductions. Earlier dated records
+below retain their original policy and counts.
+
+| Invariant | Retained evidence and boundary |
+| --- | --- |
+| Backend changes cannot omit native enforcement | Independent selector examples name HTTP, SQLite, transport, runtime, bootstrap, review, conversation recovery and new Python modules. They require all four native shards and an empty module filter, meaning full discovery. Mixed client/harness/config inputs restore full browsers. |
+| HTTP security and commit-time authority remain pre-merge obligations | Real HTTP Host/token/Origin and credential tests remain in `test_workspace`; scope, expiry, tampering and atomic acceptance remain in `test_reviews`; reviewer generation, readiness-basis freshness and rollback remain in `test_sequence_reviews`. No application assertions are changed. |
+| Native and browser overlap is not assumed equivalent | Expensive sequence completion, reply and uncertain-call cases retain real SQLite/restarts and independent account assertions. Full browser completion/reply and desktop/mobile journeys retain their distinct UI obligations on affected client/harness changes and full integration. |
+| Critical UI authority is still exercised on backend PRs | The manifest retains the original journeys and adds stale subject dialogs, refresh/revoke/suppress/message handoff invalidation, committed acceptance recovery, consent binding, uncertain paid outcomes and exact YouTube/email/outcome downloads. |
+| A smaller selection does not imply the full browser suite passed | Catalogue validation compares actual discovered identities with the critical manifest and complete disjoint full partitions. Actual execution evidence distinguishes critical from full. The final gate and fail-fast semantics are unchanged. |
+
+Local `make test` passes all 1,403 backend cases in 2,010.819 seconds, without
+skips. Architecture passes with 263 classified modules and no temporary
+exceptions. The critical interface command passes all 25 cases in 1.8 minutes,
+including production build, types and formatting. A separate run passes the 11
+other continuous-preparation scenarios in 57.6 seconds. Actual result identities
+cover 36 distinct cases exactly once: all 25 critical cases and all 15 scenarios
+sharing the changed fixture. There are no final browser failures, skips or flaky
+results. The full 169-case portfolio is discovery/partition checked, not rerun.
+
+The first critical attempt exposed a missed transient progress state. A controlled
+provider gate then reached that assertion, while final readiness exceeded the
+generic 15-second wait under local contention. The fixture now waits for an
+explicit browser release, with bounded completion time and every consent,
+approval and effect-count assertion retained. No automatic retry or production
+expiry rule is changed. Final affected browser execution passes after this fix.
+
+Six valid selector faults are detected by behavioral assertions: omitted native
+execution, a narrowed native filter, omitted critical browsers, lost client and
+unknown-input fallbacks, and ignored explicit full validation. Actionlint and the
+actual workflow expression checks pass 13 scenarios and 24 job/shard contexts.
+No Actions run, deployment or live provider call was started by this review.
+
 
 ## Component-focused CI and draft workflow, 29 November 2026
 

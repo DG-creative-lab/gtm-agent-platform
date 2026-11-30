@@ -1,6 +1,6 @@
 # CI gate audit
 
-## Current cadence, 29 November 2026
+## Current cadence, 30 November 2026
 
 CI validates ready pull requests once per update. Draft updates start no runner
 jobs. Marking a PR ready starts validation; converting it back to a draft cancels
@@ -25,7 +25,7 @@ policy retains full main integration coverage.
 | Architecture | Module boundaries, public contracts and cycles | Run once in the scope job, before heavy workers are admitted. |
 | Mutation catalogue | Whether regressions detect deliberately damaged implementations | Explicit manual audit for approval, isolation, lease or replay changes and before release. Its target regressions still execute in the backend suite. No automatic paid/live-provider checks. |
 | Frontend build/types and formatting | Broken client imports, assets, types and inconsistent source | Run with selected interface checks. Skip for documentation-only changes. |
-| Browser portfolio | Displayed subjects, exact decisions, reloads and lost responses against the real loopback API | Full for shared application source, frontend, config/dependency, browser harness, CI tooling or unknown changes. Existing smoke contract for unrelated backend tests/tooling. No Chromium for reviewed offline YouTube leaf-only or documentation-only changes. |
+| Browser portfolio | Displayed subjects, exact decisions, reloads and lost responses against the real loopback API | Critical contract for backend-only Python, tests and tooling changes. Full for frontend, config/dependency, browser harness, CI tooling or unclassified changes. No Chromium for reviewed offline YouTube leaf-only or documentation-only changes. |
 | Browser catalogue | Smoke membership and complete, disjoint full partitions | Keep with interface checks. Discovery does not prove test execution. |
 | Timing and failure evidence | Diagnosis and shard estimates | Retain non-blocking uploads. |
 | Integrated evidence bundle | Authoritative history through crashes, rebuilds and replay | Existing backend regressions remain; run `make boundary-check` on demand for integrated recovery or architecture changes. |
@@ -40,7 +40,8 @@ still execute their backend tests; known browser helpers force full Chromium.
 The `full-browser-checks` label forces both complete layers on the next PR update
 or reopen. Label edits alone no longer rerun CI or cancel an active check.
 `skip-browser-checks` is retired. Automatic selection preserves required browser
-coverage for changed tests, harnesses and shared application code.
+coverage for changed client tests and harnesses. Backend Python changes retain
+their native enforcement tests and the critical browser contract.
 Smoke coverage creates only one interface runner; full coverage creates two.
 New pushes cancel superseded runs of the same PR or main branch.
 Backend/interface jobs time out after 20 minutes; mutation partitions after 30 minutes.
@@ -49,9 +50,41 @@ No application test, assertion or mutation was deleted. Focused profiles use
 exact file allowlists in `scripts/browser_ci_scope.py`, with explicit consumer
 modules. Successful validation executes every test in selected modules. Any
 additional executable path outside the allowlists restores broad selection.
-Bootstrap, public interfaces, schema, runtime, HTTP and unknown files force full
-coverage. Mixed known profiles take the union of native consumers and the stricter browser decision. Explicit full
+Bootstrap, public interfaces, schema, runtime and HTTP force complete native
+coverage with critical browsers. Unclassified inputs force both full layers.
+Mixed known profiles take the union of native consumers and the stricter browser decision. Explicit full
 validation still overrides all component selection.
+
+### Native enforcement and browser integration
+
+The critical contract in `frontend/browser-smoke.json` contains 25 existing
+cases. It retains the original 12 journeys and adds stale approval/feedback
+subjects, all four open-handoff invalidations, committed acceptance recovery,
+missing consent, consent across a changed revision, uncertain paid-call recovery,
+exact YouTube and email exports, and recorded-outcome evidence. The browser
+catalogue verifies actual discovery against that contract and complete,
+non-overlapping full partitions. No test body or assertion is removed.
+
+For backend-only PRs outside the reviewed offline component, all native tests
+still execute. In particular `test_workspace` retains real HTTP Host/token/Origin
+and credential checks; `test_reviews` retains scope, expiry, tampering and atomic
+acceptance; `test_sequence_reviews` retains reviewer generation, source/evidence
+expiry and commit rollback; and `test_sequence_journeys` retains independent
+account stops, uncertain-call accounting, replay and restart behavior.
+
+Native and browser assertions can share a business outcome while protecting
+different boundaries. The long sequence completion/reply browser journeys and
+full desktop/mobile journeys still verify unique UI wiring. They run for client
+or harness changes, on main and on explicit full validation. Backend-only PRs
+defer those wider UI scenarios, while retaining their native authority checks
+and critical UI binding/recovery checks. This is a cadence reduction, not a claim
+that Python proves every browser interaction. See [timing evidence](ci-performance.md).
+
+The continuous-preparation progress test holds its fake provider until the
+browser observes the running step. It then releases copy generation and waits
+for real SQLite preparation to finish. This replaces a transient timing
+assumption; no approval, consent, call-count or duplicate-effect assertion is
+removed. Its bounded completion wait is not a product latency guarantee.
 
 The offline YouTube profile covers internal recommendation, allocation, ranking
 evaluation and generated-sample measurement leaves. These are separately composed

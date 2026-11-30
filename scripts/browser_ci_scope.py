@@ -8,7 +8,7 @@ import subprocess
 
 
 PRODUCT_PREFIXES = (
-    'frontend/', 'config/', 'src/',
+    'frontend/', 'config/',
 )
 PRODUCT_FILES = frozenset({
     'pyproject.toml',
@@ -22,7 +22,7 @@ BROWSER_FILES = frozenset({
     'tests/test_preparations.py', 'tests/test_conversations.py',
     'tests/test_conversation_actions.py', 'tests/test_conversational_copy_revision.py',
     'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
-    'tests/test_external_outcomes.py',
+    'tests/test_external_outcomes.py', 'tests/test_intake_planning.py',
     'tests/prepared_workspace_fixture.py',
     'tests/browser_workspace.py',
 })
@@ -105,9 +105,10 @@ def select_suite(event_name, labels, paths):
         return 'full', 'Browser tests, shared harness or coverage configuration changed'
     if any(path in PRODUCT_FILES or path.startswith(PRODUCT_PREFIXES) for path in paths):
         return 'full', 'Application, frontend, configuration or dependency inputs changed'
-    if any(path not in FAST_FILES and not path.startswith(FAST_PREFIXES) for path in paths):
+    if any(path not in FAST_FILES and not path.startswith(FAST_PREFIXES)
+           and not (path.startswith('src/') and path.endswith('.py')) for path in paths):
         return 'full', 'Unclassified paths require full browser coverage'
-    return 'smoke', 'Backend tests or tooling only: critical browser journeys'
+    return 'smoke', 'Backend Python, tests or tooling only: native checks and critical browser journeys'
 
 
 def select_checks(event_name, labels, paths):

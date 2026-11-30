@@ -76,7 +76,7 @@ class CIToolTests(unittest.TestCase):
         self.assertCountEqual([test.id() for group in groups for test in cases(group)],
                               [test.id() for test in examples])
 
-    def test_browser_scope_keeps_full_coverage_for_product_and_unknown_changes(self):
+    def test_browser_scope_keeps_full_coverage_for_client_harness_and_unknown_changes(self):
         # This contract is independent of the selector's own path lists: deleting
         # an important path there must not silently delete its expected coverage.
         browser_changes = (
@@ -90,7 +90,7 @@ class CIToolTests(unittest.TestCase):
             'tests/test_preparations.py', 'tests/test_conversations.py',
             'tests/test_conversation_actions.py', 'tests/test_conversational_copy_revision.py',
             'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
-            'tests/test_external_outcomes.py',
+            'tests/test_external_outcomes.py', 'tests/test_intake_planning.py',
             'tests/prepared_workspace_fixture.py',
             'tests/browser_workspace.py',
         )
@@ -98,15 +98,7 @@ class CIToolTests(unittest.TestCase):
             'frontend/src/App.tsx', 'frontend/src/brand/tokens.css', 'frontend/public/logo.svg',
             'frontend/index.html', 'frontend/package.json', 'frontend/pnpm-lock.yaml',
             'frontend/vite.config.ts', 'frontend/tsconfig.json', 'config/product.json',
-            'src/acquisition/adapters/http/workspace_server.py',
-            'src/acquisition/adapters/sqlite/tasks.py', 'src/acquisition/adapters/turso/transport.py',
-            'src/acquisition/application/workspace/service.py', 'src/acquisition/runtime/service.py',
-            'src/acquisition/workflows/sequence_journeys.py', 'src/acquisition/bootstrap.py',
-            'src/acquisition/entrypoints/workspace.py', 'src/acquisition/workspace_server.py',
-            'src/acquisition/conversations/checkpoint_recovery.py',
-            'src/acquisition/campaigns/domain.py', 'src/acquisition/youtube/domain.py',
-            'src/acquisition/youtube/__init__.py',
-            'src/acquisition/new_boundary.py', 'pyproject.toml',
+            'src/acquisition/unclassified.json', 'pyproject.toml',
         ):
             with self.subTest(path=path):
                 self.assertEqual(select_suite('pull_request', [], [path])[0], 'full')
@@ -137,9 +129,9 @@ class CIToolTests(unittest.TestCase):
             (['src/acquisition/workflows/youtube_ranking.py'], True, False, 'skip'),
             (['tests/test_youtube_model_ranking.py'], True, False, 'skip'),
             (['config/youtube-contextual-benchmark-v2.json'], True, False, 'skip'),
-            (['src/acquisition/youtube/measurement.py', 'src/acquisition/bootstrap.py'], True, True, 'full'),
+            (['src/acquisition/youtube/measurement.py', 'src/acquisition/bootstrap.py'], True, True, 'smoke'),
             (['src/acquisition/youtube/measurement.py', 'frontend/src/App.tsx'], True, True, 'full'),
-            (['src/acquisition/reviews/domain.py'], True, True, 'full'),
+            (['src/acquisition/reviews/domain.py'], True, True, 'smoke'),
             (['config/editorial-v3.json'], True, True, 'full'),
             (['README.md', 'frontend/src/App.tsx', 'src/acquisition/bootstrap.py'], True, True, 'full'),
             (['.github/workflows/ci.yml'], True, True, 'full'),
@@ -158,6 +150,32 @@ class CIToolTests(unittest.TestCase):
                                  (backend, frontend, suite))
                 self.assertEqual(json.loads(selected['browser_shards']),
                                  [1, 2] if suite == 'full' else [1])
+        # These are real enforcement points, not a list imported from the selector.
+        # Backend-only reductions must keep complete native discovery, including
+        # transport guards, commit-time authority, isolation and restart tests.
+        for path in (
+            'src/acquisition/adapters/http/workspace_server.py',
+            'src/acquisition/adapters/sqlite/tasks.py', 'src/acquisition/adapters/turso/transport.py',
+            'src/acquisition/application/workspace/service.py', 'src/acquisition/runtime/service.py',
+            'src/acquisition/workflows/sequence_journeys.py', 'src/acquisition/bootstrap.py',
+            'src/acquisition/entrypoints/workspace.py', 'src/acquisition/workspace_server.py',
+            'src/acquisition/conversations/checkpoint_recovery.py',
+            'src/acquisition/campaigns/domain.py', 'src/acquisition/reviews/domain.py',
+            'src/acquisition/youtube/domain.py', 'src/acquisition/youtube/__init__.py',
+            'src/acquisition/new_boundary.py',
+        ):
+            with self.subTest(authority_path=path):
+                selected = select_checks('pull_request', [], [path, 'docs/workspace.md'])
+                self.assertEqual((selected['backend'], selected['frontend'], selected['suite']),
+                                 (True, True, 'smoke'))
+                self.assertEqual(json.loads(selected['backend_modules']), [])
+                self.assertEqual(json.loads(selected['backend_shards']), [1, 2, 3, 4])
+                self.assertEqual(json.loads(selected['browser_shards']), [1])
+                for wider in ('frontend/src/App.tsx', 'frontend/tests/new.spec.mjs',
+                              'tests/browser_workspace.py', 'config/editorial-v3.json',
+                              'pyproject.toml', 'new-build-input.toml'):
+                    with self.subTest(wider=wider):
+                        self.assertEqual(select_checks('pull_request', [], [path, wider])['suite'], 'full')
         for event, labels in [('workflow_dispatch', []), ('pull_request', ['FULL-BROWSER-CHECKS'])]:
             with self.subTest(event=event, labels=labels):
                 selected = select_checks(event, labels, ['README.md'])
@@ -186,7 +204,7 @@ class CIToolTests(unittest.TestCase):
                     full = select_checks('pull_request', [], [path, shared])
                     self.assertEqual(json.loads(full['backend_modules']), [])
                     self.assertEqual(json.loads(full['backend_shards']), [1, 2, 3, 4])
-                    self.assertEqual(full['suite'], 'full')
+                    self.assertEqual(full['suite'], 'smoke')
         ci = select_checks('pull_request', [], ['.github/workflows/ci.yml'])
         self.assertEqual(set(json.loads(ci['backend_modules'])), {'test_architecture', 'test_ci_tools'})
         self.assertEqual(ci['suite'], 'full')
@@ -335,7 +353,8 @@ class CIToolTests(unittest.TestCase):
                 paths = json.loads(result)
                 self.assertIn(original, paths)
                 self.assertIn('docs/moved-example.md', paths)
-                self.assertEqual(select_suite('pull_request', [], paths)[0], 'full')
+                self.assertEqual(select_suite('pull_request', [], paths)[0],
+                                 'smoke' if original.startswith('src/') else 'full')
                 if original.startswith('src/'):
                     self.assertTrue(select_checks('pull_request', [], paths)['backend'])
 
