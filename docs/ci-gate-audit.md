@@ -55,6 +55,12 @@ coverage with critical browsers. Unclassified inputs force both full layers.
 Mixed known profiles take the union of native consumers and the stricter browser decision. Explicit full
 validation still overrides all component selection.
 
+A component's full-browser requirement survives mixed inputs that invalidate its
+focused native profile. For example, changing the backend shard runner together
+with HTTP application code requires all four native partitions and both full
+browser partitions. Adding another changed path cannot downgrade that CI-tool
+requirement to critical browsers.
+
 ### Native enforcement and browser integration
 
 The critical contract in `frontend/browser-smoke.json` contains 25 existing

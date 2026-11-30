@@ -6,6 +6,25 @@ requirements. Use the [product overview](product.md) and
 [examples index](../examples/README.md) for current scope and demonstrations;
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
+## Mixed CI-tool browser coverage, 30 November 2026
+
+Review of `4ed65db..ec92516` reproduced a selection downgrade: the shard runner
+alone required full browsers, but adding HTTP source invalidated native focus
+and selected critical browsers. Full-browser obligations now survive that native
+fallback. The existing focused-component regression adds 24 mixed-input cases
+across all four CI-tool paths, three shared inputs, both orders and exempt docs.
+It failed in 12 cases before the fix and passes afterward.
+
+All 13 CI-tool tests pass. A separate 128-case check retains full browsers across
+mixed known/unclassified inputs, reversed order, docs and the retired skip label.
+Real temporary Git commits and actual event/CLI execution confirm that CI-only
+changes emit one focused native partition, while adding HTTP emits all four;
+both emit full browser selection and two browser partitions. Architecture,
+actionlint and the 13-scenario/24-context workflow expression checks pass.
+The required full `make test` run passes all 1,403 backend cases in 1,295.702
+seconds, without skips. No browser test bodies, job commands, authority checks
+or application code changed in this correction; no Actions run was triggered.
+
 ## Backend and browser CI responsibilities, 30 November 2026
 
 Backend-only Python PRs keep complete native discovery outside the existing

@@ -208,6 +208,21 @@ class CIToolTests(unittest.TestCase):
         ci = select_checks('pull_request', [], ['.github/workflows/ci.yml'])
         self.assertEqual(set(json.loads(ci['backend_modules'])), {'test_architecture', 'test_ci_tools'})
         self.assertEqual(ci['suite'], 'full')
+        # A full-browser obligation survives fallback from focused native tests.
+        # These required inputs are independent of the selector's component map.
+        for ci_path in ('.github/workflows/ci.yml', 'scripts/browser_ci_scope.py',
+                        'scripts/run_backend_shard.py', 'tests/test_ci_tools.py'):
+            for shared in ('src/acquisition/adapters/http/workspace_server.py',
+                           'src/acquisition/bootstrap.py', 'tests/test_reviews.py'):
+                for paths in ([ci_path, shared], [shared, ci_path, 'docs/workspace.md']):
+                    with self.subTest(ci_path=ci_path, paths=paths):
+                        mixed = select_checks('pull_request', [], paths)
+                        self.assertTrue(mixed['backend'])
+                        self.assertTrue(mixed['frontend'])
+                        self.assertEqual(json.loads(mixed['backend_modules']), [])
+                        self.assertEqual(json.loads(mixed['backend_shards']), [1, 2, 3, 4])
+                        self.assertEqual(mixed['suite'], 'full')
+                        self.assertEqual(json.loads(mixed['browser_shards']), [1, 2])
         for event, labels in [('workflow_dispatch', []), ('push', []),
                               ('pull_request', ['full-browser-checks'])]:
             full = select_checks(event, labels, ['src/acquisition/youtube/measurement.py'])

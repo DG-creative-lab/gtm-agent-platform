@@ -101,6 +101,11 @@ def select_suite(event_name, labels, paths):
         return 'skip', 'Documentation only; no executable inputs changed'
     if focused := focused_checks(paths):
         return focused[1], 'Reviewed component leaf changes; native consumers and shared contract tests'
+    # Extra paths can invalidate native focus without removing the browser
+    # obligation of a changed component.
+    if any(suite == 'full' and not owned.isdisjoint(paths)
+           for owned, _, suite in FOCUSED_COMPONENTS):
+        return 'full', 'A changed component requires full browser coverage'
     if any(path in BROWSER_FILES or path.startswith(BROWSER_PREFIXES) for path in paths):
         return 'full', 'Browser tests, shared harness or coverage configuration changed'
     if any(path in PRODUCT_FILES or path.startswith(PRODUCT_PREFIXES) for path in paths):
