@@ -181,7 +181,7 @@ class ElevenLabsDemoProvider:
             metadata['diagnostic_code'] = 'provider_invalid_response'
         else:
             try:
-                WavDemoVerifier().verify(content)
+                WavDemoVerifier().verify(content, output_format=job['provider']['output_format'])
             except (ValueError, TypeError):
                 # An error body must not become a retained audio payload, even on HTTP 200.
                 metadata['diagnostic_code'] = 'provider_output_unverified'

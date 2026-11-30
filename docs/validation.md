@@ -5431,3 +5431,45 @@ commit to these exact evaluated bytes.
 No genuine speech generation, provider account/billing verification, hosted
 participant collection, UI/browser verification, deployment or ad spending was
 performed. Those remain separate activation and integration work under #133.
+
+### Issue 133 review: verify the pinned WAV sample rate, 30 November 2026
+
+Review base `fa701109b7cba68c935e7b2cb270a00e770a4932`. The regression
+reproduced both 8,000 Hz and 48,000 Hz replies being recorded as successful
+despite a frozen `wav_16000` request. The new wrong-rate test failed on both
+cases before the fix. ElevenLabs' documented output-format contract identifies
+the sample rate as part of the requested format; the connector now checks that
+contract against the decoded WAV, rather than treating playability as proof.
+
+External output verification emits `bounded-wav-parser/v2` with the decoded
+`sample_rate_hz`. Adapter capture, native recording, cached-reply recovery and
+private output inspection enforce the frozen job's format. Native attestation
+validation also rejects a mismatched rate. Wrong-rate replies remain unknown,
+retain their work reservation, contribute no success and trigger no repeat
+generation. New captures discard their audio payload. Matching authored replies
+and the protocol rehearsal now use actual 16,000 Hz WAV files.
+
+The default fake-provider WAV bytes and v1 attestations are unchanged. Existing
+external journal records and saved snapshots remain immutable. External v1
+attestations lack sample-rate proof, so new snapshots classify those successes
+as unknown; they are not silently upgraded or certified by current private
+output inspection. Recovery can still verify a matching uncommitted captured
+reply without credentials or a provider call. An old wrong-rate capture cannot
+bypass application verification during reconciliation.
+
+All **74 measurement/provider tests** passed, including three new regressions
+covering wrong-rate HTTP replies, cached-reply recovery, native rejection and
+legacy snapshot eligibility. The existing fresh-process recovery test also
+checks the saved 16,000 Hz attestation. A controlled mutation that falsely
+claimed 16,000 Hz instead of verifying the decoded rate was detected by both
+wrong-rate cases, through assertion failures rather than harness errors.
+
+All **1,426 backend tests** passed (`make test`, 1660.532 seconds). Architecture
+passed with 266 modules and zero exceptions. All five boundary cases passed
+with zero network attempts, stable source and all 55 historical evaluation
+artifacts unchanged. The evaluated source SHA-256 is
+`70b81496c5af69f5a47b2b97e4511074c5917504f9f86a46ed58d14c5ba6061f`.
+The `sample-rate-*` logs, source manifest, boundary report and review summary
+are retained under ignored `.local/demo-provider-verification/`, separately
+from the original implementation evidence. No live provider call, browser/UI
+verification or deployment was performed.

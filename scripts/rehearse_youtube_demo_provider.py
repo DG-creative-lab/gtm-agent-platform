@@ -28,7 +28,7 @@ class AuthoredHTTP:
         if method != 'POST' or not path.startswith('/v1/text-to-speech/authored-voice?'):
             raise AssertionError('Unexpected provider protocol request')
         self.posts += 1
-        return 200, {'request-id': 'authored-request-' + str(self.posts), 'character-cost': '0.5'}, FakeDemoTaskProvider.wav()
+        return 200, {'request-id': 'authored-request-' + str(self.posts), 'character-cost': '0.5'}, FakeDemoTaskProvider.wav(sample_rate=16000)
 
 
 class NoHTTP:

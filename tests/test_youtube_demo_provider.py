@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import base64
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 from types import SimpleNamespace
 import unittest
+import wave
 from unittest.mock import patch
 
 from acquisition.bootstrap import build, build_youtube, build_youtube_measurement
@@ -21,7 +23,7 @@ from acquisition.adapters.youtube_decision_inputs import BundledDecisionInputs
 from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider
 from acquisition.adapters.elevenlabs_demo import ElevenLabsDemoProvider, ElevenLabsHTTP, BASE
 from acquisition.adapters.local_demo_funding import RehearsalDemoFunding
-from acquisition.youtube import YouTubeError, EXTERNAL_MEASUREMENT, DAY_MS, WINDOW_MS, GRACE_MS
+from acquisition.youtube import YouTubeError, EXTERNAL_MEASUREMENT, DAY_MS, WINDOW_MS, GRACE_MS, measurement_summary
 
 
 TEXT = 'A short authored sample for a fictional editing tool.'
@@ -47,7 +49,7 @@ class AuthoredElevenHTTP:
             self.on_post()
         return deepcopy(self.reply) if self.reply else (200,
             {'request-id': self.namespace + '-receipt-' + str(len(self.bodies)), 'character-cost': '0.5'},
-            FakeDemoTaskProvider.wav())
+            FakeDemoTaskProvider.wav(sample_rate=16000))
 
 
 class YouTubeDemoProviderTests(unittest.TestCase):
@@ -115,6 +117,9 @@ class YouTubeDemoProviderTests(unittest.TestCase):
         command = self.command(self.arrive())
         saved = self.flow.app.request_sample(command)
         self.assertEqual(saved['execution_status'], 'succeeded')
+        output = saved['observations'][0]['output']
+        self.assertEqual(output['sample_rate_hz'], 16000)
+        self.assertEqual(output['verifier'], 'bounded-wav-parser/v2')
         metadata = saved['observations'][0]['provider_metadata']
         self.assertEqual(metadata['reported_credits'], '0.5')
         self.assertEqual(metadata['diagnostic_code'], 'response_received')
@@ -130,10 +135,10 @@ class YouTubeDemoProviderTests(unittest.TestCase):
         reopened, http = self.reopened()
         self.assertEqual(reopened.request_sample(command), saved)
         self.assertEqual(reopened.reconcile(saved['id']), saved)
-        self.assertEqual(reopened.read_output(saved['id']), FakeDemoTaskProvider.wav())
+        self.assertEqual(reopened.read_output(saved['id']), FakeDemoTaskProvider.wav(sample_rate=16000))
         campaigns = build_youtube(self.path, self.clock, organization='A', authority=self.flow.authority, read_only=True).campaigns
         inspection = build_youtube_measurement(campaigns, provider=reopened.provider, external_rehearsal=True)
-        self.assertEqual(inspection.read_output(saved['id']), FakeDemoTaskProvider.wav())
+        self.assertEqual(inspection.read_output(saved['id']), FakeDemoTaskProvider.wav(sample_rate=16000))
         self.assertEqual(http.calls, [])
         self.assertEqual(self.rows(), before)
         projection = reopened.read('allowance', allowance['id'])
@@ -150,6 +155,37 @@ class YouTubeDemoProviderTests(unittest.TestCase):
         self.assertEqual(snapshot['coverage_basis'], 'closed_local_external_provider_rehearsal')
         self.assertEqual(snapshot['participant_support'], 0)
         self.assertIsNone(snapshot['posterior_update'])
+
+    def test_wrong_sample_rate_is_unknown_without_audio_or_success_support(self):
+        for rate in (8000, 48000):
+            with self.subTest(rate=rate):
+                f = self.make_flow('rate-' + str(rate))
+                self.allowance(f, max_jobs=1)
+                content = FakeDemoTaskProvider.wav(sample_rate=rate)
+                with wave.open(BytesIO(content), 'rb') as decoded:
+                    self.assertEqual(decoded.getframerate(), rate)
+                f.http.reply = (200, {'request-id': 'wrong-rate-' + str(rate), 'character-cost': '0.5'}, content)
+                command = self.command(self.arrive(flow=f), flow=f)
+                saved = f.app.request_sample(command)
+                self.assertEqual(saved['execution_status'], 'unknown')
+                observation = saved['observations'][0]
+                self.assertIsNone(observation['output'])
+                self.assertEqual(observation['provider_metadata']['diagnostic_code'], 'provider_output_unverified')
+                calls = list(f.http.calls)
+                self.assertEqual(f.app.request_sample(command), saved)
+                self.assertEqual(f.app.reconcile(saved['id']), saved)
+                self.assertEqual(f.http.calls, calls)
+                self.assertEqual(f.app.read('allowance', f.allowance['id'])['reserved_jobs'], 1)
+                with self.assertRaises(YouTubeError):
+                    f.app.read_output(saved['id'])
+                self.assertTrue(all(base64.b64encode(content) not in p.read_bytes()
+                                    for p in f.provider.directory.iterdir()))
+                self.now[0] = (self.day + DAY_MS + WINDOW_MS + GRACE_MS) / 1000
+                snapshot = f.app.snapshot({'request_id': 'snapshot', 'link_id': f.link['id'],
+                                          'day_start_ms': self.day, 'supersedes': None})
+                self.assertEqual(snapshot['counts'], {'S': 0, 'F': 0, 'U': 1, 'N': 1})
+                self.assertIsNone(snapshot['rehearsal_rate'])
+                self.now[0] = self.day / 1000 + 3600
 
     def test_job_and_input_allowances_deny_before_account_read_or_submission(self):
         for limit in ('max_jobs', 'max_total_input_bytes'):
@@ -285,7 +321,7 @@ class YouTubeDemoProviderTests(unittest.TestCase):
     def test_unknown_rejections_and_invalid_audio_keep_quota_and_diagnostics(self):
         cases = [(None, {}, None, 'provider_request_failed', None),
                  (429, {'request-id': 'limited'}, KEY.encode(), 'provider_http_429', None),
-                 (200, {}, FakeDemoTaskProvider.wav(), 'provider_receipt_missing', None),
+                 (200, {}, FakeDemoTaskProvider.wav(sample_rate=16000), 'provider_receipt_missing', None),
                  (200, {'request-id': 'bad-audio', 'character-cost': '0.5'}, KEY.encode(), 'provider_output_unverified', '0.5')]
         for i, (status, headers, body, diagnostic, credits) in enumerate(cases):
             with self.subTest(diagnostic=diagnostic):
@@ -363,7 +399,8 @@ print(json.dumps({'job':job,'attempts':attempts,'bytes':len(app.read_output(job[
         result = json.loads(child.stdout)
         self.assertEqual(result['attempts'], [])
         self.assertEqual(result['job']['execution_status'], 'succeeded')
-        self.assertEqual(result['bytes'], len(FakeDemoTaskProvider.wav()))
+        self.assertEqual(result['job']['observations'][0]['output']['sample_rate_hz'], 16000)
+        self.assertEqual(result['bytes'], len(FakeDemoTaskProvider.wav(sample_rate=16000)))
         self.assertEqual(len(self.flow.http.bodies), 1)
         self.assertEqual(self.flow.app.read('allowance', allowance['id'])['reserved_jobs'], 1)
 
@@ -378,6 +415,57 @@ print(json.dumps({'job':job,'attempts':attempts,'bytes':len(app.read_output(job[
         self.assertEqual(app.reconcile(saved['id'])['execution_status'], 'unknown')
         self.assertEqual(http.calls, [])
         self.assertEqual(len(self.flow.http.bodies), 1)
+
+    def test_cached_wrong_rate_is_rechecked_before_native_recovery(self):
+        self.allowance(max_jobs=1)
+        assignment = self.arrive()
+        command = self.command(assignment)
+        with patch.object(self.flow.app, 'record', side_effect=OSError('Authored lost native write')):
+            with self.assertRaises(OSError):
+                self.flow.app.request_sample(command)
+        saved = self.flow.app.request_sample(command)
+        # Model a reply captured by the old adapter, before sample-rate enforcement.
+        frozen = self.flow.app.store.observation_job(self.flow.app.scope, self.flow.app.actor, saved['id'])
+        _, path = self.flow.provider.paths(frozen)
+        envelope = json.loads(path.read_text())
+        envelope['payload']['response']['content'] = base64.b64encode(FakeDemoTaskProvider.wav()).decode()
+        envelope['sha256'] = digest(envelope['payload'])
+        path.write_text(json.dumps(envelope))
+        app, http = self.reopened()
+        recovered = app.reconcile(saved['id'])
+        self.assertEqual(recovered['execution_status'], 'unknown')
+        self.assertEqual(recovered['observations'][0]['reason_code'], 'output_unverified')
+        self.assertIsNone(recovered['observations'][0]['output'])
+        self.assertEqual(app.reconcile(saved['id']), recovered)
+        with self.assertRaises(YouTubeError):
+            app.read_output(saved['id'])
+        self.assertEqual(http.calls, [])
+        self.assertEqual(len(self.flow.http.bodies), 1)
+
+    def test_native_attestation_and_new_snapshots_require_the_pinned_rate(self):
+        self.allowance()
+        assignment = self.arrive()
+        saved = self.flow.app.request_sample(self.command(assignment))
+        frozen = self.flow.app.store.observation_job(self.flow.app.scope, self.flow.app.actor, saved['id'])
+        response = self.flow.provider.observe(frozen)
+        observation = saved['observations'][0]
+        wrong = observation['output'] | {'sample_rate_hz': 8000}
+        before = self.rows()
+        with self.assertRaises(YouTubeError) as denied:
+            self.flow.app.store.observe(self.flow.app.scope, self.flow.app.actor, saved['id'], response, wrong)
+        self.assertEqual(denied.exception.code, 'invalid_verified_output')
+        self.assertEqual(self.rows(), before)
+        legacy = deepcopy(observation)
+        legacy['output'].pop('sample_rate_hz')
+        legacy['output']['verifier'] = 'bounded-wav-parser/v1'
+        for output in (legacy['output'], wrong):
+            with self.subTest(output=output):
+                report = measurement_summary(self.flow.link['binding'], self.day, [assignment],
+                    {assignment['id']: saved}, [observation | {'output': output}],
+                    self.day + DAY_MS + WINDOW_MS + GRACE_MS)
+                self.assertEqual(report['counts'], {'S': 0, 'F': 0, 'U': 1, 'N': 1})
+                self.assertIsNone(report['rehearsal_rate'])
+        self.assertEqual(self.flow.app.read('job', saved['id']), saved)
 
     def test_allowance_creation_rolls_back_and_foreign_ids_cannot_contact_provider(self):
         before = self.rows()
@@ -422,7 +510,7 @@ print(json.dumps({'job':job,'attempts':attempts,'bytes':len(app.read_output(job[
         self.allowance(foreign)
         command = self.command(self.arrive(flow=foreign), flow=foreign)
         foreign.http.reply = (200, {'request-id': first['observations'][0]['provider_receipt_id'],
-                                   'character-cost': '0.5'}, FakeDemoTaskProvider.wav())
+                                   'character-cost': '0.5'}, FakeDemoTaskProvider.wav(sample_rate=16000))
         with self.assertRaises(YouTubeError) as denied:
             foreign.app.request_sample(command)
         self.assertEqual(denied.exception.code, 'measurement_provider_receipt_conflict')
@@ -485,7 +573,7 @@ print(json.dumps({'job':job,'attempts':attempts,'bytes':len(app.read_output(job[
         self.flow.authority.enabled = True
         _, path = self.flow.provider.paths(self.flow.app.store.observation_job(self.flow.app.scope, self.flow.app.actor, saved['id']))
         envelope = json.loads(path.read_text())
-        envelope['payload']['response']['content'] = base64.b64encode(FakeDemoTaskProvider.wav()[:-4] + b'\x00\x00\x00\x00').decode()
+        envelope['payload']['response']['content'] = base64.b64encode(FakeDemoTaskProvider.wav(sample_rate=16000)[:-4] + b'\x00\x00\x00\x00').decode()
         envelope['sha256'] = digest(envelope['payload'])
         path.write_text(json.dumps(envelope))
         with self.assertRaises(YouTubeError) as denied:
@@ -495,7 +583,7 @@ print(json.dumps({'job':job,'attempts':attempts,'bytes':len(app.read_output(job[
     def test_malformed_costs_do_not_become_zero_or_expand_work_allowances(self):
         allowance = self.allowance(max_jobs=3)
         for index, cost in enumerate(('-1', 'NaN', '1e-999999999')):
-            self.flow.http.reply = (200, {'request-id': 'cost-' + str(index), 'character-cost': cost}, FakeDemoTaskProvider.wav())
+            self.flow.http.reply = (200, {'request-id': 'cost-' + str(index), 'character-cost': cost}, FakeDemoTaskProvider.wav(sample_rate=16000))
             saved = self.flow.app.request_sample(self.command(self.arrive(str(index)), key=str(index)))
             self.assertEqual(saved['execution_status'], 'succeeded')
             self.assertIsNone(saved['observations'][0]['provider_metadata']['reported_credits'])

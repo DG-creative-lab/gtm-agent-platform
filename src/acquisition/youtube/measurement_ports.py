@@ -20,7 +20,7 @@ class DemoFundingAuthority(Protocol):
 
 
 class DemoOutputVerifier(Protocol):
-    def verify(self, content: bytes) -> dict: ...
+    def verify(self, content: bytes, *, output_format: str | None = None) -> dict: ...
 
 
 class YouTubeMeasurementStore(Protocol):

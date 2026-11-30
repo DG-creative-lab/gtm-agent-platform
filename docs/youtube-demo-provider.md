@@ -96,6 +96,20 @@ or process loss. A captured reply can recover after an application write fails.
 If the reply was lost before capture, the job stays unknown; there is no history
 guessing, fabricated success or automatic paid retry.
 
+External verification checks the decoded WAV sample rate against the job's frozen
+`output_format`, currently `wav_16000`. Its `bounded-wav-parser/v2` attestation
+retains `sample_rate_hz: 16000` with the audio hash and duration. The adapter checks
+before capture; native recording, cached-reply recovery and private output reads
+check again. Wrong-rate audio remains unknown, contributes no success and does
+not refund the reservation or trigger another generation request.
+
+The original fake-provider parser/attestation remains v1 with unchanged bytes.
+Existing external records and snapshots are not rewritten. External v1
+attestations lack sample-rate proof and cannot establish success in a new
+snapshot or certify private output under the new verifier. An uncommitted cached
+reply can still recover if its decoded rate matches the frozen request, without
+a provider call. Use a fresh rehearsal root for the corrected protocol fixture.
+
 Every result remains **rehearsal** evidence with zero participant support. External
 rehearsal uses its own measurement version and task-configuration hash, so a voice
 or provider recipe change cannot pool different tasks. Missing jobs remain unknown:

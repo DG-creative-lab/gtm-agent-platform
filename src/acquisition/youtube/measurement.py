@@ -66,6 +66,13 @@ def measurement_cohort(binding, day):
     return 'ytmc_' + digest({'partition': measurement_partition(binding), 'day_start_ms': day})
 
 
+def pinned_output_matches(job, output):
+    return (type(output) is dict and output.get('format') == 'wav'
+            and output.get('verifier') == 'bounded-wav-parser/v2'
+            and type(output.get('sample_rate_hz')) is int and 8000 <= output['sample_rate_hz'] <= 48000
+            and job['provider']['output_format'] == 'wav_' + str(output['sample_rate_hz']))
+
+
 def measurement_result(job, result, output, now):
     fields(result, {'job_id', 'receipt_id', 'status', 'occurred_at_ms', 'content'})
     identity(result['receipt_id'])
@@ -79,9 +86,11 @@ def measurement_result(job, result, output, now):
     if status == 'succeeded' and output is None:
         status, reason = 'unknown', 'output_unverified'
     if output is not None:
-        fields(output, {'sha256', 'format', 'duration_ms', 'verifier'})
+        external = 'allowance_id' in job
+        fields(output, {'sha256', 'format', 'duration_ms', 'verifier'} | ({'sample_rate_hz'} if external else set()))
         measurement_hash(output['sha256'])
-        measurement_check(output['format'] == 'wav' and output['verifier'] == 'bounded-wav-parser/v1'
+        measurement_check((pinned_output_matches(job, output) if external else
+                           output['format'] == 'wav' and output['verifier'] == 'bounded-wav-parser/v1')
                           and type(output['duration_ms']) is int and 0 < output['duration_ms'] <= 30000,
                           'invalid_verified_output')
     return {'job_id': job['id'], 'provider_receipt_id': result['receipt_id'], 'status': status,
@@ -114,6 +123,10 @@ def measurement_summary(binding, day, assignments, jobs, observations, cutoff, *
         if result and result['status'] != 'unknown':
             outcome = ('S' if result['status'] == 'succeeded'
                        and result['occurred_at_ms'] <= assignment['assigned_at_ms'] + WINDOW_MS else 'F')
+            # Old external attestations did not establish the pinned sample rate.
+            # Preserve their journal bytes, but do not certify them in a new snapshot.
+            if not fake and result['status'] == 'succeeded' and not pinned_output_matches(job, result['output']):
+                outcome = 'U'
         counts[outcome] += 1
         evidence.append({'assignment_id': assignment['id'], 'binding': assignment['binding'], 'outcome': outcome,
                          'observation_deadline_ms': deadline,

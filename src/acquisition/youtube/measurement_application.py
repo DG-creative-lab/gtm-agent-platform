@@ -90,7 +90,8 @@ class YouTubeMeasurement:
         output = None
         if response['status'] == 'succeeded':
             try:
-                output = self.verifier.verify(response['content'])
+                output = self.verifier.verify(response['content'],
+                    **({'output_format': job['provider']['output_format']} if 'allowance_id' in job else {}))
             except (ValueError, TypeError):
                 pass
         return self.store.observe(self.scope, self.actor, job['id'], response, output)
@@ -121,7 +122,7 @@ class YouTubeMeasurement:
         measurement_check(result['status'] == 'succeeded' and result['receipt_id'] == saved['provider_receipt_id'],
                           'demo_output_unavailable')
         try:
-            verified = self.verifier.verify(result['content'])
+            verified = self.verifier.verify(result['content'], output_format=job['provider']['output_format'])
         except (TypeError, ValueError):
             measurement_check(False, 'demo_output_unavailable')
         measurement_check(verified == saved['output'] and self.read('job', job_id) == job, 'demo_output_changed')
