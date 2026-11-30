@@ -9,6 +9,7 @@ async function fakeWorkspace(scenario, run) {
   const root = await mkdtemp(join(tmpdir(), "acquisition-continuation-"));
   const script = `
 import sys, time
+from threading import Event, Thread
 from pathlib import Path
 from unittest.mock import patch
 from functools import partial
@@ -19,15 +20,24 @@ from acquisition.reasoning import ModelError
 from test_preparations import CombinedModel
 from test_conversations import proposal
 scenario = sys.argv[2]
+copy_release = Event()
+if scenario == 'controlled-progress':
+    def release_copy():
+        if sys.stdin.readline().strip() == 'release-copy':
+            copy_release.set()
+    Thread(target=release_copy, daemon=True).start()
 result = proposal(outcome='clarification', question='What total GBP budget should I use?', budget_pence=None, segments=[]) if scenario == 'clarification' else proposal(copy_mode='model')
 if scenario == 'budget': result = proposal(budget_pence=40000)
 model = CombinedModel(result)
 original = model.complete
 class Gateway:
     def complete(self, request):
-        if scenario != 'lost-admission':
+        if scenario not in {'lost-admission', 'controlled-progress'}:
             time.sleep(0.5)
         name = request['tools'][0]['function']['name']
+        if scenario == 'controlled-progress' and name != 'submit_campaign_brief':
+            if not copy_release.wait(timeout=30):
+                raise RuntimeError('The browser did not release the copy fixture')
         if scenario in {'changed-uncertain', 'legacy-stale-uncertain'} and name == 'submit_campaign_brief':
             w.message_conversation(w.conversations()['conversations'][0]['id'], 'edit', 1, 'Use £300 instead.')
             raise ModelError('provider_request_failed')
@@ -58,7 +68,7 @@ server.serve_forever()
   const child = spawn("python3", ["-c", script, root, scenario], {
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     env: { ...process.env, PYTHONPATH: "src:tests" },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   try {
@@ -89,7 +99,7 @@ server.serve_forever()
         reject(new Error(errors));
       });
     });
-    await run(url);
+    await run(url, () => child.stdin.write("release-copy\n"));
   } finally {
     child.kill("SIGTERM");
     await exited;
@@ -111,7 +121,9 @@ async function submit(page, consent = true) {
 test("one authorized submission continues after reload to an unapproved review", async ({
   page,
 }) => {
-  await fakeWorkspace("success", async (url) => {
+  // Hold copy until progress is observed, then allow real SQLite preparation to finish.
+  test.setTimeout(120000);
+  await fakeWorkspace("controlled-progress", async (url, releaseCopy) => {
     const posts = [],
       errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -136,12 +148,13 @@ test("one authorized submission continues after reload to an unapproved review",
     await expect(
       copyStep.getByText("In progress", { exact: true }),
     ).toBeVisible();
+    releaseCopy();
     await expect(
       page.getByText("Generation outcome is uncertain", { exact: true }),
     ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Review campaign", exact: false }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 60000 });
     await expect(
       page.getByText("Ready for your review", { exact: true }),
     ).toBeVisible();

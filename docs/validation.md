@@ -6,6 +6,318 @@ requirements. Use the [product overview](product.md) and
 [examples index](../examples/README.md) for current scope and demonstrations;
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
+## Mixed CI-tool browser coverage, 30 November 2026
+
+Review of `4ed65db..ec92516` reproduced a selection downgrade: the shard runner
+alone required full browsers, but adding HTTP source invalidated native focus
+and selected critical browsers. Full-browser obligations now survive that native
+fallback. The existing focused-component regression adds 24 mixed-input cases
+across all four CI-tool paths, three shared inputs, both orders and exempt docs.
+It failed in 12 cases before the fix and passes afterward.
+
+All 13 CI-tool tests pass. A separate 128-case check retains full browsers across
+mixed known/unclassified inputs, reversed order, docs and the retired skip label.
+Real temporary Git commits and actual event/CLI execution confirm that CI-only
+changes emit one focused native partition, while adding HTTP emits all four;
+both emit full browser selection and two browser partitions. Architecture,
+actionlint and the 13-scenario/24-context workflow expression checks pass.
+The required full `make test` run passes all 1,403 backend cases in 1,295.702
+seconds, without skips. No browser test bodies, job commands, authority checks
+or application code changed in this correction; no Actions run was triggered.
+
+## Backend and browser CI responsibilities, 30 November 2026
+
+Backend-only Python PRs keep complete native discovery outside the existing
+reviewed offline component. Browser execution uses the expanded 25-case critical
+contract; frontend, shared browser helpers, configuration/dependencies, CI
+selection and unclassified inputs still select full browsers. Main, manual full
+validation and the full-browser label override reductions. Earlier dated records
+below retain their original policy and counts.
+
+| Invariant | Retained evidence and boundary |
+| --- | --- |
+| Backend changes cannot omit native enforcement | Independent selector examples name HTTP, SQLite, transport, runtime, bootstrap, review, conversation recovery and new Python modules. They require all four native shards and an empty module filter, meaning full discovery. Mixed client/harness/config inputs restore full browsers. |
+| HTTP security and commit-time authority remain pre-merge obligations | Real HTTP Host/token/Origin and credential tests remain in `test_workspace`; scope, expiry, tampering and atomic acceptance remain in `test_reviews`; reviewer generation, readiness-basis freshness and rollback remain in `test_sequence_reviews`. No application assertions are changed. |
+| Native and browser overlap is not assumed equivalent | Expensive sequence completion, reply and uncertain-call cases retain real SQLite/restarts and independent account assertions. Full browser completion/reply and desktop/mobile journeys retain their distinct UI obligations on affected client/harness changes and full integration. |
+| Critical UI authority is still exercised on backend PRs | The manifest retains the original journeys and adds stale subject dialogs, refresh/revoke/suppress/message handoff invalidation, committed acceptance recovery, consent binding, uncertain paid outcomes and exact YouTube/email/outcome downloads. |
+| A smaller selection does not imply the full browser suite passed | Catalogue validation compares actual discovered identities with the critical manifest and complete disjoint full partitions. Actual execution evidence distinguishes critical from full. The final gate and fail-fast semantics are unchanged. |
+
+Local `make test` passes all 1,403 backend cases in 2,010.819 seconds, without
+skips. Architecture passes with 263 classified modules and no temporary
+exceptions. The critical interface command passes all 25 cases in 1.8 minutes,
+including production build, types and formatting. A separate run passes the 11
+other continuous-preparation scenarios in 57.6 seconds. Actual result identities
+cover 36 distinct cases exactly once: all 25 critical cases and all 15 scenarios
+sharing the changed fixture. There are no final browser failures, skips or flaky
+results. The full 169-case portfolio is discovery/partition checked, not rerun.
+
+The first critical attempt exposed a missed transient progress state. A controlled
+provider gate then reached that assertion, while final readiness exceeded the
+generic 15-second wait under local contention. The fixture now waits for an
+explicit browser release, with bounded completion time and every consent,
+approval and effect-count assertion retained. No automatic retry or production
+expiry rule is changed. Final affected browser execution passes after this fix.
+
+Six valid selector faults are detected by behavioral assertions: omitted native
+execution, a narrowed native filter, omitted critical browsers, lost client and
+unknown-input fallbacks, and ignored explicit full validation. Actionlint and the
+actual workflow expression checks pass 13 scenarios and 24 job/shard contexts.
+No Actions run, deployment or live provider call was started by this review.
+
+
+## Component-focused CI and draft workflow, 29 November 2026
+
+Follow-up to local `8bba715`. The current gate contract now uses exact allowlists
+for private offline YouTube leaves and CI tooling. Core/public interfaces,
+bootstrap, schema, HTTP, runtime and unknown paths retain complete native and
+browser selection. Mixed known components union their native consumers; an
+additional shared input restores broad coverage. Main pushes and manual full validation override
+component selection. Selected-module and shard identities are printed and stored
+in timing receipts; missing/invalid modules fail rather than silently disappear.
+
+The offline profile retains all six YouTube test modules, real SQLite/remote-wire
+storage, workspace HTTP and architecture/CI checks. It has 189 cases; the CI-only
+native profile has 34; full discovery has 1,403. Four additional CI regressions
+cover focused-module membership, complete filtering/partitioning, failure stopping
+and new unselected consumers. Existing application and browser tests are intact.
+The consumer check covers canonical imports, private API attributes, bootstrap
+factory references, literal lookups and browser/test-helper references. Arbitrary
+computed reflection is not certified by this finite static check.
+
+Draft PR events select no runner jobs. Ready-for-review starts checks; converting
+back to a draft cancels the old run. Native and browser runners stop at the first
+failure and their own matrices cancel sibling jobs. The matrices remain
+independent; local complete diagnostics and explicit mutation audit semantics
+are retained. Redundant interface activity flags were removed because the dynamic
+matrix already creates only selected jobs.
+
+All 13 CI-tool tests and architecture pass. Actionlint 1.7.12 passes; GitHub's
+expression interpreter verifies 13 workflow scenarios and 24 job/shard contexts,
+including drafts, main pushes, manual modes, early failures, focused and full matrices. Eight controlled
+variants are detected by assertions: new native import, aliased consumer,
+bootstrap registration, browser consumer, omitted required native module,
+ignored shared input, ignored filter and disabled failure stopping. The actual final-result shell guard passes all 81 success/failure/cancellation
+and missing-output cases. Architecture and consumer checks run before
+heavy job admission; failed scope checks cannot start either worker matrix.
+
+An initial CI-only runner passed 33 cases in 27.155 seconds; the component runner
+passed 188 in 242.624 seconds. Both preceded the additional consumer regression.
+The new first-failure browser command passed all 12 smoke cases in 2.6 minutes,
+concurrently with native verification. These are local measurements, not hosted
+savings guarantees. No Actions run, account change, deployment or live provider
+call was triggered. Prior dated records below remain unchanged.
+
+The complete four-shard CI fallback passed all 1,403 backend cases on frozen
+Python sources, with zero failed or skipped cases. Executed timing IDs are
+compared with independent discovery for exact multiplicity and full population
+coverage. After the final main/early-gate wiring, all 13 CI-tool tests, the preflight
+consumer check and architecture pass again. All 19 source-frozen ranking cases
+pass in a fresh process in 35.590 seconds. Final workflow conditions and
+concurrency are verified against the actual YAML; no hosted run is preclaimed.
+Public verification logs and timing receipts are retained under ignored
+`.local/ci-economy-review/`.
+
+Billing verification corrected the first pass's quota premise: this repository
+is public and uses standard free Ubuntu compute. Full main integration is retained;
+latest automatic main/PR runs cancel obsolete runs, while manual audits are
+separate. These optimizations reduce work and feedback latency, with no claim of
+recovering private-repository allowance. See the current gate/cost guides.
+
+## Economical CI selection, 29 November 2026
+
+Reviewed current main `4ed65db` in an isolated `feature/economical-ci` worktree.
+The original checkout's unrelated local work is preserved. The current
+[gate contract](ci-gate-audit.md) and [measured baseline](ci-performance.md) own
+the policy and cost calculations; earlier dated CI records remain historical.
+
+| Invariant | Evidence and finite boundary |
+| --- | --- |
+| Executable changes cannot masquerade as documentation | Independent path examples cover frontend, native source, configuration, shared fixtures, CI, unknown files and retained evaluation evidence. Missing diff information selects both full layers. Real Git renames into exempt Markdown retain the original product path. |
+| Independent layers can be omitted without claiming they passed | Docs-only selects neither heavy layer. Frontend-only selects full browsers/build/types/format/catalogue without backend jobs. Mixed and unknown changes select both. Test/tooling changes retain backend execution and the existing critical browser contract. The Outcomes browser's imported Python helper now explicitly forces full coverage. |
+| A failed or missing selected job cannot produce a green final gate | The actual workflow shell passes 81 cases covering selected/excluded layers, scope failure, absent/invalid selection, failure, cancellation, unexpected skips and the mutation-only dispatch. The actual YAML conditions also pass 12 job/shard contexts using GitHub's expression interpreter. This is local execution, not a hosted branch-protection proof. |
+| Test identities and assertions remain | No application or browser test body is removed. CI-tool discovery still checks complete, exactly-once backend partitions. Actual Playwright discovery retains all 169 full identities, 12 smoke identities and full partitions of 38/131. |
+| Selection regressions are observable | Six controlled harmful variants are detected by assertions: omitted backend, unnecessary backend on frontend-only inputs, source browser opt-out, lost rename source, skipped browsers for an unknown diff, and an omitted full browser partition. An earlier variant that caused an exception was excluded as an invalid experiment. This is not the full application mutation audit. |
+
+Local verification passes all nine CI-tool tests, actionlint 1.7.12, architecture
+(263 classified modules, zero temporary exceptions), frontend production build,
+types and formatting. All 12 existing browser smoke cases pass in 55.0 seconds
+with one worker against real loopback/SQLite fixtures. Full browser execution is
+not repeated: the actual catalogue check verifies selection and partition
+membership, and the retained latest hosted run supplies the pre-change full
+browser baseline. No live model, managed database or delivery provider is used.
+
+`make test` executed all 1,399 backend cases in 1,315.588 seconds: 1,380 passed
+and 19 evaluator setups rejected the source fingerprint changed by CI edits
+after test discovery. This is not a clean single-run pass. No application
+assertion failed. After freezing source, all 19 evaluator cases passed in a
+fresh process in 22.659 seconds. The final CI-tool refinements were separately
+rechecked with all nine tests passing. No source-integrity check was weakened.
+Logs are retained under the ignored `.local/ci-economy-review/` directory.
+No GitHub Actions run, deployment or account-budget change was triggered.
+
+## YouTube measurement and Outcomes integration, 29 November 2026
+
+PR #156 integrates current main `b5e1e85` after the Outcomes workspace in #155.
+The two content conflicts were in the documentation index and validation ledger;
+both feature descriptions and all dated evidence are preserved. The shared
+bootstrap and architecture inventory combine without changing either command path.
+
+All 148 combined measurement, Outcomes workspace, external-outcome, remote-storage,
+architecture and ranking-recovery tests pass on the merged tree. Architecture
+classifies 263 modules with zero dependency exceptions. All five integrated
+boundary cases pass with stable source, zero network attempts and 53 historical
+evaluation artifacts unchanged. The source fingerprint is
+`952320ad9ed4d94298e78a14f8beb6ab756d4d3ff9cedbd8d0d0d769cd4509aa`.
+The earlier full 1,386-test result below remains attributed to `cad6d75`, before
+this main integration; it was not rerun locally after the merge. Attributable
+integration logs and the boundary report are retained under the ignored
+`.local/measurement-pr-integration/` directory. There is no frontend change
+relative to current main, browser rerun, live provider call or deployment.
+
+## YouTube pre-dispatch result reservations, 29 November 2026
+
+Review base `d51033b`. The red regression reproduces a second provider submission
+with a full result journal. It also shows that a single spare slot admitted a
+job without guaranteeing room for an unknown response and later resolution.
+
+Saving a new job now reserves two observation slots under the SQLite writer
+lock. Pending capacity is reconstructed from immutable jobs and results, including
+in-flight jobs and previously unknown outcomes. Dispatch rechecks that capacity.
+An initial unknown consumes one slot; its resolving outcome retains the other.
+Further distinct unknowns can use only unreserved space. Terminal outcomes release
+unused reservation capacity, and exact replays require no new result slot.
+Older overbooked work may use physical space without increasing its reservation
+deficit; new dispatches cannot deepen that deficit. Physical append limits and
+all historical records remain unchanged. No schema migration is required.
+
+Four added regressions cover full/one-spare-slot denial before effects, concurrent
+in-flight admission and later reuse of released capacity, two lost responses
+resolved in a fresh interpreter with zero resubmissions, extra-unknown denial,
+reservation rollback and capacity revalidation before a dispatch marker commits.
+All 46 measurement tests and the full 1,386-test backend suite pass. Two controlled
+mutations, undercounting in-flight work and allowing unknowns to consume reserved
+space, are detected. Architecture classifies 262 modules with zero exceptions;
+`git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`74951ee3cd4380e6f0b29d02af4baa59df453f825b3c5b3c37db816ab248b9a9`.
+Red/green logs, mutation evidence and the boundary report remain under the ignored
+`.local/measurement-dispatch-capacity/` directory. Verification used temporary
+SQLite stores and fake providers. No live provider calls, participant collection,
+frontend changes or deployment were involved.
+
+## YouTube measurement capacity correction, 28 November 2026
+
+Review base `357a4c9`. With 10,000 valid unknown result records for one job,
+reconciliation committed another result, receipt claim and clock record before
+its response failed. The red regression detects all three unexpected writes.
+
+The shared journal insertion path now checks each enumerated kind's capacity
+inside the SQLite writer transaction. Links retain their 1,000-record limit;
+assignments, jobs, results and snapshots each retain a 10,000-record limit per
+organization/profile. Rejection rolls back related writes. Exact replays bypass
+new-record admission, and inclusive readers remain usable at the limit. No
+historical records are deleted, rewritten or silently omitted.
+
+The three added regressions cover the real 10,000-result boundary with readable
+jobs and mature snapshots, exact replays, independent organizations, all other
+enumerated kinds and competing observations for the final result slot. All 42
+measurement tests and the full 1,382-test backend suite pass. Architecture
+classifies 262 modules with zero exceptions; `git diff --check` passes.
+
+All five integrated boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. The source fingerprint is
+`9b5efc424f4abf9ae52e2581110fc1bcb7ae86194217a06301646ac48dbb43c6`.
+Attributable red/green logs and the boundary report remain under the ignored
+`.local/measurement-capacity-fix/` directory. Verification used temporary stores
+and fake providers. No live provider calls, participant collection, deployment,
+schema migration or frontend changes were involved. Existing over-limit journals
+are not repaired by this admission fix.
+
+## YouTube measurement review corrections, 28 November 2026
+
+Review base `799058c`. Both findings reproduced with temporary SQLite stores
+and fake providers. A clock change between the checked value and stored value
+allowed a backdated arrival; one shared provider/account receipt also acquired
+owners in two organizations.
+
+Finalization now captures one timestamp, checks that same value against the
+operation and highest stored clock/snapshot floor, and persists it unchanged.
+Preserved snapshot cutoffs fence lower clock floors saved by an older writer.
+No historical record is rewritten.
+
+Receipt ownership is checked across organizations in the shared application
+store under the same writer transaction that records the observation. The
+cross-organization query returns existence only. Conflicts contain no foreign
+IDs or payloads. Exact observation replay and new snapshot certification also
+reject colliding older claims, while historical receipts/snapshots remain
+inspectable. Distinct receipts from the same account remain usable.
+
+The six added regressions cover clock drift at commit, legacy corrupt floors,
+cross-organization reuse with a positive distinct-receipt control, competing
+claims, claim rollback and existing duplicate history. All 39 measurement tests
+pass with network access denied and zero network attempts. Three targeted
+mutations restoring the faulty behavior are detected.
+
+The full backend attempt ran 1,378 collected cases: 1,359 passed and all 19
+ranking-evaluator cases refused to start because the source changed after their
+module was imported. The source guard was preserved. After freezing source,
+the final combined run passed all 79 measurement, architecture and ranking
+tests, including the later-added compatibility case. Architecture remains
+262 modules with zero exceptions.
+
+All five final boundary cases pass with stable source, zero network attempts
+and all 53 historical evaluation artifacts unchanged. Its source fingerprint is
+`1d2d2a1f961f065ffc245798405ab00b0201c7b43a11be31d72ecee5d683c209`.
+The local rehearsal preserves both snapshots with zero repeat submissions.
+Attributable logs and red/green regressions are retained under
+`.local/measurement-review-fixes/`. No live providers, participant collection,
+deployment or frontend changes were involved.
+
+## YouTube trusted measurement foundation, 28 November 2026
+
+Base: merged PR #154 at `e56dca12f8dca4d1dc7e371992036a5a922404ac`.
+The private local API binds rehearsal links, server-issued assignments and
+requested demo jobs to exact native campaign/context/creative/reward/policy
+lineage. It reuses immutable YouTube journal records without changing schema 28.
+Ordinary workspace routes, tools, workers and postal learning remain unchanged.
+
+Current authority, source revision/assets, link expiry/revocation and a durable
+clock floor fence new work. Exact requests and semantic visit/job/receipt
+identities prevent duplicate support or submission. Reservation/dispatch records
+precede the fake provider effect. A hard-exit regression recovers provider
+acceptance by observation in another process, with no repeat submission.
+
+The complete mature cell/day includes every link and actor generation under
+the same input/cell policy. Unknown outcomes never become zeros or selected-case
+rates. First snapshots respect ingestion grace; late results need an explicit
+immutable correction. All support is rehearsal-only, with no participant rate,
+posterior update or acquisition-efficiency estimate.
+
+Review reproduced an unreadable-output error: it counted a failed outcome and
+blocked a later complete read of the same provider receipt. The final version
+keeps it unknown with `output_unverified`, preserves receipt ownership, and
+permits verification to resolve the same job. Conclusive provider failures remain
+known negatives; terminal contradictions remain rejected.
+
+The full backend run passed all 1,373 tests before that final private-path
+correction. Final verification then passed all 33 measurement tests, 40
+architecture/ranking tests, all seven targeted semantic mutations and the
+five integrated boundary cases. Architecture classifies 262 modules with zero
+exceptions. The final rehearsal and boundary gate record zero network attempts.
+Historical evaluation bytes remain unchanged and source attribution is stable.
+The boundary source fingerprint is
+`916d092075d2f4a2abc1c475a006a92f78b589db3d0c294660e3ef2031285be8`.
+
+The rehearsal produces `S=1,F=1,U=1,N=3` with no point rate and 1/3 to 2/3
+bounds, then a separate corrected snapshot `S=2,F=1,U=0,N=3`. Fresh-process
+inspection preserves both and adds zero submissions. Ignored local evidence
+lives under `.local/measurement-verification/`. No live provider calls,
+participant collection, deployment or browser verification was performed;
+frontend files are unchanged. #133 remains open for actual generated-product
+delivery, trusted hosted ingress and reviewed learning reuse.
+See [the measurement contract and local command](youtube-measurement.md).
 
 ## Gateplane tester access review corrections, 29 November 2026
 

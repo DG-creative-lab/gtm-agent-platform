@@ -54,6 +54,9 @@ class ArchitectureTests(unittest.TestCase):
             ("acquisition.workflows.monthly_mail", "from builtins import __import__ as load"),
             ("acquisition.campaigns.application", "import pathlib"),
             ("acquisition.workflows.youtube_ranking", "from decimal import getcontext"),
+            ("acquisition.youtube.measurement", "from acquisition.learning import Outcome"),
+            ("acquisition.youtube.measurement", "from acquisition.campaigns import Brief"),
+            ("acquisition.youtube.measurement_application", "from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider"),
         ]
         for module, source in examples:
             with self.subTest(module=module, source=source):

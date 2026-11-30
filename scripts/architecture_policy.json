@@ -262,7 +262,12 @@
     "acquisition.application.tester_access": "application",
     "acquisition.adapters.gateplane": "adapter",
     "acquisition.adapters.sqlite.tester_access": "adapter",
-    "acquisition.adapters.http.tester_access": "transport"
+    "acquisition.adapters.http.tester_access": "transport",
+    "acquisition.youtube.measurement": "domain",
+    "acquisition.youtube.measurement_ports": "ports",
+    "acquisition.youtube.measurement_application": "application",
+    "acquisition.adapters.sqlite.youtube_measurement": "adapter",
+    "acquisition.adapters.demo_task_fixture": "adapter"
   },
   "exceptions": []
 }

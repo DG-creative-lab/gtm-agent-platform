@@ -3,12 +3,13 @@
 import argparse
 import json
 import os
+import re
 import time
 import unittest
 
 
 # Case + class setup costs from successful Actions run 45129497433 (3f057dc).
-# Weights guide allocation, not performance assertions. All cases still run.
+# Weights guide allocation, not performance assertions. Selected modules run whole.
 MODULE_SECONDS = {
     'test_admission_contracts': 0.006,
     'test_admission_entrypoints': 14.284,
@@ -118,6 +119,26 @@ def cases(suite):
             yield item
 
 
+def select_modules(discovered, modules):
+    if not isinstance(modules, list) or any(
+            not isinstance(name, str) or not re.fullmatch(r'test_[a-z0-9_]+', name)
+            for name in modules) or len(set(modules)) != len(modules):
+        raise ValueError('Backend modules must be distinct test module names')
+    if not modules:
+        return discovered  # Explicit full-suite selection.
+    found, selected = set(), []
+    for suite in discovered:
+        names = {type(test).__module__ for test in cases(suite)}
+        if names & set(modules):
+            if not names <= set(modules):
+                raise ValueError('A discovered module group cannot be partially selected')
+            selected.append(suite)
+            found.update(names)
+    if found != set(modules):
+        raise ValueError('Selected backend modules were not discovered: ' + ', '.join(sorted(set(modules) - found)))
+    return unittest.TestSuite(selected)
+
+
 def split_suite(discovered, shards=2):
     weighted = []
     for index, suite in enumerate(discovered):
@@ -183,7 +204,7 @@ class TimingResult(unittest.TextTestResult):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('shard', type=int)
-    parser.add_argument('--shards', type=int, default=2, choices=(2, 4))
+    parser.add_argument('--shards', type=int, default=2, choices=(1, 2, 4))
     args = parser.parse_args()
     if not 1 <= args.shard <= args.shards:
         parser.error('shard must be between 1 and --shards')
@@ -191,12 +212,18 @@ def main():
     discovered = loader.discover('tests')
     if loader.errors:
         parser.exit(1, '\n'.join(loader.errors) + '\n')
+    try:
+        modules = json.loads(os.environ.get('BACKEND_MODULES', '[]'))
+        discovered = select_modules(discovered, modules)
+    except (ValueError, TypeError) as error:
+        parser.exit(1, str(error) + '\n')
     groups, weights = split_suite(discovered, args.shards)
     if any(not group.countTestCases() for group in groups):
         parser.exit(1, 'Backend discovery must produce non-empty shards.\n')
     selected = groups[args.shard - 1]
     predicted = weights[args.shard - 1]
     print(f'Backend shard {args.shard}/{args.shards}: {selected.countTestCases()} tests, estimated {predicted:.1f}s', flush=True)
+    print('Backend modules: ' + (', '.join(modules) if modules else 'all'), flush=True)
     fixture_timings = []
     original_setup = unittest.TestSuite._handleClassSetUp
 
@@ -213,7 +240,8 @@ def main():
     unittest.TestSuite._handleClassSetUp = timed_setup
     start = time.monotonic()
     try:
-        result = unittest.TextTestRunner(verbosity=2, resultclass=TimingResult).run(selected)
+        result = unittest.TextTestRunner(verbosity=2, resultclass=TimingResult,
+                                        failfast=os.environ.get('CI') == 'true').run(selected)
     finally:
         unittest.TestSuite._handleClassSetUp = original_setup
     actual = time.monotonic() - start
@@ -221,7 +249,7 @@ def main():
     output = os.environ.get('BACKEND_TIMINGS')
     if output:
         with open(output, 'w', encoding='utf-8') as stream:
-            json.dump({'shard': args.shard, 'estimated_seconds': predicted,
+            json.dump({'shard': args.shard, 'modules': modules, 'estimated_seconds': predicted,
                        'actual_seconds': actual, 'tests': result.timings,
                        'class_setup': fixture_timings}, stream, indent=2)
             stream.write('\n')

@@ -1,5 +1,147 @@
 # CI execution cost
 
+## Backend-only PR browser cost, 30 November 2026
+
+The current policy keeps complete native enforcement on ordinary backend changes
+and runs the 25-case critical browser contract. Frontend, browser fixtures,
+configuration/dependencies, CI selection and unclassified inputs retain full
+browsers. Main and explicit full validation retain both complete layers. The
+reviewed offline YouTube and docs-only exclusions remain. No application test is
+deleted and local `make interface-check` still runs the full browser portfolio.
+
+Existing timing artifacts from successful main run
+[46283355564](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46283355564)
+identify the expensive obligations:
+
+| Native module | Sum of recorded case times | Retained obligation |
+| --- | ---: | --- |
+| `test_sequence_journeys` | 311.9 seconds | Account isolation, uncertain work, replay, restarts and one confirmed journey |
+| `test_sequence_reviews` | 172.4 seconds | Full readiness basis, evidence/reviewer expiry and atomic authority |
+| `test_sequences` | 158.5 seconds | Exact population/arms, bounded effects, stops and uncertain provider results |
+
+These three modules contribute 642.8 seconds of case execution. Their expensive
+cases exercise different state/timing failures and remain in ordinary backend
+PR validation. They are not redundant merely because browser tests also approve
+and simulate a campaign.
+
+The 169 browser cases recorded 802.2 seconds of summed case execution. The 25
+retained critical identities accounted for 102.4 seconds of that same run. Thus
+the selected case work is 87% smaller for backend-only PRs, and one browser
+runner replaces two. This is a replay of recorded costs, not a new hosted result
+or a promise of equal savings in total CI: installation, server/class setup,
+worker contention and native execution remain. The full interface jobs together
+took 15.02 runner-minutes in the baseline.
+
+The 65.8-second sequence completion browser case and 43.4-second synthetic-reply
+recovery case remain in full integration. Their native counterparts still check
+exact approval, sibling-account isolation and original command identity before
+merge. Smaller browser checks retain the displayed sequence target and late
+approval isolation. Unique full-journey rendering and task/reply controls are
+deferred only when the client and browser harness did not change.
+
+The older tables below describe earlier policies. The current gate and explicit
+limits are maintained in [ci-gate-audit.md](ci-gate-audit.md).
+
+## Component and work-in-progress selection, 29 November 2026
+
+Billing scope matters: GitHub confirms this repository is public, and the
+workflow uses standard Ubuntu runners. Their compute is free under
+[GitHub's billing rules](https://docs.github.com/en/actions/concepts/billing-and-usage).
+Runner-time figures here measure work and feedback cost, not depletion of the
+private-repository allowance. Full main integration checks are retained.
+
+The second refinement adds two bounded native profiles rather than a general
+dependency engine. With the current discovery:
+
+| PR inputs | Native cases/runners | Browser coverage |
+| --- | --- | --- |
+| Draft, including new pushes | No jobs | None until ready or manual dispatch |
+| Docs-only ready PR | No native runner | None |
+| Frontend-only ready PR | No native runner | Full |
+| Reviewed offline YouTube leaves only | 189 cases, one runner | None |
+| CI selector, sharding, workflow or their tests only | 34 cases, one runner | Full |
+| Shared, public, schema, runtime, HTTP or unknown inputs | 1,403 cases, four runners | Full |
+| Other backend tests/tooling | Full native suite, four runners | Smoke |
+| Main push or explicit full validation | 1,403 cases, four runners | Full |
+
+A private YouTube leaf change therefore avoids the postal/sequence campaign
+suite and Chromium. A bootstrap/public-interface change in the same PR restores
+full validation. This does not infer dependencies from matching filenames or
+silently omit new test cases: selected modules execute whole, unknown files fall
+back to full and new consumers trigger a boundary check. Logs and timing receipts
+name the selected modules. See the [gate contract](ci-gate-audit.md).
+
+The initial focused native runs passed 33 CI/architecture cases in 27.155 seconds
+and 188 offline-component/consumer cases in 242.624 seconds locally. One additional
+consumer-boundary regression brings those profiles to 34 and 189 cases. These
+measurements preceded that additional test; browser smoke ran concurrently with
+the component suite. They are local observations, not new hosted timing or billed
+savings claims. The complete native discovery adds four small CI regressions to
+the previous 1,399 cases. No application test is retired.
+
+Cheap architecture and consumer checks pass in the scope job before heavy
+workers start. Native and browser matrices stop after a failing job, and each runner stops at its
+first test failure. Failure reports therefore describe partial execution;
+successful full validation still requires every selected case to pass. Backend
+and browser matrices remain independent and can overlap. The manual mutation
+audit retains complete diagnostic execution. Draft pushes no longer consume the
+heavy gate repeatedly before a PR is ready. No scheduled full runs are added.
+
+## First change-based baseline, 29 November 2026
+
+The following selection table records the first pass. The component/draft policy
+above supersedes its broader native selection.
+
+The latest successful [PR run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46282176168)
+and [post-merge run](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/46283355564)
+provide the pre-change baseline. Durations below sum job `started_at` to
+`completed_at` from GitHub's jobs API. These are runner durations, excluding
+queue time, rather than billed usage or the workflow's elapsed time.
+
+| Run | Backend runners | Interface runners | Scope | Total runner-minutes |
+| --- | ---: | ---: | ---: | ---: |
+| PR | 23.88 | 15.57 | 0.13 | 39.58 |
+| Main after merge | 29.63 | 15.02 | 0.15 | 44.80 |
+| Combined | 53.52 | 30.58 | 0.28 | 84.38 |
+
+The first pass proposed omitting the 44.80 runner-minute main check. Subsequent
+billing verification established that this public repository's standard compute
+is free, so the current policy retains main integration coverage. This baseline
+therefore does not represent recoverable private allowance. The final `CI` job
+adds a small startup. No new hosted performance result is claimed. Parallel shards shorten
+waiting but all runners contribute to usage.
+
+| Changed inputs on a PR | Backend and architecture | Frontend | Browser |
+| --- | --- | --- | --- |
+| README/AGENTS or non-evaluation docs Markdown only | Skip | Skip | Skip |
+| Frontend only, optionally with those docs | Skip | Build, types, format, catalogue | Full |
+| Application source, config or Python dependencies | All backend cases; architecture once | Build, types, format, catalogue | Full |
+| Backend tests or tooling without shared browser helpers | All backend cases; architecture once | Build, types, format, catalogue | Smoke |
+| Shared browser helpers, CI, evidence, unknown or unavailable diff | All backend cases; architecture once | Build, types, format, catalogue | Full |
+
+Smoke coverage creates one interface job, avoiding the previously idle second
+runner. Full coverage retains both complete browser partitions.
+The scope and final result jobs still run for docs-only PRs. Skipping those heavy
+layers does not mean their tests passed. Full browser discovery currently contains
+169 cases; the existing 12 smoke identities are retained and the two complete
+partitions contain 38 and 131 cases. No native or browser regression is retired.
+
+There is no automatic main, schedule, label-only, live-model or mutation run.
+Manual full validation checks both layers; a dispatch with `mutations: true`
+runs only the full mutation catalogue. Local commands remain unchanged:
+
+```sh
+make test
+make arch-check
+make interface-check
+BROWSER_SUITE=smoke make interface-check
+make mutation-check
+```
+
+Full main validation is retained. Manual validation is available on any branch
+or before release. See [gate purpose and limits](ci-gate-audit.md).
+The following sections retain historical policies, allocations and measurements.
+
 ## MVP PR gate, 23 November 2026
 
 Every PR still executes all backend cases. Four small CI-selection regressions
