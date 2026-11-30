@@ -58,5 +58,70 @@
     "file": "intake-workspace.spec.mjs",
     "title": "intake saves exact company and pinned campaign brief on desktop",
     "protects": "User input round trip, pinned source version and zero generation effects through compiled local UI"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "a stale approval dialog cannot bind itself to a refreshed subject",
+    "protects": "Approval stays bound to the subject originally displayed in the dialog"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "a stale feedback dialog cannot bind itself to a refreshed subject",
+    "protects": "Copy generation cannot silently retarget a refreshed subject"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "open handoff confirmation cannot accept after refresh",
+    "protects": "A replaced subject invalidates an open acceptance confirmation"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "open handoff confirmation cannot accept after revoke",
+    "protects": "Revocation blocks acceptance even while its confirmation remains open"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "open handoff confirmation cannot accept after suppress",
+    "protects": "Current suppression blocks acceptance from an already open confirmation"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "open handoff confirmation cannot accept after message",
+    "protects": "A changed conversation cannot reuse approval for an earlier brief"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "lost handoff response recovers after reload with original identity, committed=true",
+    "protects": "Browser recovery of committed acceptance cannot dispatch a second effect"
+  },
+  {
+    "file": "continuous-preparation.spec.mjs",
+    "title": "continuous preparation surfaces no-consent without repeated generation",
+    "protects": "Missing copy consent cannot start copy generation or automatic retries"
+  },
+  {
+    "file": "continuous-preparation.spec.mjs",
+    "title": "lost message acknowledgement cannot move copy consent to an intervening revision",
+    "protects": "Consent remains bound to its original brief after a lost acknowledgement"
+  },
+  {
+    "file": "conversational-copy.spec.mjs",
+    "title": "a native uncertain outcome remains visible after reload without resubmission",
+    "protects": "An uncertain paid call stays inspectable without another request"
+  },
+  {
+    "file": "youtube-flow.spec.mjs",
+    "title": "YouTube draft, exact review and manual JSON export survive reload",
+    "protects": "YouTube approval and downloaded bytes remain bound to the displayed artifact"
+  },
+  {
+    "file": "intake-workspace.spec.mjs",
+    "title": "reviewed intake email batch requires exact approval and exports its displayed content on desktop",
+    "protects": "Current email review and downloaded bytes require approval of the exact displayed batch"
+  },
+  {
+    "file": "outcomes-workspace.spec.mjs",
+    "title": "recorded email outcomes preview, finalize and download exact historical evidence",
+    "protects": "Observed outcome review, finalization and historical downloads retain exact evidence"
   }
 ]

@@ -6,6 +6,154 @@ requirements. Use the [product overview](product.md) and
 [examples index](../examples/README.md) for current scope and demonstrations;
 the [legacy reference](legacy-product-demo.md) explains retained compatibility.
 
+## Mixed CI-tool browser coverage, 30 November 2026
+
+Review of `4ed65db..ec92516` reproduced a selection downgrade: the shard runner
+alone required full browsers, but adding HTTP source invalidated native focus
+and selected critical browsers. Full-browser obligations now survive that native
+fallback. The existing focused-component regression adds 24 mixed-input cases
+across all four CI-tool paths, three shared inputs, both orders and exempt docs.
+It failed in 12 cases before the fix and passes afterward.
+
+All 13 CI-tool tests pass. A separate 128-case check retains full browsers across
+mixed known/unclassified inputs, reversed order, docs and the retired skip label.
+Real temporary Git commits and actual event/CLI execution confirm that CI-only
+changes emit one focused native partition, while adding HTTP emits all four;
+both emit full browser selection and two browser partitions. Architecture,
+actionlint and the 13-scenario/24-context workflow expression checks pass.
+The required full `make test` run passes all 1,403 backend cases in 1,295.702
+seconds, without skips. No browser test bodies, job commands, authority checks
+or application code changed in this correction; no Actions run was triggered.
+
+## Backend and browser CI responsibilities, 30 November 2026
+
+Backend-only Python PRs keep complete native discovery outside the existing
+reviewed offline component. Browser execution uses the expanded 25-case critical
+contract; frontend, shared browser helpers, configuration/dependencies, CI
+selection and unclassified inputs still select full browsers. Main, manual full
+validation and the full-browser label override reductions. Earlier dated records
+below retain their original policy and counts.
+
+| Invariant | Retained evidence and boundary |
+| --- | --- |
+| Backend changes cannot omit native enforcement | Independent selector examples name HTTP, SQLite, transport, runtime, bootstrap, review, conversation recovery and new Python modules. They require all four native shards and an empty module filter, meaning full discovery. Mixed client/harness/config inputs restore full browsers. |
+| HTTP security and commit-time authority remain pre-merge obligations | Real HTTP Host/token/Origin and credential tests remain in `test_workspace`; scope, expiry, tampering and atomic acceptance remain in `test_reviews`; reviewer generation, readiness-basis freshness and rollback remain in `test_sequence_reviews`. No application assertions are changed. |
+| Native and browser overlap is not assumed equivalent | Expensive sequence completion, reply and uncertain-call cases retain real SQLite/restarts and independent account assertions. Full browser completion/reply and desktop/mobile journeys retain their distinct UI obligations on affected client/harness changes and full integration. |
+| Critical UI authority is still exercised on backend PRs | The manifest retains the original journeys and adds stale subject dialogs, refresh/revoke/suppress/message handoff invalidation, committed acceptance recovery, consent binding, uncertain paid outcomes and exact YouTube/email/outcome downloads. |
+| A smaller selection does not imply the full browser suite passed | Catalogue validation compares actual discovered identities with the critical manifest and complete disjoint full partitions. Actual execution evidence distinguishes critical from full. The final gate and fail-fast semantics are unchanged. |
+
+Local `make test` passes all 1,403 backend cases in 2,010.819 seconds, without
+skips. Architecture passes with 263 classified modules and no temporary
+exceptions. The critical interface command passes all 25 cases in 1.8 minutes,
+including production build, types and formatting. A separate run passes the 11
+other continuous-preparation scenarios in 57.6 seconds. Actual result identities
+cover 36 distinct cases exactly once: all 25 critical cases and all 15 scenarios
+sharing the changed fixture. There are no final browser failures, skips or flaky
+results. The full 169-case portfolio is discovery/partition checked, not rerun.
+
+The first critical attempt exposed a missed transient progress state. A controlled
+provider gate then reached that assertion, while final readiness exceeded the
+generic 15-second wait under local contention. The fixture now waits for an
+explicit browser release, with bounded completion time and every consent,
+approval and effect-count assertion retained. No automatic retry or production
+expiry rule is changed. Final affected browser execution passes after this fix.
+
+Six valid selector faults are detected by behavioral assertions: omitted native
+execution, a narrowed native filter, omitted critical browsers, lost client and
+unknown-input fallbacks, and ignored explicit full validation. Actionlint and the
+actual workflow expression checks pass 13 scenarios and 24 job/shard contexts.
+No Actions run, deployment or live provider call was started by this review.
+
+
+## Component-focused CI and draft workflow, 29 November 2026
+
+Follow-up to local `8bba715`. The current gate contract now uses exact allowlists
+for private offline YouTube leaves and CI tooling. Core/public interfaces,
+bootstrap, schema, HTTP, runtime and unknown paths retain complete native and
+browser selection. Mixed known components union their native consumers; an
+additional shared input restores broad coverage. Main pushes and manual full validation override
+component selection. Selected-module and shard identities are printed and stored
+in timing receipts; missing/invalid modules fail rather than silently disappear.
+
+The offline profile retains all six YouTube test modules, real SQLite/remote-wire
+storage, workspace HTTP and architecture/CI checks. It has 189 cases; the CI-only
+native profile has 34; full discovery has 1,403. Four additional CI regressions
+cover focused-module membership, complete filtering/partitioning, failure stopping
+and new unselected consumers. Existing application and browser tests are intact.
+The consumer check covers canonical imports, private API attributes, bootstrap
+factory references, literal lookups and browser/test-helper references. Arbitrary
+computed reflection is not certified by this finite static check.
+
+Draft PR events select no runner jobs. Ready-for-review starts checks; converting
+back to a draft cancels the old run. Native and browser runners stop at the first
+failure and their own matrices cancel sibling jobs. The matrices remain
+independent; local complete diagnostics and explicit mutation audit semantics
+are retained. Redundant interface activity flags were removed because the dynamic
+matrix already creates only selected jobs.
+
+All 13 CI-tool tests and architecture pass. Actionlint 1.7.12 passes; GitHub's
+expression interpreter verifies 13 workflow scenarios and 24 job/shard contexts,
+including drafts, main pushes, manual modes, early failures, focused and full matrices. Eight controlled
+variants are detected by assertions: new native import, aliased consumer,
+bootstrap registration, browser consumer, omitted required native module,
+ignored shared input, ignored filter and disabled failure stopping. The actual final-result shell guard passes all 81 success/failure/cancellation
+and missing-output cases. Architecture and consumer checks run before
+heavy job admission; failed scope checks cannot start either worker matrix.
+
+An initial CI-only runner passed 33 cases in 27.155 seconds; the component runner
+passed 188 in 242.624 seconds. Both preceded the additional consumer regression.
+The new first-failure browser command passed all 12 smoke cases in 2.6 minutes,
+concurrently with native verification. These are local measurements, not hosted
+savings guarantees. No Actions run, account change, deployment or live provider
+call was triggered. Prior dated records below remain unchanged.
+
+The complete four-shard CI fallback passed all 1,403 backend cases on frozen
+Python sources, with zero failed or skipped cases. Executed timing IDs are
+compared with independent discovery for exact multiplicity and full population
+coverage. After the final main/early-gate wiring, all 13 CI-tool tests, the preflight
+consumer check and architecture pass again. All 19 source-frozen ranking cases
+pass in a fresh process in 35.590 seconds. Final workflow conditions and
+concurrency are verified against the actual YAML; no hosted run is preclaimed.
+Public verification logs and timing receipts are retained under ignored
+`.local/ci-economy-review/`.
+
+Billing verification corrected the first pass's quota premise: this repository
+is public and uses standard free Ubuntu compute. Full main integration is retained;
+latest automatic main/PR runs cancel obsolete runs, while manual audits are
+separate. These optimizations reduce work and feedback latency, with no claim of
+recovering private-repository allowance. See the current gate/cost guides.
+
+## Economical CI selection, 29 November 2026
+
+Reviewed current main `4ed65db` in an isolated `feature/economical-ci` worktree.
+The original checkout's unrelated local work is preserved. The current
+[gate contract](ci-gate-audit.md) and [measured baseline](ci-performance.md) own
+the policy and cost calculations; earlier dated CI records remain historical.
+
+| Invariant | Evidence and finite boundary |
+| --- | --- |
+| Executable changes cannot masquerade as documentation | Independent path examples cover frontend, native source, configuration, shared fixtures, CI, unknown files and retained evaluation evidence. Missing diff information selects both full layers. Real Git renames into exempt Markdown retain the original product path. |
+| Independent layers can be omitted without claiming they passed | Docs-only selects neither heavy layer. Frontend-only selects full browsers/build/types/format/catalogue without backend jobs. Mixed and unknown changes select both. Test/tooling changes retain backend execution and the existing critical browser contract. The Outcomes browser's imported Python helper now explicitly forces full coverage. |
+| A failed or missing selected job cannot produce a green final gate | The actual workflow shell passes 81 cases covering selected/excluded layers, scope failure, absent/invalid selection, failure, cancellation, unexpected skips and the mutation-only dispatch. The actual YAML conditions also pass 12 job/shard contexts using GitHub's expression interpreter. This is local execution, not a hosted branch-protection proof. |
+| Test identities and assertions remain | No application or browser test body is removed. CI-tool discovery still checks complete, exactly-once backend partitions. Actual Playwright discovery retains all 169 full identities, 12 smoke identities and full partitions of 38/131. |
+| Selection regressions are observable | Six controlled harmful variants are detected by assertions: omitted backend, unnecessary backend on frontend-only inputs, source browser opt-out, lost rename source, skipped browsers for an unknown diff, and an omitted full browser partition. An earlier variant that caused an exception was excluded as an invalid experiment. This is not the full application mutation audit. |
+
+Local verification passes all nine CI-tool tests, actionlint 1.7.12, architecture
+(263 classified modules, zero temporary exceptions), frontend production build,
+types and formatting. All 12 existing browser smoke cases pass in 55.0 seconds
+with one worker against real loopback/SQLite fixtures. Full browser execution is
+not repeated: the actual catalogue check verifies selection and partition
+membership, and the retained latest hosted run supplies the pre-change full
+browser baseline. No live model, managed database or delivery provider is used.
+
+`make test` executed all 1,399 backend cases in 1,315.588 seconds: 1,380 passed
+and 19 evaluator setups rejected the source fingerprint changed by CI edits
+after test discovery. This is not a clean single-run pass. No application
+assertion failed. After freezing source, all 19 evaluator cases passed in a
+fresh process in 22.659 seconds. The final CI-tool refinements were separately
+rechecked with all nine tests passing. No source-integrity check was weakened.
+Logs are retained under the ignored `.local/ci-economy-review/` directory.
+No GitHub Actions run, deployment or account-budget change was triggered.
 
 ## YouTube measurement and Outcomes integration, 29 November 2026
 
