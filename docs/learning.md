@@ -1,7 +1,7 @@
 # Learning and outcome reference
 
 The CLI demonstrations below explicitly select the legacy postal fixture.
-Current company email and YouTube review use their own native subjects and
+Current company email and sequence review use their own native subjects and
 sources. See the [creation migration](company-context-migration.md).
 
 The separate [registered external outcomes API/CLI](external-outcomes.md) records operator-attested postal/email assignments and local report snapshots. Its posterior results remain separate from synthetic cohorts and model memory. No live provider verification or sending is added.

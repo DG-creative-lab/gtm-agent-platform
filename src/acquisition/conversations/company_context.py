@@ -22,5 +22,5 @@ def require_company_source(contract, selected):
     if contract == COMPANY_CONTEXT_CONTRACT and selected is None:
         raise CompanyContextRequired(
             'Select a saved Company & brief before planning company-specific work. '
-            'The fictional Fielddesk sequence and authored YouTube example are also available.'
+            'The fictional Fielddesk sequence is also available.'
         )

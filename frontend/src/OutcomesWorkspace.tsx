@@ -380,7 +380,7 @@ export default function OutcomesWorkspace({
         External records are operator-attested. Recorded fixtures remain
         labeled. Missing outcomes stay unknown. Opens, clicks and raw replies
         are diagnostics. This workspace does not send messages or update
-        synthetic or YouTube learning.
+        synthetic learning.
       </p>
       {error && (
         <p className="outcomes-error" role="alert" tabIndex={-1} ref={errorRef}>

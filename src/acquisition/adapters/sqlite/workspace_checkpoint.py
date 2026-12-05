@@ -191,7 +191,7 @@ def validate_stores(connections):
         if version >= 25:
             from .intake_planning import validate_intake_planning_schema
             try:
-                from .youtube import legacy_youtube_preview, validate_youtube_schema
+                from .retired_advertising import legacy_youtube_preview, validate_youtube_schema
                 if version != 25 or not legacy_youtube_preview(db):
                     validate_intake_planning_schema(db)
                 if version >= 26:

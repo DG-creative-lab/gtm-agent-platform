@@ -52,3 +52,6 @@ __all__ += ['IntakePlanning', 'IntakePlanningRejected']
 
 __all__ += ['COMPANY_CONTEXT_CONTRACT', 'LEGACY_COMPANY_CONTRACT', 'COMPANY_CONTRACTS',
             'CompanyContextRequired', 'validate_company_contract', 'require_company_source']
+
+from .scope import advertising_request, require_direct_acquisition
+__all__ += ['advertising_request', 'require_direct_acquisition']

@@ -32,6 +32,8 @@ def planner_tool_contracts():
 
 
 def validate_planning_assets(frozen, organization=None):
+    from acquisition.conversations import require_direct_acquisition
+    require_direct_acquisition(frozen.get("messages", []))
     knowledge = frozen["knowledge"]
     intake = 'intake_source' in frozen
     if (knowledge.get('version') == 'intake-planning/v1') != intake:

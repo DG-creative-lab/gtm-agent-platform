@@ -1,4 +1,4 @@
-# GTM Agent Platform
+# Direct acquisition agent project
 
 Use `feature/...` names for development branches. Write plain, precise copy
 without em dashes. Preserve immutable historical artifacts when style changes;
@@ -6,7 +6,7 @@ newly generated content must follow the current editorial guidance.
 
 Use the modular monolith decision in `docs/architecture.md` for implementation.
 Use `docs/product.md` as the current capability and claims reference,
-`docs/gtm-platform-map.md` for accepted platform direction and
+`docs/gtm-platform-map.md` for direct acquisition scope and
 `docs/index.md` for topic ownership. `docs/product-discovery.md` contains
 pitch hypotheses, not evidence of demand or installed capabilities. The
 repository name is now `gtm-agent-platform`; Python still uses `acquisition`.
@@ -20,7 +20,7 @@ keep old prompt bytes, source identities and saved-run recovery interpretable.
 
 ## Boundaries
 
-- `runtime`, `audiences`, `campaigns`, `creative`, `reasoning`, `learning`, `reviews`, `conversations`, `engagements`, and `youtube` own their
+- `runtime`, `audiences`, `campaigns`, `creative`, `reasoning`, `learning`, `reviews`, `conversations`, and `engagements` own their
   domain values, rules and narrow ports. Their `domain.py` files use only the
   standard library, `contracts`, and declared public domain contracts.
 - Cross-module use goes through the provider module's `__init__.py` exports.

@@ -1,5 +1,27 @@
 # Validation and limits
 
+## Direct acquisition source retirement, 5 December 2026
+
+Base: `6bdf118bc69534ca1debd0d39f01f37d567ad9ad`, branch `feature/direct-acquisition-only`. This source change removes the advertising capability, not retained data. Earlier dated YouTube sections below describe their recorded revisions and no longer enumerate supported capabilities.
+
+| Invariant | Observable regression coverage |
+| --- | --- |
+| Ordinary intake, preparation, exact review, export and reopen retain their native rules | Retained intake/email, company-context, sequence, review, workspace, checkpoint and remote-wire suites; compiled offline browser journeys |
+| Retired advertising cannot become outreach or consume model funding | HTTP 410 tombstones before funding; message/sequence/action rejection; native planner preflight; zero model-call/run assertions |
+| Historical advertising remains recoverable and read-only | Real SQLite journal bytes and legacy messages survive reopen; new work rejects; another organization's journal cannot fence the local chat; explicit pending-intent dismissal unlocks navigation without changing native history; stop controls remain available |
+| Unsupported replay cannot claim an old effect never committed | Historical replay returns read-only/unsupported without a `message_not_saved` claim; fresh unsupported requests still prove zero admission |
+| Applied migration and restore compatibility remain intact | Frozen schema-26 SQL/validators relocated without byte changes; retained schema-25/26/27 migration and checkpoint tests |
+| Ordinary workers cannot execute retained advertising tasks | No advertising handlers or factories; explicit retired-capability eligibility fence |
+| Historical evidence is unchanged | `docs/evaluations` retains its exact donor bytes; integrated boundary evaluator checks all historical records |
+
+Dedicated advertising execution/evaluator tests are retired with the unsupported capability. Their former success obligations no longer apply. Shared migration/restore tests retain their failure oracles at the same database boundaries; direct acquisition authority/recovery coverage remains. The new negative tests guard unsupported behavior instead of treating retained advertising approval as current authority.
+
+Verification commands: `make test`, `make arch-check`, `make boundary-check BOUNDARY_OUTPUT=.local/evaluations/direct-acquisition-retirement`, `make interface-check` and `BROWSER_SUITE=smoke make interface-check`, plus the focused retained-history/browser checks. Attributable completion results are recorded with the review patch. All generation resources in these checks are authored/offline. No live model quality, real delivery, account connection, spend, provisioning or deployment is claimed.
+
+
+Client verification: the initial complete browser attempt passed 149 of 157 cases. Eight cases failed at bounded waits, server startup or trace cleanup while native checks ran concurrently. Accepted donor main reproduces the audience readiness timeout. The fixture wait corrections retain all identity, exact-receipt and one-call assertions. All eight isolated rechecks pass. The final build, formatting and 25-case critical gate pass, including the additional retirement case. Together the full attempt, isolated rechecks and new case cover 158 distinct browser scenarios. These are offline correctness checks, not product latency measurements. Modern Web Guidance and the React review informed the native controls, explicit status and 44px dismiss target.
+
+
 This ledger retains dated evidence, including original product names, fixture
 identities and local report paths. Those records are not current platform
 requirements. Use the [product overview](product.md) and
@@ -317,7 +339,7 @@ lives under `.local/measurement-verification/`. No live provider calls,
 participant collection, deployment or browser verification was performed;
 frontend files are unchanged. #133 remains open for actual generated-product
 delivery, trusted hosted ingress and reviewed learning reuse.
-See [the measurement contract and local command](youtube-measurement.md).
+See [the measurement contract and local command](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-measurement.md).
 
 ## Gateplane tester access main integration, 30 November 2026
 
@@ -676,7 +698,7 @@ records source identity, regression outcomes and finite verification limits.
 
 ## Native YouTube preparation, issue 132, 24 November 2026
 
-The [authored local flow](youtube-preparation.md) adds a native channel module,
+The [authored local flow](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-preparation.md) adds a native channel module,
 `youtube.prepare.v1`, exact human review and manual JSON export in existing chat.
 Schema 25 appends native history without changing postal or sequence identities.
 The frozen request, runtime plan, current conversation revision and active lease
@@ -4936,9 +4958,9 @@ See the [commit-bound results](evaluations/issue-131-preparation-eligibility-202
 ## Issue 143: targeting and qualified-action feasibility, 26 November 2026
 
 Base `74a53bbd7bb0e3d5c1b67ae12d12db6bbcaedda9` (merged #142). The dated
-[targeting/data matrix](youtube-targeting-verification.md) selects offline-only
+[targeting/data matrix](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-targeting-verification.md) selects offline-only
 GO for #144. Public documentation is not account/write/delivery proof. The
-[reward contract](youtube-data-reward-contract.md) defines a requested,
+[reward contract](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-data-reward-contract.md) defines a requested,
 server-verified generated voice sample; prerecorded playback, preference and
 client events cannot become qualified actions. Both numerator and denominator
 use one mature, attributed assignment cohort. Current real events are zero for
@@ -5003,7 +5025,7 @@ or campaign effects were introduced or executed by the local checks.
 ## Issue 144: native offline contextual recommendations, 26 November 2026
 
 Base `208826199f2390e90491dbf72466915d29ecdf22`, merged #146. The
-[benchmark and measurement handoff](youtube-contextual-benchmark.md) adds a
+[benchmark and measurement handoff](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-contextual-benchmark.md) adds a
 read-only native recommendation command and typed-tool entry, exact bundled
 creative identities, frozen simulation limits and a reproducible evaluator.
 Approval, SQL schema, hosted routing and provider execution are unchanged.

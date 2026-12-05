@@ -11,7 +11,7 @@ company evidence. Save and select company/brief revisions through the existing
 intake path; interpretation remains unapproved and reviewed preparation/email
 export retain their own source, freshness and exact-subject checks.
 
-The chat examples are fictional Fielddesk v2 and authored YouTube placements.
+The chat example is fictional Fielddesk v2. Retained advertising conversations are read-only; see [retirement](youtube-migration-plan.md).
 Fielddesk v2 is a distinct authored synthetic specification dated 27 November
 2026, reviewed through 27 December 2026. It has new product/profile/fact-pack and
 contact mapping identities. It grants no real product verification, customer
@@ -22,8 +22,7 @@ cannot admit the legacy planner, preparation or action router. Both application
 preflight and native SQLite admission enforce the boundary before model calls.
 An arbitrary company name in a message is not a selected source. A selected intake
 plan cannot be converted to a legacy campaign: its managed source and native
-preparation contract remain distinct. YouTube and sequence admission retain
-separate channel rules; new v2 sequence catalogues contain only Fielddesk v2.
+preparation contract remain distinct. Sequence admission retains its own rules; new v2 sequence catalogues contain only Fielddesk v2.
 
 `python -m acquisition demo` prepares an unapproved Fielddesk v2 proposal with no
 model, review decision or sending. Its explicit profile form is documented in

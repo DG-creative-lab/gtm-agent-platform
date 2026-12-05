@@ -1,172 +1,36 @@
 # Product overview
 
-GTM Agent Platform is being built to help a team turn product knowledge into
-reviewable go-to-market actions and use observed results to decide what to try
-next. It brings campaign preparation, human review and the next experiment
-into one workspace.
+Direct Acquisition Agent helps a team turn reviewed company knowledge into a concrete outreach proposal, inspect the exact content, and use eligible outcomes to decide what to try next. This repository handles direct acquisition only.
 
-The [platform map](gtm-platform-map.md) owns product-area and module boundaries.
-This page owns the current product definition and capability limits.
-For a short pitch and demand-testing plan, use the
-[design-partner brief](product-discovery.md).
+## Intended customer and value
 
-## Problem and intended value
+The working hypothesis is a B2B team with a named acquisition owner that needs continuity between product evidence, preparation, review and outcome inspection. Customer demand, conversion improvement and willingness to pay are not established results. [Discovery guidance](product-discovery.md) keeps those claims separate.
 
-Product knowledge, campaign preparation, approval and performance evidence
-often have to be carried between tools. The problem we are testing is whether
-a team loses useful context and spends avoidable effort making those handoffs.
+## Installed capabilities
 
-The intended value is continuity: know which product evidence shaped a proposal,
-what was approved, what happened afterwards and why the next change is proposed.
-Time savings, better conversion and willingness to pay remain outcomes to test,
-not established results.
-
-## Initial customer and use case
-
-The first discovery hypothesis is an AI or developer-tool product team with a
-demonstrable product action and a named person responsible for acquisition.
-An example is a voice-product team that wants to reach video editors or
-narrators through contextual YouTube campaigns and measure qualified demo use.
-
-That focus follows the current YouTube build and earlier pitch direction. It
-does not establish a validated market segment or a relationship with a named
-company. Agencies and other B2B teams remain possible later audiences.
-
-The initial use case is a reviewable contextual YouTube campaign: identify
-suitable contexts, pair creative with them, inspect the proposal, and establish
-the evidence needed to evaluate a qualified product-demo action. The intended
-agent chooses context/creative recommendations within objectives, budget and
-pacing, then updates recommendations from eligible outcomes. Current local
-preparation uses authored examples. Actual inventory, live targeting, generated
-demo receipts and measured outcomes require further implementation and
-separately scoped verification.
-
-## Product areas
-
-| Area | User job | Native rules that stay distinct |
+| Capability | Available behavior | Limit |
 | --- | --- | --- |
-| Direct acquisition | Prepare relevant direct mail, email and human-assisted calls | Recipient/account identity, permissions, pressure, sequences, exclusions and response experiments |
-| Advertising | Match objectives, contexts and creative, then evaluate campaign results | Placement suitability, provider targeting/reporting capabilities, creative allocation, pacing and reward definitions |
-| Agentic commerce | Improve how products are represented, discovered and evaluated by agents | Product variants, discovery evidence, commerce/protocol readiness and native outcome definitions |
+| Company and campaign intake | Immutable company/brief revisions, explicit model interpretation, reviewed preparation context | Assertions need operator review; a website string is not verified evidence |
+| Reviewed company email package | One to six fictional messages, exact approval and JSON export | Synthetic UK/GBP contacts; no real sending or general live content generation |
+| Email and human-call journeys | Conversational preparation, exact review, bounded simulation for installed company fixtures | Offline content and synthetic operational observations; no CRM connection or calls |
+| Legacy postal campaigns | Synthetic audience, exclusions, A/B/control assignment, inspectable copy, exact review and simulated acceptance | Retained fixed-product compatibility workflow, no real printing or sending |
+| Grounded planning and copy | Explicit bounded OpenRouter calls, frozen context, factual qualifications and receipt recovery | Advisory screening is not certification or approval |
+| Learning and recorded outcomes | Complete mature synthetic postal cohorts; separate operator-attested postal/email reports and advisory results | No authenticated provider feed, causal-lift claim or automatic campaign mutation |
+| Storage and preparation | SQLite, native remote libSQL adapter, bounded operator-only preparation API | Local workspace remains loopback/single-worker; no complete hosted release |
+| Gateplane tester consumer | Opt-in local/test ASGI intake and recorded-outcomes commands | Hosted login, React composition, generation and queued-work access still need acceptance |
 
-Knowledge, assets, chat, review presentation and operational infrastructure can
-be shared. Product areas are not universal campaign schemas. A customer should
-eventually be able to use one channel or a selected combination, with server-side
-access enforcement. Billing and channel subscriptions are not implemented.
+Knowledge, assets, conversations, approvals, funding/admission/recovery and workspace storage remain reusable supporting capabilities. CRM source mapping, opted-in email and human-call task adapters are direct-acquisition proposals, not installed integrations. See [the scope map](gtm-platform-map.md).
 
-## The intended user journey
+## Operating flow and authority
 
-1. **Set the objective.** Describe the product, desired audience/context, outcome,
-   budget and time span. The agent uses available permitted context and asks
-   about material gaps.
-2. **Prepare a proposal.** Receive concrete channel artifacts with source
-   references, assumptions and blockers. Advice and drafts do not authorize effects.
-3. **Review the exact result.** Inspect content, scope and proposed costs.
-   Approve or request a change against the displayed version.
-4. **Use the permitted output.** Start with manual export; provider execution
-   can follow only when its own connection, permission and recovery contracts exist.
-5. **Inspect evidence.** See native outcomes, eligible populations, missingness
-   and uncertainty. Distinguish simulated, operator-attested and verified signals.
-6. **Choose the next experiment.** Review an evidence-backed recommendation.
-   Applying it creates a new proposal, not inherited approval.
+Save the company and brief, select reviewed context, prepare a proposal, review the exact displayed subject, and export or simulate only the permitted action. A changed draft gets a new identity and requires new approval. Current evidence, suppression, actor generation and expiry are rechecked at the applicable commit boundary. Local demonstration roles are not hosted authentication.
 
-A main campaign agent coordinates the experience. Skills and tools supply
-capabilities; the user need not select agent personalities. The target UI
-uses shared Knowledge and Learning views, inline expandable activity and an
-artifact panel. The [workspace design](multichannel-workspace-design.md)
-describes these interaction goals; it is not a claim of finished UI parity.
+Inference reservations and exact saved request identities support recovery. An uncertain paid call must never be automatically repeated. Credentials stay inside provider adapters. A model connection does not grant execution authority.
 
-## What is implemented today
+Missing outcomes remain unknown. Count independent outcomes once, with complete population coverage and maturity before finalization. Synthetic posterior memory is advisory and separate from preferences, facts and approval. See [learning](learning.md) and [external outcomes](external-outcomes.md).
 
-The primary usable composition is the local React workspace over a bounded
-Python loopback API. The capabilities below are not all available through the
-same screen or the same model route.
+## Excluded and retained work
 
-| Capability | Available surface and behavior | Important limit |
-| --- | --- | --- |
-| Company and campaign intake | Local Company & brief drafts, immutable revisions, explicit model-assisted interpretation and reviewed preparation context | Source assertions require review; interpretation is not factual verification or campaign approval |
-| Legacy postal campaign | Chat/local campaign form; synthetic audience, exclusions, A/B/no-mail assignment, inspectable copy, exact review and simulated handoff | Retained fixed-product compatibility workflow, not the platform's general product specification; no real printing/sending |
-| Grounded planning and copy | Bounded, explicitly permitted OpenRouter calls; frozen context, product fact/qualification checks, advisory model screen and original-receipt recovery | A screen is not factual certification; model quality needs separate evaluation |
-| Email and human-call journey | Conversational preparation, exact review and bounded simulation for installed company fixtures | Interpreter/content use offline fixtures; no real mail or calling |
-| Reviewed company email package | Local reviewed intake to one to six fictional messages, exact approval and JSON export | Synthetic UK/GBP contacts are not matched to a real requested audience; no model generation or send authority |
-| YouTube campaign | Local chat, authored placement draft/edit, exact review/approval and manual JSON export with bundled media | Fictional catalogue and prerecorded comparisons; no viewer measurement, live inference or ad buying in this path |
-| Contextual recommendations | Separate explicitly composed Python/tool service and offline benchmark; optional local provider-ranking evaluator | Authored history is not an allocation ledger; no promotion of Bayesian allocation or live-model quality is established by the installed evaluator |
-| YouTube measurement foundation | Private Python API and local fake-provider rehearsal: scoped assignments, requested-task receipts, verified WAV output and immutable mature cell/day snapshots | Rehearsal support only; no participant ingress, live generation, posterior update or acquisition-efficiency claim |
-| Synthetic learning | Mature complete postal cohorts and advisory memory for a separately reviewed follow-up | Repeated businesses cannot create new independent support; synthetic outcomes stay synthetic |
-| External outcomes registry | Python API/CLI and local Learning workspace register original postal/email assignments and import operator-attested reports; new browser registrations bind saved company/brief revisions; complete mature cohorts yield separate advisory Bayesian results | No authenticated provider feed or automatic model-memory integration |
-| Storage and hosted preparation | Local SQLite default; native remote libSQL adapter and bounded operator-only synthetic preparation entry point | This is not the complete hosted visitor workspace or multi-worker release |
-| Gateplane access consumer | Opt-in local/test ASGI intake and recorded-outcomes API with current human/workspace decisions and immutable store mappings | Hosted login, tester invitations, React/remote composition, generation and queued-work access are still gated; see [tester access](tester-access.md) |
-| Agentic commerce | Accepted platform direction and a separate source application to assess | No migrated commerce capability in this repository |
+Advertising, YouTube targeting/measurement/generation, ad buying and commerce are outside this product. Retired advertising routes return an explicit unsupported response. Saved advertising conversations reopen read-only; they cannot be retargeted to outreach. Existing journals, receipts and applied migrations remain intact. [Retirement and donor history](youtube-migration-plan.md) explains recovery and the separate YouTube owner.
 
-The operating contracts and examples live in the [documentation index](index.md).
-The [validation guide](validation.md) records attributable test evidence and
-remaining limitations. Installed behavior does not imply every epic is complete.
-
-## What learning means here
-
-The shared improvement pattern is:
-
-```text
-Product context -> proposal -> human review -> permitted action
-                -> observed outcome -> finding -> next proposal
-```
-
-Bayesian updates express how counted evidence changes a belief under a declared
-model. They do not train the LLM's weights or guarantee better acquisition.
-In the postal simulation, complete mature A/B/control counts update Beta
-posteriors once. The external registry calculates separate advisory results
-from operator-attested evidence. YouTube's qualified-demo reward and future
-commerce metrics have their own eligibility and missing-data contracts.
-
-Missing results remain unknown. Model confidence, writing preferences and
-synthetic judges do not become customer outcomes. The same underlying event
-cannot count twice as independent support because two integrations report it.
-Causal lift requires an appropriate experimental design and evidence; a
-completion rate or posterior alone does not establish it.
-
-Learned guidance remains scoped and advisory. A rewrite gets a new identity,
-requires ordinary review and cannot inherit approval or outcome counts.
-See [learning](learning.md), [external outcomes](external-outcomes.md) and the
-[YouTube reward contract](youtube-data-reward-contract.md).
-
-## Review, authority and trust
-
-An operator prepares work; a reviewer decides on an exact subject. Local roles
-are demonstration identities, not authenticated distinct people or proof of
-production separation of duties. Depending on the native workflow, that subject
-binds content, audience, source evidence, policy, reviewer generation and expiry.
-Current checks at export or simulated acceptance can reject stale approval.
-
-A new draft, changed evidence, suppression, revocation or expired authority can
-block an affected action. Historical acceptance remains history. Inference
-reservations and saved request identity support recovery without automatically
-repeating an uncertain paid call. Keys stay outside prompts, receipts and exports.
-
-Ports and adapters separate business rules from provider mechanics. A compatible
-adapter can be selected without rewriting campaign rules, but each new provider
-needs capability, identity, error, completeness and recovery conformance.
-This is an extensibility design, not a claim of universal CRM or ad-platform support.
-
-## Scope for an initial design partner
-
-The immediate goal is to validate whether a useful contextual campaign proposal
-and clear review/evidence workflow solve a recurring problem. A local walkthrough
-can support that discussion now. A usable online pilot still needs authoritative
-hosted identity, channel access, private asset delivery, trusted task receipts,
-compatible provider data and composed release evidence.
-
-The implementation order is maintained in the
-[platform map](gtm-platform-map.md#build-sequence-and-coordination) and
-[YouTube migration plan](youtube-migration-plan.md). Current priorities include
-#133's measurement/reuse boundary and #70/#130 hosted access/composition.
-Design-partner feedback can refine the next narrow use case without silently
-expanding permissions or changing frozen evaluation contracts.
-
-Use [fictional and user-context examples](../examples/README.md) for product
-discovery. The [legacy fixed-product demonstration](legacy-product-demo.md)
-is retained for compatibility, not as the platform's product or customer model.
-The platform has no demonstrated acquisition-efficiency or revenue uplift.
-Autonomous ad buying,
-real outreach, full commerce migration and cross-channel attribution remain
-future work. See the [design-partner brief](product-discovery.md) for wording
-that can be used without presenting the roadmap as shipped functionality.
+No live outreach, account connection, spending, provisioning or deployment follows from a local walkthrough or this scope decision. Acquisition efficiency and revenue uplift remain unproven.

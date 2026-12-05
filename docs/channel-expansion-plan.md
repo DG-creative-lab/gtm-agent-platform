@@ -1,10 +1,8 @@
+> Current scope, 5 December 2026: direct acquisition only. This plan applies to direct mail, email and human-assisted calls. Any historical advertising or commerce extension is withdrawn from this repository. See [current ownership](gtm-platform-map.md) and [source retirement](youtube-migration-plan.md).
+
 # Agent-led acquisition channel expansion
 
-The 27 November [go-to-market platform map](gtm-platform-map.md) is the current
-product-area taxonomy. This plan supplies the Direct acquisition foundations;
-YouTube belongs to Advertising, and Agentic commerce remains a future migration.
-Shared services and channel-access boundaries follow that map. The dated
-proposal and implementation history below remain unchanged.
+The [direct acquisition map](gtm-platform-map.md) owns current product scope. The dated direct-acquisition proposal and implementation history below remain useful design discussion.
 
 Date: 13 November 2026
 

@@ -40,31 +40,6 @@ FOCUSED_COMPONENTS = (
         '.github/workflows/ci.yml', 'scripts/browser_ci_scope.py',
         'scripts/run_backend_shard.py', 'tests/test_ci_tools.py',
     }), frozenset({'test_ci_tools', 'test_architecture'}), 'full'),
-    (frozenset({
-        'src/acquisition/youtube/measurement.py',
-        'src/acquisition/youtube/measurement_application.py',
-        'src/acquisition/youtube/measurement_ports.py',
-        'src/acquisition/youtube/decisioning.py',
-        'src/acquisition/youtube/recommendations.py',
-        'src/acquisition/youtube/ranking.py',
-        'src/acquisition/adapters/sqlite/youtube_measurement.py',
-        'src/acquisition/adapters/demo_task_fixture.py',
-        'src/acquisition/adapters/youtube_decision_inputs.py',
-        'src/acquisition/workflows/youtube_ranking.py',
-        'scripts/rehearse_youtube_measurement.py',
-        'scripts/evaluate_youtube_contextual.py',
-        'scripts/evaluate_youtube_model_ranking.py',
-        'scripts/youtube_contextual_fixture.py',
-        'scripts/check_youtube_decision_contract.py',
-        'config/youtube-contextual-benchmark-v2.json',
-        'config/youtube-decision-contract-v1.json',
-        'tests/test_youtube_measurement.py', 'tests/test_youtube_contextual.py',
-        'tests/test_youtube_model_ranking.py', 'tests/test_youtube_decision_contract.py',
-    }), frozenset({
-        'test_youtube_measurement', 'test_youtube_contextual', 'test_youtube_model_ranking',
-        'test_youtube_decision_contract', 'test_youtube_flow', 'test_workspace_youtube',
-        'test_turso_storage', 'test_ci_tools', 'test_architecture',
-    }), 'skip'),
 )
 
 

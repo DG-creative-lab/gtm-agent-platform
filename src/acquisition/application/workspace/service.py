@@ -8,14 +8,13 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from acquisition.conversations import IntakePlanningRejected, ACTIVE_PREPARATION, AudienceSelectionRejected, ActionNotSaved, pending_copy_clarification, EnvironmentIntent, FIXTURE_MESSAGE, TYPED_ACTION_ALIASES, action_alias
+from acquisition.conversations import advertising_request, IntakePlanningRejected, ACTIVE_PREPARATION, AudienceSelectionRejected, ActionNotSaved, pending_copy_clarification, EnvironmentIntent, FIXTURE_MESSAGE, TYPED_ACTION_ALIASES, action_alias
 from acquisition.conversations import MessageRejectedConflict, MessageRejectedInvalid, MessageRejectedNotFound, postal_request, sequence_language
 from acquisition.conversations import COMPANY_CONTEXT_CONTRACT, LEGACY_COMPANY_CONTRACT, CompanyContextRequired, validate_company_contract, require_company_source
 from .ports import WorkspaceStorageUnavailable, WorkspaceApplications, WorkspaceModelSessions
 from .state import WorkspaceStateAccess
 from .intake import WorkspaceIntake
 from .outcomes import WorkspaceOutcomes
-from acquisition.youtube import route_youtube
 from .views import WorkspaceViews, REVISION_BLOCKS, CHECKPOINT_BLOCKS, _partial_delivery
 from acquisition.contracts import Conflict, NotFound, canonical, digest
 from acquisition.learning import finite, identifier
@@ -59,7 +58,6 @@ class Workspace(WorkspaceViews):
         self._authority = None
         self._legacy_product_facts = assets['legacy_product_facts']
         self._knowledge = assets['knowledge']
-        self.youtube_origin = 'http://127.0.0.1:8768'
 
     @property
     def pack(self):
@@ -212,33 +210,6 @@ class Workspace(WorkspaceViews):
             app.worker.drain('local-conversations', run_id=run_id)
             return app.intake_planning.view('local-conversations', request_id)
 
-    @property
-    def youtube(self):
-        return self._applications.youtube(verified=self._verified_mode(), origin=self.youtube_origin)
-
-    def youtube_message(self, conversation_id, request_id, expected_revision, content, draft_permission='none'):
-        receipt = self.youtube.message({'conversation_id': conversation_id, 'request_id': request_id,
-            'expected_revision': expected_revision, 'content': content, 'draft_permission': draft_permission})
-        return self.conversation(conversation_id) | {'message_receipt': receipt['result']['message_receipt']}
-
-    def youtube_command(self, operation, command):
-        app = self.youtube.campaigns
-        receipt = app.command(operation, command)
-        return app.read(command['campaign_id']) | {'command_receipt': receipt}
-
-    def youtube_resume(self, operation_id, conversation_id):
-        self.youtube.resume(operation_id, conversation_id)
-        return self.conversation(conversation_id)
-
-    def _is_youtube_request(self, conversation_id, revision, content):
-        # Invalid legacy requests must retain their existing rejection contract.
-        if type(content) is not str or not content.strip() or len(content) > 2000:
-            return False
-        try:
-            rows = self.youtube.campaigns.interactions(conversation_id)
-        except NotFound:
-            return False
-        return route_youtube(content, bound=bool(rows and rows[-1]['revision'] == revision)) != 'other'
 
     @property
     def sequence_journeys(self):
@@ -266,6 +237,8 @@ class Workspace(WorkspaceViews):
         return self.conversation(conversation_id)|{'message_receipt':{'id':request_id,'revision':row['inputs']['revision']}}
 
     def sequence_command(self,conversation_id,kind,journey_id,request_id,expected_revision,**fields):
+        if kind != 'sequence-stop':
+            self._require_direct_conversation(conversation_id)
         row=self.sequence_journeys.store.get('local-conversations',journey_id)
         if row['inputs']['conversation_id']!=conversation_id:raise NotFound('Sequence belongs to another conversation')
         if kind=='sequence-approve':
@@ -308,7 +281,7 @@ class Workspace(WorkspaceViews):
         # between reads; a terminal preparation must include its saved question.
         preparations = self.preparation_progress(conversation_id)
         view = application.conversations.view("local-conversations", conversation_id)
-        return view | {"youtube_interactions": self.youtube.campaigns.interactions(conversation_id),
+        return view | {"retired_advertising": self._applications.retired_advertising(conversation_id),
                        "sequence_journeys": self.sequence_journeys.listing("local-conversations",conversation_id),
                        "sequence_interactions": self.sequence_journeys.store.interactions("local-conversations",conversation_id),
                        "typed_action_shortcuts": list(TYPED_ACTION_ALIASES), "writing_preferences": application.memory.preferences('local-conversations'),
@@ -318,6 +291,7 @@ class Workspace(WorkspaceViews):
                                      for s in sessions if s.get("conversation_plan", {}).get("conversation_id") == conversation_id]}
 
     def comment_artifact(self, conversation_id, session_id, expected_subject, target_id, expected_revision, feedback, request_id):
+        self._require_direct_conversation(conversation_id)
         try:
             session = self._session(session_id)
             if session.get('conversation_plan', {}).get('conversation_id') != conversation_id or not session['case_id']:
@@ -334,6 +308,7 @@ class Workspace(WorkspaceViews):
 
     def change_writing_preference(self, conversation_id, session_id, comment_id, preference_id, action,
                                   expected_revision, segments, preferred, avoid, reason, confirmed, request_id):
+        self._require_direct_conversation(conversation_id)
         try:
             session = self._session(session_id)
             if session.get('conversation_plan', {}).get('conversation_id') != conversation_id:
@@ -511,12 +486,10 @@ class Workspace(WorkspaceViews):
         }
 
     def route_followup(self, conversation_id, request_id, expected_revision, content, allow_model_copy):
-        if self._is_youtube_request(conversation_id, expected_revision, content):
-            return self.youtube_message(conversation_id, request_id, expected_revision, content)
+        self._require_direct_conversation(conversation_id, content)
         try:
             postal_transition=postal_request(content) and (
-                any(row['inputs']['revision']==expected_revision for row in self._sequence_rows(conversation_id))
-                or any(row['revision']==expected_revision for row in self.youtube.campaigns.interactions(conversation_id)))
+                any(row['inputs']['revision']==expected_revision for row in self._sequence_rows(conversation_id)))
             sequence=None if postal_transition else self._sequence_message(conversation_id,request_id,expected_revision,content,allow_generation=True)
         except (Conflict,ValueError,NotFound) as error:raise ActionNotSaved(str(error)) from error
         if postal_transition:return self.message_conversation(conversation_id,request_id,expected_revision,content)
@@ -538,6 +511,7 @@ class Workspace(WorkspaceViews):
         return self.conversation(conversation_id)|{'action_receipt':{'id':row['id'],'revision':row['inputs']['revision']}}
 
     def confirm_followup(self, conversation_id, action_id, request_id, target_id, expected_revision):
+        self._require_direct_conversation(conversation_id)
         app=self._conversation_app();row=app.actions.store.get('local-conversations',action_id)
         if row['inputs']['conversation_id']!=conversation_id:raise NotFound('Action belongs to another conversation')
         receipt=app.actions.store.confirm('local-conversations',action_id,request_id,target_id,expected_revision,self.real_clock())
@@ -545,6 +519,7 @@ class Workspace(WorkspaceViews):
         return self.conversation(conversation_id)|{'action_confirmation':receipt}
 
     def confirm_typed_action(self, conversation_id, action_id, request_id, result_id, expected_revision):
+        self._require_direct_conversation(conversation_id)
         with self.lock:
             app = self._conversation_app()
             row = app.actions.store.get('local-conversations', action_id)
@@ -652,6 +627,7 @@ class Workspace(WorkspaceViews):
             self.propose_followup(target['session_id'], request, target['cohort_id'], conversation_action=receipt)
 
     def confirm_copy_followup(self, conversation_id, action_id, request_id, result_id, expected_revision, allow_model_copy):
+        self._require_direct_conversation(conversation_id)
         if allow_model_copy is not True:raise ValueError('Allow up to five model calls for this exact revision before confirming')
         app=self._conversation_app()
         row=app.actions.store.get('local-conversations',action_id)
@@ -741,7 +717,14 @@ class Workspace(WorkspaceViews):
         return self._conversation_app().conversations.create("local-conversations", request_id, title,
                                                             product_contract=self.new_work_contract)
 
+    def _require_direct_conversation(self, conversation_id, content=None):
+        if self._applications.retired_advertising(conversation_id):
+            raise Conflict('This conversation contains retired advertising work and is read-only. Start a new chat for direct acquisition.')
+        if advertising_request(content):
+            raise MessageRejectedInvalid('Advertising is unsupported in this direct acquisition workspace. No outreach or model request was created.')
+
     def _require_company_context(self, conversation_id):
+        self._require_direct_conversation(conversation_id)
         source = self._conversation_app().conversations.store.snapshot('local-conversations', conversation_id)
         require_company_source(source.get('product_contract', LEGACY_COMPANY_CONTRACT),
                                source.get('intake_source'))
@@ -752,6 +735,7 @@ class Workspace(WorkspaceViews):
             raise NotFound("Conversation organization is not available in this workspace")
 
     def freeze_preparation_plan(self, organization, conversation_id, request_id, revision, fixture, model_config=None):
+        self._require_direct_conversation(conversation_id)
         self._require_company_context(conversation_id)
         return self.preparation_host.freeze_preparation_plan(organization, conversation_id, request_id, revision, fixture, model_config)
 
@@ -763,6 +747,7 @@ class Workspace(WorkspaceViews):
 
     def stop_execution(self, conversation_id, request_id, expected_revision):
         # Deliberately independent of the executor lock: a provider call may be in flight.
+        # Retirement cannot remove the ability to stop existing direct work.
         self._ensure_descendant_links()
         receipt = self._conversation_app().execution.stop('local-conversations',conversation_id,request_id,expected_revision)
         for row in self.preparations.store.listing('local-conversations',conversation_id):
@@ -876,6 +861,7 @@ class Workspace(WorkspaceViews):
         return self.preparation_host.preparation_uses_catalogue(organization, row)
 
     def select_conversation_audience(self, conversation_id, **inputs):
+        self._require_direct_conversation(conversation_id)
         try:
             receipt = self._conversation_app().conversation_audiences.select('local-conversations', conversation_id, **inputs)
         except (Conflict, ValueError, NotFound) as error:
@@ -1035,8 +1021,7 @@ class Workspace(WorkspaceViews):
                     self._set_revision_block(scope, row["id"], blocker)
 
     def message_conversation(self, conversation_id, request_id, expected_revision, content):
-        if self._is_youtube_request(conversation_id, expected_revision, content):
-            return self.youtube_message(conversation_id, request_id, expected_revision, content)
+        self._require_direct_conversation(conversation_id, content)
         try:sequence=self._sequence_message(conversation_id,request_id,expected_revision,content)
         except (Conflict,NotFound,ValueError) as error:
             kind=MessageRejectedConflict if isinstance(error,Conflict) else MessageRejectedNotFound if isinstance(error,NotFound) else MessageRejectedInvalid
@@ -1045,6 +1030,7 @@ class Workspace(WorkspaceViews):
         return self._conversation_app().conversations.message("local-conversations", conversation_id, request_id, expected_revision, content)
 
     def reply_budget_conversation(self, conversation_id, request_id, expected_revision, plan_id, content):
+        self._require_direct_conversation(conversation_id, content)
         return self._conversation_app().conversations.reply_budget('local-conversations', conversation_id, request_id,
                                                                   expected_revision, plan_id, content)
 
@@ -1236,7 +1222,7 @@ class Workspace(WorkspaceViews):
             # cannot implicitly select the fixed-product v1 campaign.
             saved = self.authority.get(identity) if self._verified_mode() else None
             if saved is None and self.control_store.session(identity) is None:
-                raise CompanyContextRequired('Start with Company & brief or the fictional YouTube example. '
+                raise CompanyContextRequired('Start with Company & brief or the fictional Fielddesk example. '
                                              'New campaigns no longer select a default financial product.')
         if self._verified_mode():
             with self.lock:

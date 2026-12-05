@@ -99,49 +99,6 @@ class RemoteStorageTests(unittest.TestCase):
         self.database = self.wire.database(True)
     def tearDown(self):self.wire.close();self.temp.cleanup()
 
-    def test_youtube_draft_approval_rollback_and_fresh_session_export(self):
-        from unittest.mock import patch
-        from acquisition.bootstrap import build_youtube
-        with patch('acquisition.bootstrap.build_database', return_value=self.database):
-            native = build(None, clock=lambda:NOW)
-            app = build_youtube(None, lambda:NOW, organization='youtube')
-        authority = app.campaigns.store.authority
-        conversation = native.conversations.create('youtube','chat','YouTube')['id']
-        app.message({'request_id':'message','conversation_id':conversation,'expected_revision':0,
-                     'content':'Prepare YouTube placements for video editing','draft_permission':'placements'})
-        campaign = app.campaigns.interactions(conversation)[0]['campaign_id']
-        view = app.campaigns.read(campaign)
-        command = {'request_id':'approve','campaign_id':campaign,'subject':view['review']['subject']}
-        real = authority.require
-        attempts = []
-        def fail_at_commit(scope, actor, operation):
-            if operation == 'approve':
-                attempts.append(operation)
-                if len(attempts) == 2:raise OSError('rollback approval')
-            return real(scope, actor, operation)
-        with patch.object(authority,'require',side_effect=fail_at_commit):
-            with self.assertRaises(OSError):app.campaigns.command('approve',command)
-        self.assertIsNone(app.campaigns.read(campaign)['approval'])
-        approved = app.campaigns.command('approve',command)['result']['approval_id']
-        export = {'request_id':'export','campaign_id':campaign,'subject':view['review']['subject'],'approval_id':approved}
-        payload = app.campaigns.command('export',export)['result']['content']
-        with patch('acquisition.bootstrap.build_database', return_value=self.wire.database()):
-            reopened = build_youtube(None,lambda:NOW,organization='youtube')
-        self.assertEqual(reopened.campaigns.read(campaign)['campaign'],view['campaign'])
-        self.assertEqual(reopened.campaigns.command('export',export)['result']['content'],payload)
-        with closing(sqlite3.connect(self.path)) as db:
-            self.assertEqual(db.execute('SELECT count(*) FROM youtube_approvals').fetchone()[0],1)
-            self.assertEqual(db.execute('SELECT count(*) FROM model_calls').fetchone()[0],0)
-        # The earlier native preview used version 25 without intake planning.
-        with self.database.transaction() as db:
-            db.execute('DROP TABLE preparation_contexts')
-            db.execute('DROP TABLE intake_planning_sources')
-            db.execute('PRAGMA user_version=25')
-        with patch('acquisition.bootstrap.build_database', return_value=self.wire.database(True)):
-            upgraded = build_youtube(None,lambda:NOW,organization='youtube')
-        self.assertEqual(upgraded.campaigns.command('export',export)['result']['content'],payload)
-        with upgraded.campaigns.store.database.connect() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
 
     def intent(self):
         # Composition uses exactly the same domain services and public ports.

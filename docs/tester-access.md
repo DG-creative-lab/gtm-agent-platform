@@ -105,7 +105,7 @@ Transport capacity does not enlarge those native evidence contracts.
 | `outcomes.command` | `acquisition:outcomes.write.v1` | write |
 
 These are explicit shared intake and recorded-evidence permissions. They confer
-no email, postal or YouTube preparation/generation entitlement. Recorded outcomes
+no email or postal preparation/generation entitlement. Recorded outcomes
 permission covers the supported email/postal evidence in that workspace, not a
 channel-specific read filter. Do not grant it as a side effect of a single-channel
 subscription. Per-channel evidence filtering remains a separately scoped extension.

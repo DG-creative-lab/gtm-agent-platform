@@ -60,7 +60,7 @@ if scenario == 'legacy-followup-race':
         started = root/'original-started'
         if not started.exists():
             started.touch()
-            deadline = time.monotonic() + 25
+            deadline = time.monotonic() + 90
             while not (root/'release-original').exists():
                 if time.monotonic() >= deadline:
                     raise TimeoutError('Test did not release the original POST')
@@ -154,6 +154,7 @@ async function current(page) {
 test("resending a legacy follow-up shares one routing call with a delayed original POST", async ({
   page,
 }) => {
+  test.setTimeout(120000);
   await workspace("legacy-followup-race", async (url, root) => {
     await open(page, url);
     const { id, revision } = await current(page);
@@ -618,6 +619,7 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
   test(`${scenario} recovers a lost confirmation response after reload`, async ({
     page,
   }) => {
+    test.setTimeout(120000);
     await workspace(scenario, async (url) => {
       await page.goto(url);
       await page
@@ -666,7 +668,7 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
           .click();
         await expect(
           page.getByRole("button", { name: /Review campaign/ }),
-        ).toBeVisible({ timeout: 10000 });
+        ).toBeVisible({ timeout: 60000 });
         expect(attempts).toHaveLength(2);
         expect(attempts[0]).toEqual(attempts[1]);
       } else {

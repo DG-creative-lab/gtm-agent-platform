@@ -29,15 +29,11 @@ or a second feature roadmap.
 | Save company/product assertions and brief requirements | [Intake](intake.md), [intake planning](intake-planning.md), [reviewed preparation context](reviewed-preparation-context.md), [preparation eligibility](preparation-eligibility.md) |
 | Produce a synthetic email export from reviewed intake | [Intake email preparation](intake-email-preparation.md) |
 | Rehearse email and human-call sequences | [Conversational sequences](conversational-sequences.md), [sequence simulation](sequence-simulation.md), [sequence review](sequence-review.md), [channel content](channel-content.md) |
-| Prepare, review and manually export a YouTube draft | [YouTube preparation](youtube-preparation.md) |
-| Inspect contextual recommendation and model-evaluation tools | [YouTube contextual benchmark](youtube-contextual-benchmark.md) |
-| Rehearse trusted demo-task assignments and missing-outcome measurement | [YouTube measurement foundation](youtube-measurement.md) |
 | Understand synthetic learning and recorded external results | [Learning](learning.md), [external outcomes registry](external-outcomes.md), [recorded outcomes workspace](outcomes-workspace.md) |
 | Verify the local/test Gateplane consumer boundary | [Tester access](tester-access.md) |
 
-The YouTube benchmark and external outcomes registry are separate capabilities,
-not new steps automatically invoked by the chat demo. External results are
-operator-attested. Synthetic sequences and authored placements do not become
+The external outcomes registry is separate from synthetic postal learning. External results are
+operator-attested. Synthetic sequences do not become
 live delivery when a model connection is present.
 
 ## Knowledge, agent behavior and evidence
@@ -55,9 +51,7 @@ live delivery when a model connection is present.
 
 | Topic | Current planning reference |
 | --- | --- |
-| Shared product and channel ownership | [Platform map](gtm-platform-map.md), [workspace design](multichannel-workspace-design.md) |
-| YouTube implementation sequence and cutover | [Migration plan](youtube-migration-plan.md) |
-| Trusted targeting data, qualified outcomes and offline decisioning | [Feasibility design](targeting-decisioning-feasibility.md), [reward contract](youtube-data-reward-contract.md), [targeting verification](youtube-targeting-verification.md), [contextual research](contextual-targeting-research.md) |
+| Direct acquisition ownership | [Platform map](gtm-platform-map.md), [workspace design](multichannel-workspace-design.md) |
 | Hosted identity, UI/API composition and release gaps | [Hosted preparation](hosted-platform-preparation.md) |
 | Implemented storage and bounded serverless preparation | [Remote storage](remote-storage.md), [serverless preparation](serverless-preparation.md) |
 | Shared assets and proposed remote file storage | [Creative asset design](creative-asset-storage-design.md) |
@@ -71,6 +65,8 @@ choices. Read them alongside the current hosted preparation and implemented
 storage guides; their older gap lists are not a fresh feature-status inventory.
 Research, accepted contracts and fake-provider tests do not establish current
 live account capability or a deployed end-to-end product.
+
+Advertising has been removed from the supported product. [Source retirement and donor history](youtube-migration-plan.md) describes retained journals and read-only conversations. Dated evaluation records retain their original claims about their named source revisions.
 
 ## Engineering verification and retained history
 

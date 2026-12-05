@@ -16,7 +16,7 @@ exports. Supported workspace planning/copy paths also offer a scoped
 OpenRouter connection and model selection; see [local operations](workspace.md#optional-model-copy).
 The standalone campaign form retains its default profile, and CLI users can
 explicitly select a model. These settings do not activate live inference in
-authored YouTube or synthetic sequence preparation.
+synthetic sequence preparation. Advertising inference capabilities are retired.
 
 ```sh
 PYTHONPATH=src python3 -m acquisition models

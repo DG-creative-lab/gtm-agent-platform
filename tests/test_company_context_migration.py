@@ -36,6 +36,89 @@ class CompanyContextMigrationTests(unittest.TestCase):
     def workspace(self, **options):
         return build_workspace(self.root, real_clock=lambda: NOW, **options)
 
+    def test_retired_advertising_journal_reopens_read_only_and_never_becomes_outreach(self):
+        from acquisition.contracts import canonical
+        workspace = self.workspace()
+        cid = workspace.create_conversation('old-advertising', 'Saved advertising')['id']
+        native = workspace._conversation_app()
+        self.assertFalse(workspace.conversation(cid)['retired_advertising'])
+        native.conversations.store.append('local-conversations', cid, 'old-message', 0,
+            'Prepare YouTube placements.', NOW)
+        self.assertTrue(workspace.conversation(cid)['retired_advertising'])
+        with self.assertRaisesRegex(Conflict, 'read-only'):
+            workspace.route_followup(cid,'legacy-followup',1,'Prepare it.',False)
+        frozen = canonical({'schema': 'youtube-manual-export/v1', 'historical': True})
+        with native.conversations.store.database.transaction() as db:
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                ('local-conversations','voice-comparison-demo-v1',cid,1,'original-operation',frozen))
+            db.execute('INSERT INTO youtube_revisions VALUES(?,?,?,?,?)',
+                ('local-conversations','voice-comparison-demo-v1','original-campaign',1,frozen))
+            db.execute('INSERT INTO youtube_requests VALUES(?,?,?,?,?,?)',
+                ('local-conversations','local-operator','export','original-request',frozen,frozen))
+        self.assertTrue(workspace.conversation(cid)['retired_advertising'])
+        reopened = self.workspace()
+        self.assertTrue(reopened.conversation(cid)['retired_advertising'])
+        self.assertTrue(any(row['id'] == cid for row in reopened.conversations()['conversations']))
+        operations = [
+            lambda: reopened.message_conversation(cid,'switch',1,'Prepare Fielddesk emails for GBP 600.'),
+            lambda: reopened.route_followup(cid,'followup',1,'Prepare a postal campaign.',False),
+            lambda: reopened.plan_conversation_fixture(cid,'plan',1),
+            lambda: reopened.start_preparation(cid,'prepare',1,True,False),
+            lambda: reopened.reply_budget_conversation(cid,'budget',1,'plan','GBP 600'),
+        ]
+        for operation in operations:
+            with self.assertRaisesRegex(Conflict, 'read-only'):
+                operation()
+        with native.conversations.store.database.connect() as db:
+            for table in ('runs','model_calls','drafts','youtube_preparations'):
+                self.assertEqual(db.execute('SELECT count(*) FROM '+table).fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT payload FROM youtube_revisions').fetchone()[0],frozen)
+            self.assertEqual(db.execute('SELECT receipt FROM youtube_requests').fetchone()[0],frozen)
+            self.assertEqual(db.execute('SELECT revision FROM conversations WHERE id=?',(cid,)).fetchone()[0],1)
+        self.assertEqual(reopened.listing()['sessions'],[])
+        stopped = reopened.stop_execution(cid,'stop-existing-work',1)
+        self.assertTrue(stopped['execution']['stopped'])
+        fresh = reopened.create_conversation('fresh-outreach','Fresh outreach')['id']
+        self.assertFalse(reopened.conversation(fresh)['retired_advertising'])
+        reopened.message_conversation(fresh,'email',0,'Prepare Fielddesk email and human calls for GBP 600.')
+        self.assertTrue(reopened.conversation(fresh)['sequence_journeys'])
+
+    def test_saved_legacy_advertising_cannot_use_the_postal_model_planner(self):
+        model=PlannerModel()
+        app=build(self.root/'legacy.sqlite', clock=lambda:NOW, gateway=model,
+            model_config=ModelConfig('test/model',max_calls=2,force_tool_choice=True))
+        cid=app.conversations.create('one','legacy','Saved legacy request')['id']
+        app.conversations.message('one',cid,'message',0,'Prepare YouTube placements for GBP 600.')
+        with self.assertRaisesRegex(ValueError, 'Advertising is unsupported'):
+            app.conversations.plan('one',cid,'plan',1)
+        self.assertEqual(model.requests,[])
+        self.assertEqual(app.conversations.view('one',cid)['plans'],[])
+
+    def test_reopened_ordinary_worker_leaves_retained_advertising_tasks_unclaimed(self):
+        from acquisition.runtime import TaskSpec
+        path=self.root/'retained-tasks.sqlite'
+        app=build(path,clock=lambda:NOW)
+        runs=[app.tasks.create('one','old-'+str(i),[TaskSpec(capability,{})],NOW)
+              for i,capability in enumerate(('youtube.prepare.v1','youtube.contextual_ranking.v1'))]
+        reopened=build(path,clock=lambda:NOW)
+        for run in runs:
+            before=reopened.tasks.inspect('one',run)
+            self.assertFalse(reopened.worker.tick('one',run_id=run))
+            self.assertEqual(reopened.tasks.inspect('one',run),before)
+            self.assertEqual(before['run']['status'],'queued')
+
+    def test_retired_history_does_not_leak_across_organizations(self):
+        workspace = self.workspace()
+        cid = workspace.create_conversation('direct','Direct work')['id']
+        native = workspace._conversation_app()
+        # The same public identity in another organization must not fence this chat.
+        with native.conversations.store.database.transaction() as db:
+            db.execute("INSERT INTO conversations(organization,id,request_id,title,revision,created_at,product_contract) VALUES(?,?,?,?,?,?,?)",
+                ('foreign',cid,'foreign','Private',0,NOW,COMPANY_CONTEXT_CONTRACT))
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                ('foreign','private-profile',cid,1,'private-operation','{}'))
+        self.assertFalse(workspace.conversation(cid)['retired_advertising'])
+
     def test_new_workspace_has_no_finance_product_default(self):
         workspace = self.workspace()
         self.assertNotIn('iwoca', json.dumps(workspace.knowledge()).lower())

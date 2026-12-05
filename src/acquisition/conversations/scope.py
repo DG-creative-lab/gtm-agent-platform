@@ -156,3 +156,17 @@ def validate_result(candidate, frozen, organization):
 
 def sequence_language(content):
     return bool(re.search(r'\b(?:multichannel|multi.channel|e-?mails?|human calls?|call scripts?|phone calls?)\b',content,re.I))
+
+
+def advertising_request(content):
+    """Retired request vocabulary, independent of frozen v1 scope serialization."""
+    if type(content) is not str:
+        return False
+    return any(not _negated(content, match.start()) for match in re.finditer(
+        r'\b(?:you\s*tube|advertising|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?)\b',
+        content, re.I))
+
+
+def require_direct_acquisition(messages):
+    if any(advertising_request(message['content']) for message in messages):
+        raise ValueError('Advertising is unsupported in this direct acquisition workspace. Start a new conversation for outreach; no replacement campaign was created.')

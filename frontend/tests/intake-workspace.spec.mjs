@@ -2538,3 +2538,101 @@ test("current fictional starter reaches an unapproved review without legacy plan
     });
   });
 });
+
+test("direct acquisition shell rejects advertising and reopens its retained history read-only", async ({
+  page,
+}) => {
+  await isolated(async (url, root, restart) => {
+    await page.goto(url);
+    await expect(
+      page.getByRole("button", { name: "Prepare a YouTube brief" }),
+    ).toHaveCount(0);
+    await page
+      .getByLabel("Message Direct Acquisition")
+      .fill("Prepare YouTube placements and email.");
+    await page
+      .getByRole("button", { name: "Send to agent", exact: true })
+      .click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Advertising is unsupported",
+    );
+    const fresh = rows(root);
+    expect(fresh.runs).toHaveLength(0);
+    expect(fresh.model_calls).toHaveLength(0);
+    execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+from acquisition.bootstrap import build_workspace
+import sys
+w=build_workspace(sys.argv[1])
+c=w.create_conversation('retained-advertising','Saved advertising')['id']
+s=w._conversation_app().conversations.store
+s.append('local-conversations',c,'original-message',0,'Prepare YouTube placements.',1794528000.)
+with s.database.transaction() as db:
+ db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',('local-conversations','voice-comparison-demo-v1',c,1,'saved-operation','{"historical":true}'))
+`,
+        root,
+      ],
+      { cwd: project, env: { ...process.env, PYTHONPATH: "src" } },
+    );
+    await restart(root);
+    await page.goto(url);
+    await page
+      .getByRole("button", { name: "Saved advertising", exact: true })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "retired advertising work" }),
+    ).toBeVisible();
+    await page
+      .getByLabel("Message Direct Acquisition")
+      .fill("Prepare Fielddesk emails for GBP 600.");
+    await expect(
+      page.getByRole("button", { name: "Send to agent", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: /Resume original YouTube/ }),
+    ).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("status").filter({ hasText: "retired advertising work" }),
+    ).toBeVisible();
+    expect(rows(root).runs).toHaveLength(0);
+    expect(rows(root).model_calls).toHaveLength(0);
+    await page.evaluate(() => {
+      sessionStorage.setItem(
+        "conversation-pending-message",
+        JSON.stringify({
+          youtube: true,
+          draft_permission: "placements",
+          conversationId: localStorage.getItem("conversation-selected"),
+          expected_revision: 1,
+          content: "Prepare the original YouTube placements.",
+        }),
+      );
+    });
+    await page.reload();
+    const dismiss = page.getByRole("button", {
+      name: "Dismiss unsupported pending request",
+      exact: true,
+    });
+    expect((await dismiss.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await dismiss.click();
+    await page
+      .getByRole("button", { name: "New conversation", exact: true })
+      .click();
+    await page
+      .getByLabel("Message Direct Acquisition")
+      .fill("Prepare Fielddesk emails for GBP 600.");
+    await expect(
+      page.getByRole("button", { name: "Send to agent", exact: true }),
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Saved advertising", exact: true })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "retired advertising work" }),
+    ).toBeVisible();
+  });
+});

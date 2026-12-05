@@ -3,7 +3,7 @@
 This is a compatibility reference, not the platform's current product
 specification or recommended pitch example. The original direct-mail prototype
 used public iwoca Flexi-Loan material. Current documentation leads with
-[fictional Fielddesk and contextual YouTube examples](../examples/README.md)
+[fictional Fielddesk examples](../examples/README.md)
 and the user's explicitly reviewed company context.
 
 New local workspace conversations now use `company-context/v2`. New campaign

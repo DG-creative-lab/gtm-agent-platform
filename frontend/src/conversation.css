@@ -805,3 +805,7 @@
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+.conversation-pending-dismiss {
+  min-height: 44px;
+}

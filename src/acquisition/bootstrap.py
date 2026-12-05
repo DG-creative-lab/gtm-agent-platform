@@ -254,7 +254,6 @@ def build_profile_preparation(path, organization, profile_key, clock=time.time, 
                               CampaignService(audiences, SqliteDrafts(database, clock), ()), drafts, clock)
 
 
-
 def channel_agent_catalogue():
     """Content-only skill/tool discovery, separately versioned from historical postal assets."""
     from acquisition.creative import channel_tool_contracts
@@ -492,79 +491,6 @@ def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False,
         emails, email_reviews, review_store.initialize_local_defaults)
 
 
-def build_youtube(path, clock=time.time, *, organization='local-conversations', actor='local-operator',
-                  origin='http://127.0.0.1:8768', read_only=False, verified_admissions=False,
-                  remote_storage=None, authority=None, assets=None):
-    """Install one explicit zero-provider authored capability in a local live store."""
-    from acquisition.youtube import YouTubeScope, YouTubeCampaigns, CAPABILITY, PROFILE
-    from acquisition.adapters.youtube_fixture import FIXTURE, BundledComparisonAssets
-    from acquisition.adapters.sqlite.youtube import SqliteYouTube, SqliteYouTubeTasks, SqliteYouTubeAuthority
-    from acquisition.workflows.youtube_preparation import (compose_youtube_admission,
-                                                         AuthoredYouTubeHandler, YouTubePreparation)
-    database = build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only,
-                              verified_admissions=verified_admissions)
-    reviewer = actor if authority is not None else 'local-reviewer'
-    initialize_authority = None
-    if authority is None:
-        authority = SqliteYouTubeAuthority(database, organization, PROFILE, actor, reviewer)
-        def initialize_authority():
-            # Configure trusted local defaults only at an explicit submission.
-            # Reads never create authority; missing roles in existing native
-            # history cannot be silently reinstated by reopening or replay.
-            if read_only:
-                return
-            from acquisition.adapters.sqlite.admission_guard import verified_required
-            with database.connect() as connection:
-                if verified_required(connection) or connection.execute(
-                    'SELECT 1 FROM youtube_requests WHERE organization=? LIMIT 1', (organization,)).fetchone():
-                    return
-            roles = SqliteReviews(database, clock, None)
-            roles.initialize_actor(organization, actor, ('operator',))
-            roles.initialize_actor(organization, reviewer, ('reviewer',))
-    assets = assets or BundledComparisonAssets(Path(__file__).resolve().parents[2] / 'examples/youtube-media', origin)
-    store = SqliteYouTube(database, authority, assets, FIXTURE, clock, compose_youtube_admission, read_only=read_only)
-    campaigns = YouTubeCampaigns(store, YouTubeScope(organization), actor, reviewer=reviewer)
-    tasks = SqliteYouTubeTasks(database, store, clock)
-    handler = AuthoredYouTubeHandler(store, FIXTURE)
-    worker = Worker(tasks, {CAPABILITY: handler.prepare}, clock,
-                    eligible=lambda capability, inputs: capability == CAPABILITY)
-    return YouTubePreparation(campaigns, tasks, worker, initialize_authority=initialize_authority)
-
-
-def build_youtube_measurement(campaigns, *, provider=None, source=None):
-    """Private local rehearsal only; no workspace routes, live generation or participants."""
-    from acquisition.youtube import YouTubeMeasurement
-    from acquisition.adapters.sqlite.youtube_measurement import SqliteYouTubeMeasurement
-    from acquisition.adapters.demo_task_fixture import FakeDemoTaskProvider, WavDemoVerifier
-    from acquisition.adapters.youtube_decision_inputs import BundledDecisionInputs
-    source = source or BundledDecisionInputs(Path(__file__).resolve().parents[2])
-    store = SqliteYouTubeMeasurement(campaigns, source)
-    provider = provider or FakeDemoTaskProvider(campaigns.store.clock)
-    return YouTubeMeasurement(store, campaigns.scope, campaigns.actor, provider, WavDemoVerifier())
-
-
-def build_youtube_recommendations(campaigns, *, source=None, ranker=None):
-    """Offline read-only recommendations; no new live model/provider path."""
-    from acquisition.youtube import YouTubeRecommendations
-    from acquisition.adapters.youtube_decision_inputs import BundledDecisionInputs
-    source = source or BundledDecisionInputs(Path(__file__).resolve().parents[2])
-    return YouTubeRecommendations(campaigns, source, ranker)
-
-
-def build_youtube_ranking_evaluation(path, config, gateway, verify, clock=time.time, *, verify_source):
-    """Explicit local evaluation composition; not installed in workspace/chat workers."""
-    from acquisition.workflows.youtube_ranking import ContextualRankingEvaluation, RANKING_FINALIZATION
-    from acquisition.youtube import RANKING_EVALUATION
-    if not config.force_tool_choice or config.max_calls > 6:
-        raise ValueError('Use forced tool choice and at most six evaluation calls')
-    app = build(path, clock=clock, gateway=gateway, model_config=config)
-    handler = ContextualRankingEvaluation(app.inference, verify, verify_source)
-    capabilities = {RANKING_EVALUATION: handler.rank, RANKING_FINALIZATION: handler.finalize}
-    app.worker = Worker(app.tasks, capabilities, clock, lease_seconds=180,
-                        eligible=lambda capability, inputs: capability in capabilities)
-    return app
-
-
 def build_admissions(path, clock=time.time, *, _database=None, verified_admissions=False, remote_storage=None):
     """Compose admissions, selecting the paused format at database opening when requested."""
     from acquisition.adapters.sqlite.admission_sources import load_source
@@ -657,10 +583,9 @@ def build(path: str | Path, clock: Callable[[], float] = time.time,
     learning_store = SqliteLearning(database, clock)
     learning = LearningService(learning_store, AcceptedCohortSource(reviews, drafts),
                                LocalSyntheticReports(), SqliteReportMonitoring(learning_store))
-    from acquisition.youtube import CAPABILITY as YOUTUBE_CAPABILITY
     capabilities = revision_workflow.capabilities() | workflow.capabilities() | ConversationMail(audiences, campaigns).capabilities() | model_workflow.capabilities() | conversation_model.capabilities() | {PLANNER_CAPABILITY: planner.plan, FIXTURE_CAPABILITY: planner.fixture_plan, ACTION_CAPABILITY:router.route, COPY_ACTION_CAPABILITY:router.route, TYPED_ACTION_CAPABILITY:router.route}
     return Application(tasks, audiences, drafts, Worker(tasks, capabilities, execution_clock, lease_seconds=180 if inference else 60,
-                       eligible=lambda capability, inputs: capability != YOUTUBE_CAPABILITY and model_workflow.eligible(capability, inputs) and conversation_model.eligible(capability, inputs) and planner.eligible(capability, inputs) and revision_workflow.eligible(capability, inputs) and router.eligible(capability, inputs)), clock,
+                       eligible=lambda capability, inputs: not capability.startswith('youtube.') and model_workflow.eligible(capability, inputs) and conversation_model.eligible(capability, inputs) and planner.eligible(capability, inputs) and revision_workflow.eligible(capability, inputs) and router.eligible(capability, inputs)), clock,
                        campaigns.catalogue_hash, memory, calls, inference,
                        ReviewService(reviews),
                        learning, conversations, revision_service, SqliteFollowups(database),
@@ -732,7 +657,7 @@ class ScopedWorkspaceApplications:
     """Bounded construction for server-resolved workspace scopes, not a container."""
     def __init__(self, root, real_clock):
         self.root, self.real_clock = root, real_clock
-        self._youtube_apps = {}
+        self._retired_database = None
 
     def verified_mode(self, *, select=False):
         path = self.root / 'conversations.sqlite'
@@ -745,11 +670,16 @@ class ScopedWorkspaceApplications:
     def outcomes(self, *, verified):
         return build_outcomes(self.root / 'conversations.sqlite', self.real_clock, verified_admissions=verified, local_operator=True)
 
-    def youtube(self, *, verified, origin):
-        if origin not in self._youtube_apps:
-            self._youtube_apps[origin] = build_youtube(self.root / 'conversations.sqlite', self.real_clock, origin=origin,
-                                                       verified_admissions=verified)
-        return self._youtube_apps[origin]
+
+    def retired_advertising(self, conversation_id):
+        from acquisition.adapters.sqlite.retired_advertising import has_advertising_history
+        path = self.root / 'conversations.sqlite'
+        if not path.exists():
+            return False
+        if self._retired_database is None:
+            self._retired_database = build_database(path, read_only=True)
+        # Cache schema initialization only. Every decision reads current scoped rows.
+        return has_advertising_history(self._retired_database, 'local-conversations', conversation_id)
 
     def campaign(self, organization, database_scope, clock, *, verified, legacy, gateway, model_config):
         if database_scope not in {'campaign', 'conversations'}:
