@@ -16,6 +16,7 @@ conformance and recovery, not live-model quality or independent fact verificatio
 | Unknown effects are never repeated | Injected unknown first/second calls remain terminal and keep their reservations; a fresh key cannot reset them |
 | Restart reuses durable observations | A fresh Python process exits immediately after recording the proposal; lease recovery makes only the missing screening request; settlement/publication interruption resumes without any provider |
 | Publication needs current authority | Source changes between calls prevent screening/publication; a post-insert operator-generation change rolls back the email write; stop after settlement blocks late publication |
+| Administrative changes cannot be undone by defaults | Generation admission history prevents local role recreation; removing the reviewer keeps an existing exact approval invalid |
 | Generated copy grants no authority | Generated batches remain unapproved; the existing reviewer and exact download route enforce current subject, expiry and authority; exported rows equal the displayed rows |
 | Reads and recovery do not infer | Real-browser lost response plus server restart reconciles with zero generation POST; read-only status and completed request replay require no provider |
 | Trusted workspace scope is preserved | HTTP Host/Origin/token/store checks reject substitutions before provider dispatch; JSON actor, organization and model fields are refused |

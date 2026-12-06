@@ -248,6 +248,19 @@ app.email_generation.resume('one','generated')
         self.assertEqual(self.gateway.requests[1]['tools'],[contract['screen_tool']])
         self.assertEqual(self.view('generated')['batch']['generation']['prompt_contract_hash'],digest(contract))
 
+    def test_generation_history_never_recreates_administratively_removed_reviewer(self):
+        self.app.initialize_email_defaults('one')
+        self.generate()
+        subject=self.view('generated')['subject']['id']
+        self.app.email_reviews.decide('one','local-reviewer','local-approve','generated',subject,'approve','Reviewed all exact synthetic emails.',3600)
+        self.assertTrue(self.view('generated')['approval_valid'])
+        with self.app.store.database.transaction() as db:
+            db.execute("DELETE FROM review_actors WHERE organization='one' AND id='local-reviewer'")
+        self.app.initialize_email_defaults('one')
+        with self.app.store.database.connect() as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM review_actors WHERE organization='one' AND id='local-reviewer'").fetchone())
+        self.assertFalse(self.view('generated')['approval_valid'])
+
 
 class IntakeGenerationHttpTests(unittest.TestCase):
     import test_workspace as workspace_module
