@@ -232,6 +232,11 @@ app.email_generation.resume('one','generated')
         with self.assertRaises(Conflict):restored.email_generation.generate('one','operator','different',self.generation_command())
         self.assertFalse(restored.email_generation.not_admitted('one','different'))
         self.assertEqual(self.counts(),before);self.assertEqual(len(self.gateway.requests),2)
+        paused=build_intake(self.path,clock=lambda:self.now,verified_admissions=True,gateway=self.gateway,model_config=self.config)
+        self.assertEqual(paused.email_reviews.view('one','generated')['batch'],batch)
+        with self.assertRaises(Conflict):paused.email_generation.generate('one','operator','different',self.generation_command())
+        self.assertFalse(paused.email_generation.not_admitted('one','different'))
+        self.assertEqual(len(self.gateway.requests),2)
 
 
 class IntakeGenerationHttpTests(unittest.TestCase):
