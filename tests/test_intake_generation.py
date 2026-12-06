@@ -288,6 +288,9 @@ class IntakeGenerationHttpTests(unittest.TestCase):
             for field in ('organization','actor','model'):
                 code,body,_=self.request('/api/intake/email-generations',command|{field:'foreign'},h)
                 self.assertEqual(code,409,body);self.assertTrue(json.loads(body)['email_not_saved'])
+            malformed=command|{'request_id':'malformed-array','evidence':command['evidence']|{'reference_ids':{v:True for v in command['evidence']['reference_ids']}}}
+            code,body,_=self.request('/api/intake/email-generations',malformed,h)
+            self.assertEqual(code,409,body);self.assertTrue(json.loads(body)['email_not_saved'])
             self.assertEqual(gateway.requests,[])
             code,body,_=self.request('/api/intake/email-generations',command,h)
             self.assertEqual(code,200,body);self.assertEqual(json.loads(body)['status'],'completed')

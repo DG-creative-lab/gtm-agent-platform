@@ -21,6 +21,7 @@ def generation_request_from(value):
     if type(value) is not dict or set(value)!={'context_request_id','preview_id','evidence','allow_model_generation'}:
         raise ValueError('Use exact generation request fields')
     evidence=value['evidence']
-    if type(evidence) is not dict or set(evidence)!={'reference_ids','checked_on','review_days','note','confirmed_official_sources','confirmed_exact_wording'}:
+    if (type(evidence) is not dict or set(evidence)!={'reference_ids','checked_on','review_days','note','confirmed_official_sources','confirmed_exact_wording'}
+        or type(evidence['reference_ids']) is not list):
         raise ValueError('Use an exact evidence review')
     return IntakeEmailGenerationRequest(**(value|{'evidence':SourceEvidenceReview(**(evidence|{'reference_ids':tuple(evidence['reference_ids'])}))}))
