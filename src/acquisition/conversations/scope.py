@@ -158,7 +158,7 @@ def sequence_language(content):
     return bool(re.search(r'\b(?:multichannel|multi.channel|e-?mails?|human calls?|call scripts?|phone calls?)\b',content,re.I))
 
 
-ADVERTISING_TERMS = r'you\s*tube|advertising|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?'
+ADVERTISING_TERMS = r'(?:paid\s+)?advertising|you\s*tube|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?'
 
 
 def _advertising_excluded(content, start):
@@ -168,7 +168,7 @@ def _advertising_excluded(content, start):
     prefix = re.sub(r'\b(?:' + ADVERTISING_TERMS + r')(?:\s+campaigns?)?\s*(?:,|\bor\b|\band\b)\s*', '', prefix, flags=re.I)
     return bool(re.search(
         r"\b(?:do not|don't|don’t|never|without|avoid|exclude|no)\s+"
-        r'(?:(?:run|use|launch|start|buy|purchase|create|prepare|enable|include|plan|deploy|conduct|perform)\s+)?'
+        r'(?:(?:run|running|use|using|launch|launching|start|buy|buying|purchase|create|prepare|enable|include|plan|deploy|conduct|perform)\s+)?'
         r'(?:(?:any|a|an|the)\s+)?$', prefix, re.I)) or _negated(content, start)
 
 

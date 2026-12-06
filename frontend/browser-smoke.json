@@ -128,5 +128,15 @@
     "file": "conversational-actions.spec.mjs",
     "title": "rejected advertising follow-up unlocks the composer and preserves direct recovery after reload",
     "protects": "Definitive action rejection clears pending browser state while preserving request identity, original history and ordinary follow-up recovery"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "retirement before approve blocks the open decision and preserves read-only history after reload",
+    "protects": "Retirement revokes new review and acceptance authority while preserving exact historical records and read-only recovery"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "retirement before handoff blocks the open decision and preserves read-only history after reload",
+    "protects": "Retirement revokes new review and acceptance authority while preserving exact historical records and read-only recovery"
   }
 ]

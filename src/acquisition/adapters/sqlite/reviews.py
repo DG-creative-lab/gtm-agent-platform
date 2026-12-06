@@ -20,6 +20,7 @@ from .followups import require_followup
 from .selected_audience import require_selected_audience
 from .simulated_delivery import require_provider_result
 from .database import Database
+from .retired_advertising import retired_run
 from .actors import require_actor
 from .audiences import read_snapshot, write_snapshot
 from .drafts import read_draft, write_draft
@@ -131,7 +132,13 @@ class SqliteReviews:
                 or result["segments"] != brief["segments"]):
             raise Conflict("Campaign does not match its validated conversation proposal")
 
+    @staticmethod
+    def _require_direct_case(db, organization, case):
+        if retired_run(db, organization, case['run_id']):
+            raise Conflict('This conversation contains retired advertising work and is read-only. Start a new chat for direct acquisition.')
+
     def _validate_source(self, db, organization, case, draft_id, bundle):
+        self._require_direct_case(db, organization, case)
         original = db.execute("SELECT inputs FROM tasks WHERE run_id=? ORDER BY position LIMIT 1", (case["run_id"],)).fetchone()
         source_brief = json.loads(original[0]).get("brief",{}) if original else {}
         if source_brief.get("followup_id") and canonical(source_brief) != canonical(bundle[0].manifest["brief"]):
@@ -366,6 +373,7 @@ class SqliteReviews:
             if cached:
                 return cached
             case = self._case(db, organization, case_id)
+            self._require_direct_case(db, organization, case)
             if case["current_subject"] != expected_subject:
                 raise Conflict("Review refers to a superseded subject")
             if db.execute("SELECT 1 FROM simulated_agency_jobs WHERE organization=? AND case_id=?", (organization, case_id)).fetchone():
@@ -502,6 +510,7 @@ class SqliteReviews:
                 if (case_id, expected_subject, actor, request_id) != (claim.inputs["case_id"], claim.inputs["expected_subject"], claim.inputs["actor"], claim.inputs["revision_id"] + ":publish"):
                     raise Conflict("Copy revision publication inputs changed")
             case = self._case(db, organization, case_id)
+            self._require_direct_case(db, organization, case)
             if case["current_subject"] != expected_subject:
                 raise Conflict("A different review subject is current")
             if db.execute("SELECT 1 FROM simulated_agency_jobs WHERE organization=? AND case_id=?", (organization, case_id)).fetchone():
@@ -548,6 +557,7 @@ class SqliteReviews:
     def _authorize_delivery(self, db, organization, case_id, approval_id, actor, now):
         operator = self._actor(db, organization, actor, "operator")
         case = self._case(db, organization, case_id)
+        self._require_direct_case(db, organization, case)
         self._run_ready(db, organization, case)
         proposal = self._subject(db, organization, case["current_subject"])
         authority = self._authority(db, organization)

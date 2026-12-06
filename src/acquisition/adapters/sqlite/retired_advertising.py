@@ -3,6 +3,9 @@
 import json
 
 from acquisition.conversations import advertising_request
+from acquisition.contracts import Conflict, NotFound
+
+from .execution import run_origin
 
 YOUTUBE = """
 CREATE TABLE IF NOT EXISTS youtube_revisions(
@@ -108,7 +111,13 @@ def has_advertising_history(database, organization, conversation):
 
 
 def retired_run(db, organization, run_id):
-    """Use the native execution owner, never a caller-supplied organization."""
-    owner = db.execute('SELECT owner_organization,conversation_id FROM execution_runs '
-                       'WHERE organization=? AND run_id=?', (organization, run_id)).fetchone()
-    return owner is not None and advertising_history_in(db, owner[0], owner[1])
+    """Resolve immutable scoped provenance; the execution index is rebuildable."""
+    if db.execute('SELECT 1 FROM runs WHERE organization=? AND id=?',
+                  (organization, run_id)).fetchone() is None:
+        raise NotFound('Run not found in this organization')
+    indexed = db.execute('SELECT owner_organization,conversation_id,revision FROM execution_runs '
+                         'WHERE organization=? AND run_id=?', (organization, run_id)).fetchone()
+    origin = run_origin(db, organization, run_id)
+    if indexed is not None and tuple(indexed) != origin:
+        raise Conflict('Execution scope differs from the original run admission')
+    return origin is not None and advertising_history_in(db, origin[0], origin[1])

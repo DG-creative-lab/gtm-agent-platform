@@ -192,6 +192,8 @@ class SqliteTasks:
         if not math.isfinite(now):
             raise LeaseLost("Attempt requires a finite clock reading")
         run = scoped_run(connection, claim.organization, claim.run_id)
+        if retired_run(connection, claim.organization, claim.run_id):
+            raise LeaseLost('Retired advertising conversation is read-only')
         verified = verified_required(connection)
         if verified:
             if not fixture_active(connection, claim.organization, claim.run_id):

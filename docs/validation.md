@@ -1,5 +1,20 @@
 # Validation and limits
 
+## Remaining retirement review corrections, 6 December 2026
+
+Review base: `45aa802f6421de3fb5f745adf44dc6d9bb726350`. The remaining findings exposed a rebuildable-index assumption, review commands outside the conversation fence and common modifier/gerund exclusions. The index-loss and exclusion regressions failed against this base. New approval/rejection/refresh effects also reproduced; the historical handoff receipt replay control already passed.
+
+| Invariant | Observable regression boundary |
+| --- | --- |
+| Rebuildable indexes cannot decide retirement | A fresh process leaves a retired fixture-planning task and its events unchanged with either an intact or deleted `execution_runs` row. Original task provenance resolves the scoped conversation; inconsistent indexed ownership fails closed. Ordinary direct work with the same missing index still completes. |
+| Retirement after claim cannot publish a fixture result | A claimed, calculated fixture result cannot settle after scoped advertising history appears, including with a missing index; task state, output and events remain unchanged. |
+| Retired campaigns cannot gain new review or acceptance authority | Existing conversation campaigns reject fresh approval, rejection, refresh and simulated handoff, with unchanged native rows. The review adapter checks inside the decision/publication/acceptance transactions, including direct module-port callers. Current validation reports retirement as a source blocker. |
+| Historical receipts remain inspectable and recoverable | Exact approval and accepted-handoff requests still replay after retirement and restart. A committed handoff with a lost workspace completion acknowledgement reconciles without another native effect. Original receipts/events and exact mailing export remain unchanged. Revocation and suppression retain their separate authority-reducing roles. |
+| Common exclusions remain supported direct work | `Do not run paid advertising` permits ordinary model planning and reopen. Retained `without using advertising` messages do not retire direct work. Modifier/gerund lists are covered alongside affirmative and contrast controls; frozen v1 scope and prompt bytes remain unchanged. |
+| An already-open dialog cannot bypass retirement | Two compiled-browser cases retire the conversation immediately before approval or handoff. The real API rejects, native decisions/events remain unchanged and reload shows retained read-only history. Both cases join the critical browser manifest. |
+
+Required verification is `make test`, `make arch-check`, `make boundary-check BOUNDARY_OUTPUT=.local/evaluations/retirement-review-remaining`, and `BROWSER_SUITE=smoke make interface-check`, plus the focused native/browser checks. Exact final head, commands, outcomes and limitations are retained in that local evidence bundle. The fixtures and transports are authored/offline. This correction does not retire customer data, alter migration history or establish live model/delivery behavior.
+
 ## Retirement review corrections, 6 December 2026
 
 Review base: `d3993962eadcb9359df5a71b13137ba446252339`. All three supplied findings were reproduced before correction: queued generic routing dispatched one authored provider call for a retired conversation; explicit advertising exclusions blocked ordinary postal work; rejected `/actions` requests used the message marker instead of the action recovery contract.
