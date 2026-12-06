@@ -12,6 +12,7 @@ from acquisition.runtime import Claim, LeaseLost, Outcome, TaskSpec
 
 from .database import Database, stored_plan_hash
 from .execution import bind_run, ancestry_pending
+from .retired_advertising import retired_run
 from .admission_guard import binding, has_admission_evidence, verified_required, require_legacy_writer, matches_synthetic_channel
 from .fixture_execution import POLICY as FIXTURE_POLICY, fixture_active, fixture_enabled, fixture_granted
 from .fixture_execution import require_fixture_deadline
@@ -95,6 +96,8 @@ class SqliteTasks:
         return admission_paused(connection,organization,run_id)
 
     def _claim_enabled(self, connection, organization, run_id):
+        if retired_run(connection, organization, run_id):
+            return False
         if verified_required(connection):
             return fixture_active(connection,organization,run_id)
         return not self._admission_paused(connection,organization,run_id)

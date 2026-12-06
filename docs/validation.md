@@ -1,5 +1,23 @@
 # Validation and limits
 
+## Retirement review corrections, 6 December 2026
+
+Review base: `d3993962eadcb9359df5a71b13137ba446252339`. All three supplied findings were reproduced before correction: queued generic routing dispatched one authored provider call for a retired conversation; explicit advertising exclusions blocked ordinary postal work; rejected `/actions` requests used the message marker instead of the action recovery contract.
+
+| Invariant | Regression evidence |
+| --- | --- |
+| Automatic continuations cannot revive retired work | Retired routing remains byte-identical through workspace recovery, scheduling, ordinary worker claim and a fresh Python process; ordinary direct work in the same store still completes |
+| Retirement is rechecked before inference reservation | Retirement between claim and handler dispatch rejects inside the reservation transaction with zero provider requests and zero call reservations; native execution ownership determines organization/conversation scope |
+| Scoped history includes saved follow-up requests | A retired action journal fences work even when the original user-message journal contains only direct acquisition; foreign history with the same public ID cannot block a local request |
+| Explicit exclusions remain compatible direct work | Retirement-specific exclusion handling permits a real £600 UK contractor plan and reopening/follow-up; affirmative requests and contrast clauses remain unsupported; frozen v1 scope resolution and prompt bytes are unchanged |
+| Definitive action rejection unlocks the browser | `/actions` returns its existing `action_not_saved` contract; HTTP and compiled-browser regressions cover recovery from the prior wrong marker, exact original request ID, unchanged native messages/accounting and a subsequent permitted follow-up |
+| Historical conflicts remain uncertain/read-only | The action mapping catches fresh invalid advertising input only; historical retirement still raises an unmarked conflict rather than claiming an old operation never committed |
+
+The worker claim guard reads the native execution owner inside the claim transaction. The inference journal revalidates resolved ownership and retirement inside its reservation transaction, before accepting a cached receipt or reserving a provider call. Workspace scheduling also fences confirmed actions, preparation recovery, revisions and sequences before automatic continuation. Stop controls retain their existing authority.
+
+Verification uses real SQLite, an explicit fresh-process replay and authored/offline gateways. The new browser regression also joins the critical manifest. Required commands are `make test`, `make arch-check`, `make boundary-check`, and `BROWSER_SUITE=smoke make interface-check`, with focused browser checks for rejection and legacy retry. Attributable reports are retained under `.local/evaluations/retirement-review-corrections`; completion results and limitations accompany the review commit. No live model or outbound effects are claimed.
+
+
 ## Direct acquisition source retirement, 5 December 2026
 
 Base: `6bdf118bc69534ca1debd0d39f01f37d567ad9ad`, branch `feature/direct-acquisition-only`. This source change removes the advertising capability, not retained data. Earlier dated YouTube sections below describe their recorded revisions and no longer enumerate supported capabilities.

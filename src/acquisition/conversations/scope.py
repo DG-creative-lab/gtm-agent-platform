@@ -158,13 +158,26 @@ def sequence_language(content):
     return bool(re.search(r'\b(?:multichannel|multi.channel|e-?mails?|human calls?|call scripts?|phone calls?)\b',content,re.I))
 
 
+ADVERTISING_TERMS = r'you\s*tube|advertising|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?'
+
+
+def _advertising_excluded(content, start):
+    # Contrast and sentence boundaries end an exclusion. An excluded list can
+    # carry its negation forward, but "do not cancel advertising" cannot.
+    prefix = re.split(r'[.!?;\n]|\b(?:but|however|yet|instead)\b', content[:start], flags=re.I)[-1]
+    prefix = re.sub(r'\b(?:' + ADVERTISING_TERMS + r')(?:\s+campaigns?)?\s*(?:,|\bor\b|\band\b)\s*', '', prefix, flags=re.I)
+    return bool(re.search(
+        r"\b(?:do not|don't|don’t|never|without|avoid|exclude|no)\s+"
+        r'(?:(?:run|use|launch|start|buy|purchase|create|prepare|enable|include|plan|deploy|conduct|perform)\s+)?'
+        r'(?:(?:any|a|an|the)\s+)?$', prefix, re.I)) or _negated(content, start)
+
+
 def advertising_request(content):
     """Retired request vocabulary, independent of frozen v1 scope serialization."""
     if type(content) is not str:
         return False
-    return any(not _negated(content, match.start()) for match in re.finditer(
-        r'\b(?:you\s*tube|advertising|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?)\b',
-        content, re.I))
+    return any(not _advertising_excluded(content, match.start()) for match in re.finditer(
+        r'\b(?:' + ADVERTISING_TERMS + r')\b', content, re.I))
 
 
 def require_direct_acquisition(messages):

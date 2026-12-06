@@ -11,6 +11,7 @@ from acquisition.reasoning import CallScope, ModelError
 from acquisition.runtime import LeaseLost
 
 from .database import Database
+from .retired_advertising import retired_run
 from .admission_guard import binding, require_channel_run, verified_required
 from .tasks import scoped_run, admission_paused
 from .conversation_provenance import require_current_conversation
@@ -81,6 +82,8 @@ class SqliteCalls:
                 except Conflict:
                     raise ModelError("conversation_changed_before_inference") from None
             bind_run(connection, scope.organization, scope.run_id, historical=True)
+            if retired_run(connection, scope.organization, scope.run_id):
+                raise ModelError('retired_advertising_conversation')
             require_resolved_ancestry(connection,scope.organization,scope.run_id)
             row = connection.execute("SELECT * FROM model_calls WHERE organization=? AND run_id=? AND call_key=?",
                                      (scope.organization, scope.run_id, key)).fetchone()

@@ -486,7 +486,12 @@ class Workspace(WorkspaceViews):
         }
 
     def route_followup(self, conversation_id, request_id, expected_revision, content, allow_model_copy):
-        self._require_direct_conversation(conversation_id, content)
+        try:
+            self._require_direct_conversation(conversation_id, content)
+        except MessageRejectedInvalid as error:
+            # A fresh rejected action uses the action route's definitive marker.
+            # Historical read-only conflicts retain their unmarked contract.
+            raise ActionNotSaved(str(error)) from error
         try:
             postal_transition=postal_request(content) and (
                 any(row['inputs']['revision']==expected_revision for row in self._sequence_rows(conversation_id)))
@@ -677,6 +682,8 @@ class Workspace(WorkspaceViews):
         # A reserved call from the previous executor is uncertain, not a retry.
         app=self._conversation_app()
         for row in app.actions.store.listing('local-conversations'):
+            if self._applications.retired_advertising(row['inputs']['conversation_id']):
+                continue
             run=app.tasks.find_run('local-conversations',row['run_request_id']) if not row['alias'] else None
             if run:
                 generation=self._run_generation(app,'local-conversations',run)
@@ -687,6 +694,8 @@ class Workspace(WorkspaceViews):
         app=self._conversation_app()
         for row in app.actions.store.listing('local-conversations'):
             try:
+                if self._applications.retired_advertising(row['inputs']['conversation_id']):
+                    continue
                 if row['confirmed']:
                     if row['confirmed'].get('kind') == 'typed_action_confirmation':
                         receipt = row['confirmed']
@@ -740,6 +749,7 @@ class Workspace(WorkspaceViews):
         return self.preparation_host.freeze_preparation_plan(organization, conversation_id, request_id, revision, fixture, model_config)
 
     def admit_preparation_plan(self, organization, row):
+        self._require_direct_conversation(row['inputs']['conversation_id'])
         return self.preparation_host.admit_preparation_plan(organization, row)
 
     def preparation_source(self, organization, conversation_id):
@@ -849,9 +859,11 @@ class Workspace(WorkspaceViews):
             self._restore_checkpoint_reviews(receipt)
 
     def step_preparation_plan(self, organization, row):
+        self._require_direct_conversation(row['inputs']['conversation_id'])
         return self.preparation_host.step_preparation_plan(organization, row)
 
     def step_preparation_campaign(self, organization, row, plan):
+        self._require_direct_conversation(row['inputs']['conversation_id'])
         return self.preparation_host.step_preparation_campaign(organization, row, plan)
 
     def preparation_audience_selected(self, organization, row, plan):
@@ -921,11 +933,16 @@ class Workspace(WorkspaceViews):
             self.recover_execution()
         self.advance_actions()
         for row in self.preparations.store.listing("local-conversations"):
+            if self._applications.retired_advertising(row['inputs']['conversation_id']):
+                continue
             if row["status"] in ACTIVE_PREPARATION and self.models.matches(row['planning_context'].get('model_config')):
                 self.preparations.step("local-conversations", row["id"])
         self.advance_copy_revisions()
         for journey_id in self.sequence_journeys.store.pending('local-conversations'):
             try:
+                row = self.sequence_journeys.store.get('local-conversations', journey_id)
+                if self._applications.retired_advertising(row['inputs']['conversation_id']):
+                    continue
                 with self._storage_faults.guard():
                     self.sequence_journeys.advance('local-conversations',journey_id)
             except (OSError,NotFound):continue
@@ -973,6 +990,9 @@ class Workspace(WorkspaceViews):
     def recover_copy_revisions(self):
         sessions=self._sessions()
         for session in sessions:
+            conversation_id = session.get('conversation_plan', {}).get('conversation_id')
+            if conversation_id and self._applications.retired_advertising(conversation_id):
+                continue
             if not session["case_id"]:
                 continue
             app, scope = self._app(session), session["organization"]
@@ -983,6 +1003,9 @@ class Workspace(WorkspaceViews):
     def advance_copy_revisions(self):
         sessions=self._sessions()
         for session in sessions:
+            conversation_id = session.get('conversation_plan', {}).get('conversation_id')
+            if conversation_id and self._applications.retired_advertising(conversation_id):
+                continue
             if not session["case_id"]:
                 continue
             app, scope = self._app(session), session["organization"]

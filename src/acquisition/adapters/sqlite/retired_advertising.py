@@ -1,5 +1,7 @@
 """Frozen schema compatibility for retired advertising journals. No execution API."""
 
+import json
+
 from acquisition.conversations import advertising_request
 
 YOUTUBE = """
@@ -80,18 +82,33 @@ def legacy_youtube_preview(db):
 
 
 
+def advertising_history_in(db, organization, conversation):
+    """Inspect current scoped history using the caller's transaction/connection."""
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+    if any(db.execute(
+            'SELECT 1 FROM ' + table + ' WHERE organization=? AND conversation=? LIMIT 1',
+            (organization, conversation)).fetchone() is not None
+            for table in ('youtube_interactions', 'youtube_preparations') if table in tables):
+        return True
+    if 'conversation_messages' in tables and any(advertising_request(row[0]) for row in db.execute(
+            'SELECT content FROM conversation_messages WHERE organization=? AND conversation_id=?',
+            (organization, conversation))):
+        return True
+    # Routing follow-ups have their own immutable journal, not user-message rows.
+    return 'conversation_actions' in tables and any(
+        advertising_request(json.loads(row[0])['inputs']['content']) for row in db.execute(
+            'SELECT payload FROM conversation_actions WHERE organization=? AND conversation_id=?',
+            (organization, conversation)))
+
+
 def has_advertising_history(database, organization, conversation):
     """Only disclose whether this exact scoped conversation must remain read-only."""
     with database.connect() as db:
-        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-        native = any(db.execute(
-            'SELECT 1 FROM ' + table + ' WHERE organization=? AND conversation=? LIMIT 1',
-            (organization, conversation)).fetchone() is not None
-            for table in ('youtube_interactions', 'youtube_preparations') if table in tables)
-        if native:
-            return True
-        # Legacy CLI messages can predate the native advertising journal. They
-        # must not be reinterpreted by a generic follow-up as outreach.
-        return 'conversation_messages' in tables and any(advertising_request(row[0]) for row in db.execute(
-            'SELECT content FROM conversation_messages WHERE organization=? AND conversation_id=?',
-            (organization, conversation)))
+        return advertising_history_in(db, organization, conversation)
+
+
+def retired_run(db, organization, run_id):
+    """Use the native execution owner, never a caller-supplied organization."""
+    owner = db.execute('SELECT owner_organization,conversation_id FROM execution_runs '
+                       'WHERE organization=? AND run_id=?', (organization, run_id)).fetchone()
+    return owner is not None and advertising_history_in(db, owner[0], owner[1])

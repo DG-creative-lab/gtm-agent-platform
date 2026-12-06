@@ -366,8 +366,9 @@ class WorkspaceHttpTests(unittest.TestCase):
                 payload = {'request_id':uuid4().hex,'expected_revision':0,'content':content}
                 if suffix == 'actions':payload['allow_model_copy']=False
                 code, body, _ = self.request('/api/conversations/'+cid+'/'+suffix,payload)
-                self.assertEqual(code,400,body)
-                self.assertTrue(json.loads(body)['message_not_saved'])
+                self.assertEqual(code,409 if suffix == 'actions' else 400,body)
+                marker = 'action_not_saved' if suffix == 'actions' else 'message_not_saved'
+                self.assertTrue(json.loads(body)[marker])
         view = json.loads(self.request('/api/conversations/'+cid)[1])
         self.assertEqual(view['revision'],0)
         self.assertEqual(view['messages'],[])

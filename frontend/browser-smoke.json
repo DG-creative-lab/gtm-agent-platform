@@ -123,5 +123,10 @@
     "file": "intake-workspace.spec.mjs",
     "title": "direct acquisition shell rejects advertising and reopens its retained history read-only",
     "protects": "Unsupported advertising cannot become outreach; retained history and dismissed legacy browser intents preserve native records"
+  },
+  {
+    "file": "conversational-actions.spec.mjs",
+    "title": "rejected advertising follow-up unlocks the composer and preserves direct recovery after reload",
+    "protects": "Definitive action rejection clears pending browser state while preserving request identity, original history and ordinary follow-up recovery"
   }
 ]

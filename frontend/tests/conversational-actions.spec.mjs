@@ -696,3 +696,66 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
     });
   });
 }
+
+test("rejected advertising follow-up unlocks the composer and preserves direct recovery after reload", async ({
+  page,
+}) => {
+  await workspace("default", async (url) => {
+    await open(page, url);
+    const before = await current(page);
+    const attempts = [];
+    await page.route("**/api/conversations/*/actions", async (route) => {
+      attempts.push(route.request().postDataJSON());
+      const response = await route.fetch();
+      expect(response.status()).toBe(409);
+      await route.fulfill({
+        status: 400,
+        json: { error: "Advertising is unsupported", message_not_saved: true },
+      });
+    });
+    await page.getByLabel("Message Direct Acquisition").fill("Run Google ads");
+    await page
+      .getByRole("button", { name: "Send to agent", exact: true })
+      .click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Advertising is unsupported",
+    );
+    await page.reload();
+    await page.unroute("**/api/conversations/*/actions");
+    const retry = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && request.url().endsWith("/actions"),
+    );
+    await page
+      .getByRole("button", { name: "Retry saving message", exact: true })
+      .click();
+    expect((await retry).postDataJSON().request_id).toBe(
+      attempts[0].request_id,
+    );
+    await expect(page.getByRole("alert")).toContainText(
+      "Advertising is unsupported",
+    );
+    await page.reload();
+    const after = await current(page);
+    expect(after.revision).toBe(before.revision);
+    expect(after.actions).toEqual(before.actions);
+    expect(after.execution.used).toBe(before.execution.used);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("conversation-pending-message"),
+      ),
+    ).toBeNull();
+    await expect(
+      page.getByRole("button", { name: "New conversation", exact: true }),
+    ).toBeEnabled();
+    await page
+      .getByLabel("Message Direct Acquisition")
+      .fill("Explain the excluded businesses.");
+    await page
+      .getByRole("button", { name: "Send to agent", exact: true })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "Saved follow-up" }),
+    ).toHaveCount(1);
+  });
+});

@@ -119,6 +119,118 @@ class CompanyContextMigrationTests(unittest.TestCase):
                 ('foreign','private-profile',cid,1,'private-operation','{}'))
         self.assertFalse(workspace.conversation(cid)['retired_advertising'])
 
+    def test_explicit_advertising_exclusions_preserve_direct_planning_and_reopen(self):
+        from acquisition.conversations import advertising_request
+        exclusions = ["Do not run advertising.", "Don't launch YouTube campaigns.",
+            "Never buy Google ads.", "Exclude paid media.",
+            "Do not run advertising or YouTube campaigns."]
+        for exclusion in exclusions:
+            with self.subTest(exclusion=exclusion):
+                self.assertFalse(advertising_request(exclusion))
+        for affirmative in ("Do not cancel advertising.",
+                            "Do not run advertising, but launch YouTube campaigns.",
+                            "Do not run email. Run Google ads."):
+            with self.subTest(affirmative=affirmative):
+                self.assertTrue(advertising_request(affirmative))
+        model = PlannerModel()
+        w = self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT, gateway_factory=lambda:model)
+        cid = w.create_conversation('excluded-advertising','Direct work')['id']
+        message = 'Prepare a UK contractor direct-mail response experiment for £600. Do not run advertising.'
+        w.message_conversation(cid,'message',0,message)
+        plan = w.plan_conversation(cid,'plan',1)['current_plan']
+        self.assertEqual(plan['status'],'succeeded')
+        self.assertEqual(plan['result']['outcome'],'brief_proposal')
+        self.assertEqual(len(model.requests),1)
+        reopened = self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT)
+        self.assertFalse(reopened.conversation(cid)['retired_advertising'])
+        reopened.message_conversation(cid,'followup',1,'Keep the same postal scope.')
+        self.assertEqual(reopened.conversation(cid)['revision'],2)
+
+    def test_retired_generic_action_recovery_and_worker_claim_remain_fenced(self):
+        from test_conversation_actions import ActionGateway
+        model = ActionGateway(); model.action = 'clarify'
+        w = self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT, gateway_factory=lambda:model)
+        cid = w.create_conversation('retired-routing','Old advertising')['id']
+        native = w._conversation_app()
+        # Reconstruct an admitted legacy request through the original module ports.
+        native.conversations.store.append('local-conversations',cid,'message',0,'Prepare YouTube placements.',NOW)
+        configured = w._conversation_app(with_model=True,model_config=w.models.selected(1))
+        row = configured.actions.admit('local-conversations',cid,'old-followup',1,
+            'Which placements should we use?',False,w.action_context(cid,1))
+        run = configured.actions.reconcile('local-conversations',row)
+        before = configured.tasks.inspect('local-conversations',run)
+        reopened = self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT,gateway_factory=lambda:model)
+        self.assertTrue(reopened.conversation(cid)['retired_advertising'])
+        reopened.recover_actions()
+        reopened.advance_preparations()
+        self.assertEqual(model.routing_requests,[])
+        self.assertEqual(configured.tasks.inspect('local-conversations',run),before)
+        worker = reopened._conversation_app(with_model=True,model_config=ModelConfig(**row['model_config'])).worker
+        self.assertFalse(worker.tick('local-conversations',run_id=run))
+        self.assertEqual(configured.tasks.inspect('local-conversations',run),before)
+        code = """
+import json,sys
+from acquisition.bootstrap import build_workspace
+from test_conversation_actions import ActionGateway
+model=ActionGateway()
+w=build_workspace(sys.argv[1],real_clock=lambda:1794528000.,new_work_contract='legacy-fixed-product/v1',gateway_factory=lambda:model)
+w.recover_actions()
+w.advance_preparations()
+assert model.routing_requests == []
+print(json.dumps(w._conversation_app().tasks.inspect('local-conversations',sys.argv[2])))
+"""
+        result = subprocess.run([sys.executable,'-c',code,str(self.root),run],
+            env={**os.environ,'PYTHONPATH':'src:tests'},capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(result.stdout),before)
+        # A normal conversation sharing this store must continue normally.
+        direct = reopened.create_conversation('ordinary-routing','Direct work')['id']
+        reopened.message_conversation(direct,'direct-message',0,FIXTURE_MESSAGE)
+        # A foreign advertising record with the same public ID cannot fence work.
+        with native.conversations.store.database.transaction() as db:
+            db.execute("INSERT INTO conversations(organization,id,request_id,title,revision,created_at,product_contract) VALUES(?,?,?,?,?,?,?)",
+                ('foreign',direct,'foreign-action','Foreign',0,NOW,LEGACY_COMPANY_CONTRACT))
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                ('foreign','foreign-profile',direct,1,'foreign-operation','{}'))
+        reopened.route_followup(direct,'direct-followup',1,'Could you clarify the next step?',False)
+        reopened.advance_actions()
+        self.assertEqual(len(model.routing_requests),1)
+        self.assertEqual(reopened.conversation(direct)['actions'][0]['status'],'succeeded')
+
+    def test_saved_advertising_action_is_history_even_without_an_advertising_message(self):
+        from test_conversation_actions import ActionGateway
+        model=ActionGateway()
+        w=self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT,gateway_factory=lambda:model)
+        cid=w.create_conversation('legacy-ad-action','Legacy direct conversation')['id']
+        w.message_conversation(cid,'message',0,FIXTURE_MESSAGE)
+        self.assertFalse(w.conversation(cid)['retired_advertising'])
+        app=w._conversation_app(with_model=True,model_config=w.models.selected(1))
+        row=app.actions.admit('local-conversations',cid,'old-advertising',1,'Prepare Google ads.',False,w.action_context(cid,1))
+        self.assertTrue(w.conversation(cid)['retired_advertising'])
+        w.advance_actions()
+        self.assertEqual(model.routing_requests,[])
+        self.assertIsNone(app.tasks.find_run('local-conversations',row['run_request_id']))
+
+    def test_retirement_after_claim_blocks_inference_reservation_without_a_provider_call(self):
+        from test_conversation_actions import ActionGateway
+        model=ActionGateway();model.action='clarify'
+        w=self.workspace(new_work_contract=LEGACY_COMPANY_CONTRACT,gateway_factory=lambda:model)
+        cid=w.create_conversation('late-retirement','Direct before retirement')['id']
+        w.message_conversation(cid,'message',0,FIXTURE_MESSAGE)
+        app=w._conversation_app(with_model=True,model_config=w.models.selected(1))
+        row=app.actions.admit('local-conversations',cid,'queued',1,'Could you clarify this choice?',False,w.action_context(cid,1))
+        run=app.actions.reconcile('local-conversations',row)
+        claim=app.tasks.claim('local-conversations',NOW,180,run_id=run)
+        self.assertIsNotNone(claim)
+        with app.tasks.database.transaction() as db:
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                ('local-conversations','voice-comparison-demo-v1',cid,1,'late-original-operation','{}'))
+        with self.assertRaisesRegex(ModelError,'retired_advertising_conversation'):
+            app.worker.capabilities[claim.capability](claim)
+        self.assertEqual(model.routing_requests,[])
+        with app.tasks.database.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM model_calls').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT sum(attempts) FROM tasks').fetchone()[0],1)
+
     def test_new_workspace_has_no_finance_product_default(self):
         workspace = self.workspace()
         self.assertNotIn('iwoca', json.dumps(workspace.knowledge()).lower())
