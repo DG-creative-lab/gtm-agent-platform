@@ -179,6 +179,17 @@ class CIToolTests(unittest.TestCase):
                 self.assertTrue(selected['frontend'])
                 self.assertEqual(selected['suite'], 'full')
 
+        # A removed named test must not break the scope job before workers start.
+        workflow = Path('.github/workflows/ci.yml').read_text()
+        commands = re.findall(r'python3 -m unittest ([A-Za-z0-9_. ]+)\n', workflow)
+        self.assertTrue(commands, 'CI must exercise its selection contract before workers')
+        for command in commands:
+            with self.subTest(workflow_command=command):
+                loader = unittest.TestLoader()
+                suite = loader.loadTestsFromNames(command.split())
+                self.assertFalse(loader.errors, loader.errors)
+                self.assertGreater(suite.countTestCases(), 0)
+
     def test_focused_components_bind_consumers_and_shared_changes_force_full(self):
         ci = select_checks('pull_request', [], ['.github/workflows/ci.yml'])
         self.assertEqual(set(json.loads(ci['backend_modules'])), {'test_architecture', 'test_ci_tools'})

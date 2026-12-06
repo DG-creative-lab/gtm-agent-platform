@@ -32,7 +32,7 @@ start a run; `full-browser-checks` applies on the next update/reopen.
 `skip-browser-checks` is retired. There is no advertising leaf exemption.
 
 Architecture runs in the scope job when native checks are selected. The CI
-consumer guard runs when either executable layer is selected, before workers.
+selection contract runs when either executable layer is selected, before workers.
 Native modules stay intact to preserve independent class fixtures. The critical
 manifest runs once; full browsers use two disjoint partitions whose discovery
 is checked against the complete catalogue. Discovery alone is not execution.
