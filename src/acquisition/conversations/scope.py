@@ -167,7 +167,7 @@ def _advertising_excluded(content, start):
     prefix = re.split(r'[.!?;\n]|\b(?:but|however|yet|instead)\b', content[:start], flags=re.I)[-1]
     prefix = re.sub(r'\b(?:' + ADVERTISING_TERMS + r')(?:\s+campaigns?)?\s*(?:,|\bor\b|\band\b)\s*', '', prefix, flags=re.I)
     return bool(re.search(
-        r"\b(?:do not|don't|don’t|never|without|avoid|exclude|no)\s+"
+        r"\b(?:do not|don't|don’t|never|without|avoid|exclude|no|not)\s+"
         r'(?:(?:run|running|use|using|launch|launching|start|buy|buying|purchase|create|prepare|enable|include|plan|deploy|conduct|perform)\s+)?'
         r'(?:(?:any|a|an|the)\s+)?$', prefix, re.I)) or _negated(content, start)
 

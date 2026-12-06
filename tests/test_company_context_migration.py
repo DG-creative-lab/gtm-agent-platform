@@ -125,6 +125,7 @@ class CompanyContextMigrationTests(unittest.TestCase):
             "Never buy Google ads.", "Exclude paid media.",
             "Do not run advertising or YouTube campaigns.",
             "Do not run paid advertising.", "without using advertising",
+            "not using paid advertising", "avoid running paid advertising",
             "without using paid advertising or YouTube campaigns"]
         for exclusion in exclusions:
             with self.subTest(exclusion=exclusion):
@@ -133,7 +134,7 @@ class CompanyContextMigrationTests(unittest.TestCase):
                             "Do not run advertising, but launch YouTube campaigns.",
                             "Do not run email. Run Google ads.",
                             "Do not run paid advertising, but run YouTube campaigns.",
-                            "Continue using paid advertising."):
+                            "Continue using paid advertising.", "not cancelling paid advertising"):
             with self.subTest(affirmative=affirmative):
                 self.assertTrue(advertising_request(affirmative))
         model = PlannerModel()
@@ -318,7 +319,12 @@ print(json.dumps(app.tasks.inspect('one',sys.argv[2])))
                 subject=state['review']['subject']['id']
                 approved=w.action(sid,'approve',{'request_id':'original-approval','subject_id':subject,'reason':'Reviewed exact fixture.'})
                 self.retire_session(w,cid)
-                app=w._app(w._session(sid));before=durable_rows(app)
+                app=w._app(w._session(sid))
+                if action=='handoff':
+                    with app.tasks.database.transaction() as db:
+                        db.execute('DELETE FROM execution_runs WHERE organization=? AND run_id=?',
+                            (w._session(sid)['organization'],w._session(sid)['run_id']))
+                before=durable_rows(app)
                 payload=({'approval_id':approved['review']['approval']['id']} if action=='handoff' else
                          {'subject_id':subject} if action=='refresh' else
                          {'subject_id':subject,'reason':'New decision.'})

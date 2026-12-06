@@ -96,11 +96,12 @@ class SqliteTasks:
         return admission_paused(connection,organization,run_id)
 
     def _claim_enabled(self, connection, organization, run_id):
-        if retired_run(connection, organization, run_id):
-            return False
         if verified_required(connection):
-            return fixture_active(connection,organization,run_id)
-        return not self._admission_paused(connection,organization,run_id)
+            if not fixture_active(connection,organization,run_id):
+                return False
+        elif self._admission_paused(connection,organization,run_id):
+            return False
+        return not retired_run(connection, organization, run_id)
 
     def _legacy_allowed(self, connection, organization, run_id):
         row = connection.execute("""SELECT a.request_hash FROM legacy_task_admissions a
@@ -192,8 +193,6 @@ class SqliteTasks:
         if not math.isfinite(now):
             raise LeaseLost("Attempt requires a finite clock reading")
         run = scoped_run(connection, claim.organization, claim.run_id)
-        if retired_run(connection, claim.organization, claim.run_id):
-            raise LeaseLost('Retired advertising conversation is read-only')
         verified = verified_required(connection)
         if verified:
             if not fixture_active(connection, claim.organization, claim.run_id):
@@ -204,6 +203,8 @@ class SqliteTasks:
             now = max(now, current)
         elif self._admission_paused(connection, claim.organization, claim.run_id):
             raise LeaseLost('Verified admission execution is paused')
+        if retired_run(connection, claim.organization, claim.run_id):
+            raise LeaseLost('Retired advertising conversation is read-only')
         row = connection.execute("SELECT * FROM tasks WHERE id=? AND run_id=?",
                                  (claim.task_id, claim.run_id)).fetchone()
         if (row is None or run["status"] != "running" or row["status"] != "running"

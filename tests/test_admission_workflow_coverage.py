@@ -168,6 +168,20 @@ class WorkflowAdmissionTests(unittest.TestCase):
         self.assertEqual(child.ownership,root.ownership)
         self.assertEqual(child.parent_run_id,parent.run_id)
         self.assert_paused(child)
+        # Retirement uses this canonical owner even though a descendant's brief
+        # does not repeat its conversation fields. It does not reopen paused work.
+        receipt=self.store.find_request(child.organization,child.request_id)
+        from acquisition.adapters.sqlite.retired_advertising import retired_run
+        with self.store.database.transaction() as db:
+            self.assertFalse(retired_run(db,child.organization,receipt.run_id))
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                (child.ownership.organization,'historical',child.ownership.scope_id,1,'old-advertising','{}'))
+            self.assertTrue(retired_run(db,child.organization,receipt.run_id))
+        self.assertIsNone(self.app.tasks.claim(child.organization,self.now,60,run_id=receipt.run_id))
+        with self.store.database.transaction() as db:
+            db.execute('DELETE FROM execution_runs WHERE organization=? AND run_id=?',(child.organization,receipt.run_id))
+            with self.assertRaises(Conflict):retired_run(db,child.organization,receipt.run_id)
+        self.assertIsNone(self.app.tasks.claim(child.organization,self.now,60,run_id=receipt.run_id))
         self.assertEqual(self.count('conversation_execution'),1)
         with self.assertRaises(Conflict):self.stage('standalone-campaign',
             {'snapshot_id':refs['snapshot_id'],'brief':asdict(Brief(root.source_id))},'erase',scope=scope)

@@ -117,7 +117,13 @@ def retired_run(db, organization, run_id):
         raise NotFound('Run not found in this organization')
     indexed = db.execute('SELECT owner_organization,conversation_id,revision FROM execution_runs '
                          'WHERE organization=? AND run_id=?', (organization, run_id)).fetchone()
-    origin = run_origin(db, organization, run_id)
+    from .admission_guard import binding
+    intent = binding(db, organization, run_id)
+    if intent is None:
+        origin = run_origin(db, organization, run_id)
+    else:
+        owner = intent.ownership
+        origin = (owner.organization, owner.scope_id, owner.revision) if owner.kind == 'conversation' else None
     if indexed is not None and tuple(indexed) != origin:
         raise Conflict('Execution scope differs from the original run admission')
     return origin is not None and advertising_history_in(db, origin[0], origin[1])
