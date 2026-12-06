@@ -1,121 +1,63 @@
 # CI gate audit
 
-## Current cadence, 30 November 2026
+## Current contract
 
-CI validates ready pull requests once per update. Draft updates start no runner
-jobs. Marking a PR ready starts validation; converting it back to a draft cancels
-an active run. Manual dispatch can validate a branch while it is still a draft.
-Main pushes retain the complete integration gate. Superseded automatic PR/main
-runs are cancelled; explicit manual audits have a separate concurrency group.
-Manual dispatch runs full validation; select `mutations` to run only the mutation
-audit. No recurring full-suite schedule is added. Full main validation checks the
-combined tree after merge; selected PR checks provide faster feedback before it.
-Manual full validation remains available before release or on any branch.
-CI uses Python 3.14, the declared project minimum; other versions are not checked.
+The executable owners are [the workflow](../.github/workflows/ci.yml),
+[change selection](../scripts/browser_ci_scope.py),
+[native partitions](../scripts/run_backend_shard.py) and
+[the critical browser manifest](../frontend/browser-smoke.json).
+Use their discovered identities rather than copying a transient suite count.
+The advertising component profile was removed with PR #160.
 
-Billing verification established that this repository is public and uses standard
-Ubuntu runners. Their compute is free under [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage).
-These changes improve feedback time and conserve runner work. They do not reduce
-private-repository compute allowance usage. That distinction is why the current
-policy retains full main integration coverage.
+Ready pull requests validate on update. Draft updates start no jobs; marking a
+PR ready starts validation and converting it to draft cancels the active run.
+Main pushes and ordinary manual dispatch run both complete layers. Manual
+`mutations` dispatch runs only the mutation audit. Superseded automatic runs
+are cancelled; manual audits have their own concurrency group. Python 3.14
+is the checked version. These settings do not establish public pilot readiness.
 
-| Check | Protection | Current decision |
+| Changed inputs on a ready PR | Native checks | Browser checks |
 | --- | --- | --- |
-| Backend on Python 3.14 | Domain rules, real scoped SQLite, restarts, replay, approval, final authority, budgets and learning | Use one runner for reviewed component profiles: CI tooling runs its selector/sharding and architecture tests; offline YouTube leaves run their native consumers, HTTP/storage conformance and architecture/CI tests. Other backend, shared and unknown changes run the complete suite in four partitions. Skip for frontend-only and docs-only PRs. |
-| Architecture | Module boundaries, public contracts and cycles | Run once in the scope job, before heavy workers are admitted. |
-| Mutation catalogue | Whether regressions detect deliberately damaged implementations | Explicit manual audit for approval, isolation, lease or replay changes and before release. Its target regressions still execute in the backend suite. No automatic paid/live-provider checks. |
-| Frontend build/types and formatting | Broken client imports, assets, types and inconsistent source | Run with selected interface checks. Skip for documentation-only changes. |
-| Browser portfolio | Displayed subjects, exact decisions, reloads and lost responses against the real loopback API | Critical contract for backend-only Python, tests and tooling changes. Full for frontend, config/dependency, browser harness, CI tooling or unclassified changes. No Chromium for reviewed offline YouTube leaf-only or documentation-only changes. |
-| Browser catalogue | Smoke membership and complete, disjoint full partitions | Keep with interface checks. Discovery does not prove test execution. |
-| Timing and failure evidence | Diagnosis and shard estimates | Retain non-blocking uploads. |
-| Integrated evidence bundle | Authoritative history through crashes, rebuilds and replay | Existing backend regressions remain; run `make boundary-check` on demand for integrated recovery or architecture changes. |
-| Final `CI` check | No selected job may fail, be cancelled or disappear behind a skip | Run for ready PRs, main pushes and explicit dispatches. Accept skips only when selection explicitly excludes that layer; reject missing/invalid selection. Use this check if branch protection is enabled. |
+| Root README/AGENTS and Markdown in `docs/`, excluding `docs/evaluations/` | No native runner | None |
+| Frontend only | No native runner | Full build/types/formatting and browser portfolio |
+| CI workflow, selector, shard runner or their tests only | Whole CI-tool and architecture modules in one partition | Full |
+| Backend Python, tests or tooling | Complete native suite in four partitions | Critical manifest |
+| Frontend/configuration/dependencies, browser harness, CI tools mixed with other executable inputs, or unclassified inputs | Complete native suite when non-frontend inputs are present | Full |
+| Main, manual full validation, explicit `full-browser-checks` or unavailable diff | Complete native suite in four partitions | Full |
 
-Documentation exemptions cover root README/AGENTS and Markdown under `docs/`,
-except retained evaluation evidence. Unknown files, evidence artifacts and
-unavailable diffs select full coverage. Git supplies the complete diff and both
-ends of renames, avoiding hosted path-filter limits. Changes to tests and tooling
-still execute their backend tests; known browser helpers force full Chromium.
+The selector reads the complete Git diff, including both ends of renames.
+Adding a shared path cannot downgrade a CI-tool change's full-browser obligation.
+Unknown/evidence files fail toward broader coverage. Label edits alone do not
+start a run; `full-browser-checks` applies on the next update/reopen.
+`skip-browser-checks` is retired. There is no advertising leaf exemption.
 
-The `full-browser-checks` label forces both complete layers on the next PR update
-or reopen. Label edits alone no longer rerun CI or cancel an active check.
-`skip-browser-checks` is retired. Automatic selection preserves required browser
-coverage for changed client tests and harnesses. Backend Python changes retain
-their native enforcement tests and the critical browser contract.
-Smoke coverage creates only one interface runner; full coverage creates two.
-New pushes cancel superseded runs of the same PR or main branch.
-Backend/interface jobs time out after 20 minutes; mutation partitions after 30 minutes.
+Architecture runs in the scope job when native checks are selected. The CI
+consumer guard runs when either executable layer is selected, before workers.
+Native modules stay intact to preserve independent class fixtures. The critical
+manifest runs once; full browsers use two disjoint partitions whose discovery
+is checked against the complete catalogue. Discovery alone is not execution.
+The selected native/browser matrices fail fast, so a failed run proves only its
+reported partial execution. Local `make test` retains complete diagnostics.
+The final `CI` job accepts only successful selected layers and explicit expected
+skips. Backend/browser jobs have 20-minute limits; mutation jobs have 30 minutes.
 
-No application test, assertion or mutation was deleted. Focused profiles use
-exact file allowlists in `scripts/browser_ci_scope.py`, with explicit consumer
-modules. Successful validation executes every test in selected modules. Any
-additional executable path outside the allowlists restores broad selection.
-Bootstrap, public interfaces, schema, runtime and HTTP force complete native
-coverage with critical browsers. Unclassified inputs force both full layers.
-Mixed known profiles take the union of native consumers and the stricter browser decision. Explicit full
-validation still overrides all component selection.
+## Local verification and cost discipline
 
-A component's full-browser requirement survives mixed inputs that invalidate its
-focused native profile. For example, changing the backend shard runner together
-with HTTP application code requires all four native partitions and both full
-browser partitions. Adding another changed path cannot downgrade that CI-tool
-requirement to critical browsers.
+`make test` and `make arch-check` remain the native gates. `make interface-check`
+runs the full browser portfolio by default; `BROWSER_SUITE=smoke` explicitly
+selects the critical contract. `make boundary-check` retains attributable offline
+recovery evidence for integrated recovery/architecture changes. `make journey-check`
+rehearses the offline product journey with its own browser/native oracles.
+Inspect command bodies before invoking remote conformance or packaging tools;
+none of these checks authorizes deployment or external effects.
 
-### Native enforcement and browser integration
-
-The critical contract in `frontend/browser-smoke.json` contains 25 existing
-cases. It retains the original 12 journeys and adds stale approval/feedback
-subjects, all four open-handoff invalidations, committed acceptance recovery,
-missing consent, consent across a changed revision, uncertain paid-call recovery,
-exact YouTube and email exports, and recorded-outcome evidence. The browser
-catalogue verifies actual discovery against that contract and complete,
-non-overlapping full partitions. No test body or assertion is removed.
-
-For backend-only PRs outside the reviewed offline component, all native tests
-still execute. In particular `test_workspace` retains real HTTP Host/token/Origin
-and credential checks; `test_reviews` retains scope, expiry, tampering and atomic
-acceptance; `test_sequence_reviews` retains reviewer generation, source/evidence
-expiry and commit rollback; and `test_sequence_journeys` retains independent
-account stops, uncertain-call accounting, replay and restart behavior.
-
-Native and browser assertions can share a business outcome while protecting
-different boundaries. The long sequence completion/reply browser journeys and
-full desktop/mobile journeys still verify unique UI wiring. They run for client
-or harness changes, on main and on explicit full validation. Backend-only PRs
-defer those wider UI scenarios, while retaining their native authority checks
-and critical UI binding/recovery checks. This is a cadence reduction, not a claim
-that Python proves every browser interaction. See [timing evidence](ci-performance.md).
-
-The continuous-preparation progress test holds its fake provider until the
-browser observes the running step. It then releases copy generation and waits
-for real SQLite preparation to finish. This replaces a transient timing
-assumption; no approval, consent, call-count or duplicate-effect assertion is
-removed. Its bounded completion wait is not a product latency guarantee.
-
-The offline YouTube profile covers internal recommendation, allocation, ranking
-evaluation and generated-sample measurement leaves. These are separately composed
-and are not installed in workspace/chat workers. It retains core YouTube flow,
-workspace HTTP, real local/remote-wire storage, source-frozen ranking, measurement,
-architecture and CI tests. An independent consumer check flags new native imports,
-factory wiring, internal capability attributes, literal lookups and browser references
-outside the selected boundary. This is a bounded direct-reference audit, not
-arbitrary dynamic dependency analysis. New exposure requires reviewing the map;
-unsupported reflection must not be used to bypass the architecture contract.
-
-The consumer check also runs in the existing scope job before worker admission.
-A failure there prevents both heavy matrices from starting. It remains in the
-native suite for direct local execution; no additional runner job is introduced.
-One focused native runner replaces four runners and avoids repeated fixtures.
-CI stops a native runner at its first failure and cancels sibling native jobs;
-browser commands stop on the first failure and cancel sibling browser jobs.
-Independent native and browser matrices can still overlap until their own result
-fails. Local `make test` retains complete diagnostics, and explicit mutation audits
-retain their full diagnostic portfolio. See [measured cost](ci-performance.md) and the
-[invariant ledger](validation.md). Live model quality and real delivery remain
-separate, opt-in verification.
-
-Main has no classic branch protection or repository rulesets as inspected on
-29 November 2026. This change does not enable them or alter account budgets.
+Keep tests that detect distinct scope, approval, timing, rollback, uncertainty
+and restart failures. Similar native/browser scenarios protect different readers
+and commit boundaries. Reduce repeated setup only with isolated stores and
+preserved oracles. Timings, class-fixture costs and partition estimates belong
+in [CI performance evidence](ci-performance.md); they are not current coverage
+counts, universal latency claims or an instruction to delete slow safeguards.
+Live model quality and real delivery require separate executed evidence.
 
 ## Historical decisions
 
