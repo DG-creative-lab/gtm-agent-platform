@@ -56,13 +56,16 @@ def screen_messages(content):
         {'role':'user','content':canonical({'candidate_hash':digest(content['rows']),'rendered':content['rows'],
             'product_facts':content['context']['product_facts']})}]
 
-def generated_batch(base,proposal,screen,config):
+def frozen_intake_screen(content,contract):
+    return [contract['screen_system'],screen_messages(content)[1]]
+
+def generated_batch(base,proposal,screen,config,contract):
     content=proposed_content(base,proposal)
     result=validate_channel_screen(channel_arguments(screen,'record_channel_screen'),content['rows'])
     content|={'semantic_screen':result,'screen_status':'passed_advisory_not_approval','model_calls':2,'approval':'not_granted'}
     value={k:v for k,v in base.items() if k!='id'}
     value|={'schema':'intake-email-batch/v3','content':content,'generation':{'schema':'intake-email-generation/v3',
-        'source_id':base['id'],'model_config':config,'proposal_receipt_hash':digest(proposal),'screen_receipt_hash':digest(screen),
+        'source_id':base['id'],'model_config':config,'prompt_contract_hash':digest(contract),'proposal_receipt_hash':digest(proposal),'screen_receipt_hash':digest(screen),
         'quality_evidence':'not_independently_evaluated','verification':'operator_attested_sources_not_independently_verified'}}
     return value|{'id':'intake_email_batch_'+digest(value)}
 

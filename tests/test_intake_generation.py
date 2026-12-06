@@ -238,6 +238,16 @@ app.email_generation.resume('one','generated')
         self.assertFalse(paused.email_generation.not_admitted('one','different'))
         self.assertEqual(len(self.gateway.requests),2)
 
+    def test_admitted_prompt_and_tools_survive_later_builder_changes(self):
+        stage=self.admit();contract=stage['prompt_contract']
+        with patch('acquisition.adapters.sqlite.intake_generation.generation_messages',side_effect=AssertionError('Do not rebuild the admitted prompt')):
+            result=self.app.email_generation.resume('one','generated')
+        self.assertEqual(result['status'],'completed')
+        self.assertEqual(self.gateway.requests[0],contract['proposal'])
+        self.assertEqual(self.gateway.requests[1]['messages'][0],contract['screen_system'])
+        self.assertEqual(self.gateway.requests[1]['tools'],[contract['screen_tool']])
+        self.assertEqual(self.view('generated')['batch']['generation']['prompt_contract_hash'],digest(contract))
+
 
 class IntakeGenerationHttpTests(unittest.TestCase):
     import test_workspace as workspace_module

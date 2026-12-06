@@ -117,7 +117,7 @@ cannot authorize its execution. Real contact sources, hosted intake generation a
 Select **Generate framing with the connected model, at most two requests** in the
 existing evidence form, review the exact selected sources and explicitly confirm
 generation. The saved company/brief revisions, context fingerprint, source review,
-model settings, versioned prompts and limits bind the original admission. The
+model settings, complete proposal envelope, screening instruction/tool contract and limits bind the original admission. Recovery uses the stored prompt and tool definitions. The
 model receives selected facts and requirements as data. It can propose only
 bounded plain subject/opening/question fields and selected fact IDs for every
 fictional recipient. Code inserts the exact factual wording, qualification,

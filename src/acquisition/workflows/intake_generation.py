@@ -1,8 +1,7 @@
 """Explicit bounded generation and original-request continuation. Reads never dispatch."""
 from dataclasses import replace
 from acquisition.campaigns import GENERATION_CAPABILITY,IntakeEmailGenerationRequest,IntakeEmailGenerationStore
-from acquisition.creative import (INTAKE_GENERATE,INTAKE_GENERATION_SCREEN,generation_messages,
-    proposed_content,screen_messages,generated_batch)
+from acquisition.creative import proposed_content,frozen_intake_screen,generated_batch
 from acquisition.contracts import Conflict
 from acquisition.reasoning import Inference,CallScope,ModelConfig
 from acquisition.runtime import Outcome,Worker
@@ -31,10 +30,11 @@ class IntakeEmailGeneration:
             def execute(claim):
                 source=self.store.source(claim);base=source['base']
                 scope=CallScope(claim.organization,claim.run_id,claim.task_id,claim.token)
-                proposal=inference.call(scope,stage['id']+':proposal',generation_messages(base),[INTAKE_GENERATE])
+                contract=source['prompt_contract']
+                proposal=inference.call(scope,stage['id']+':proposal',contract['proposal']['messages'],contract['proposal']['tools'])
                 content=proposed_content(base,proposal)
-                screen=inference.call(scope,stage['id']+':screen',screen_messages(content),[INTAKE_GENERATION_SCREEN])
-                batch=generated_batch(base,proposal,screen,config.payload())
+                screen=inference.call(scope,stage['id']+':screen',frozen_intake_screen(content,contract),[contract['screen_tool']])
+                batch=generated_batch(base,proposal,screen,config.payload(),contract)
                 self.store.source(claim)
                 return Outcome('succeeded',{'batch_id':batch['id']})
             Worker(self.tasks,{GENERATION_CAPABILITY:execute},self.clock,lease_seconds=180,

@@ -4,7 +4,7 @@ from datetime import datetime,timezone
 import json
 from acquisition.campaigns import GENERATION_CAPABILITY,generation_request_from,intake_identity
 from acquisition.contracts import canonical,digest,Conflict,NotFound
-from acquisition.creative import generated_batch,generation_messages,proposed_content,screen_messages,INTAKE_GENERATE,INTAKE_GENERATION_SCREEN
+from acquisition.creative import generated_batch,generation_messages,proposed_content,screen_messages,frozen_intake_screen,INTAKE_GENERATE,INTAKE_GENERATION_SCREEN
 from acquisition.reasoning import Inference,ModelConfig
 from acquisition.runtime import TaskSpec
 from .actors import require_actor
@@ -21,7 +21,7 @@ def original_generation(db,org,key):
     stage=json.loads(row['receipt'])
     if (stage['organization']!=org or stage['request_id']!=key or stage['kind']!=KIND
         or stage['id']!='intake_generation_'+digest({k:v for k,v in stage.items() if k!='id'})
-        or canonical(stage['inputs'])!=row['inputs'] or stage['source_id']!=digest({'inputs':stage['inputs'],'base':stage['base']})):raise Conflict('Generation admission integrity failed')
+        or canonical(stage['inputs'])!=row['inputs'] or stage['source_id']!=digest({'inputs':stage['inputs'],'base':stage['base'],'prompt_contract':stage['prompt_contract']})):raise Conflict('Generation admission integrity failed')
     slot=db.execute('SELECT inputs,receipt FROM intake_requests WHERE organization=? AND request_id=?',
         (org,generation_slot(stage['base']['binding']['context_fingerprint']))).fetchone()
     if slot is None or tuple(slot)!=tuple(row):raise Conflict('Original generation context reservation differs')
@@ -58,12 +58,13 @@ def require_generation_call(db,org,run_id,inputs,key,request_hash,now):
     config=ModelConfig(**stage['inputs']['model_config'])
     inference=Inference(None,None,config,lambda:now)
     if key==stage['id']+':proposal':
-        messages=generation_messages(stage['base']);tool=INTAKE_GENERATE
+        envelope=stage['prompt_contract']['proposal']
+        messages=envelope['messages'];tool=envelope['tools'][0]
     elif key==stage['id']+':screen':
         row=db.execute("SELECT status,response FROM model_calls WHERE organization=? AND run_id=? AND call_key=?",
             (org,run_id,stage['id']+':proposal')).fetchone()
         if row is None or row['status']!='recorded':raise Conflict('Screen requires the recorded original proposal')
-        messages=screen_messages(proposed_content(stage['base'],json.loads(row['response'])));tool=INTAKE_GENERATION_SCREEN
+        messages=frozen_intake_screen(proposed_content(stage['base'],json.loads(row['response'])),stage['prompt_contract']);tool=stage['prompt_contract']['screen_tool']
     else:raise Conflict('Generation permits only its original proposal and screen requests')
     if request_hash!=digest(inference.prepare_request(messages,[tool])):
         raise Conflict('Inference differs from the frozen generation prompt, model or limits')
@@ -102,12 +103,14 @@ class SqliteIntakeGeneration:
             if db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',(org,email_key(org,key))).fetchone():
                 raise Conflict('This request identity already owns an email preparation')
             base=self.emails.build(org,actor,key,request,p,now)
-            Inference(None,None,config,self.clock).prepare_request(generation_messages(base),[INTAKE_GENERATE])
-            source_id=digest({'inputs':inputs,'base':base})
+            envelope=Inference(None,None,config,self.clock).prepare_request(generation_messages(base),[INTAKE_GENERATE])
+            contract={'schema':'intake-email-generation-prompts/v3','proposal':envelope,
+                'screen_system':screen_messages(base['content'])[0],'screen_tool':INTAKE_GENERATION_SCREEN}
+            source_id=digest({'inputs':inputs,'base':base,'prompt_contract':contract})
             task_inputs={'workflow_version':KIND,'request_id':key,'admission_id':source_id}
             run_id=insert_run(db,org,generation_key(org,key),[TaskSpec(GENERATION_CAPABILITY,task_inputs,2)],now)
             stage={'kind':KIND,'organization':org,'request_id':key,'source_id':source_id,'inputs':inputs,
-                'base':base,'run_id':run_id,'actor_generation':authority['generation']}
+                'base':base,'run_id':run_id,'actor_generation':authority['generation'],'prompt_contract':contract}
             stage|={'id':'intake_generation_'+digest(stage)}
             for identity in (generation_key(org,key),generation_slot(p['context_fingerprint'])):
                 db.execute('INSERT INTO intake_requests VALUES(?,?,?,?)',(org,identity,canonical(inputs),canonical(stage)))
@@ -129,15 +132,15 @@ class SqliteIntakeGeneration:
         stage=original_generation(db,org,key);base=self.validate_base(db,org,stage)
         config=ModelConfig(**stage['inputs']['model_config']);inference=Inference(None,None,config,self.clock)
         receipts=[]
-        messages=generation_messages(base)
-        for suffix,tool in (('proposal',INTAKE_GENERATE),('screen',INTAKE_GENERATION_SCREEN)):
+        messages=stage['prompt_contract']['proposal']['messages']
+        for suffix,tool in (('proposal',stage['prompt_contract']['proposal']['tools'][0]),('screen',stage['prompt_contract']['screen_tool'])):
             row=db.execute('SELECT * FROM model_calls WHERE organization=? AND run_id=? AND call_key=?',
                 (org,stage['run_id'],stage['id']+':'+suffix)).fetchone()
             if row is None or row['status']!='recorded' or row['request_hash']!=digest(inference.prepare_request(messages,[tool])):
                 raise Conflict('Generation requires exact recorded inference receipts')
             receipts.append(json.loads(row['response']))
-            if suffix=='proposal':messages=screen_messages(proposed_content(base,receipts[0]))
-        batch=generated_batch(base,*receipts,config.payload())
+            if suffix=='proposal':messages=frozen_intake_screen(proposed_content(base,receipts[0]),stage['prompt_contract'])
+        batch=generated_batch(base,*receipts,config.payload(),stage['prompt_contract'])
         task=db.execute('SELECT status,output FROM tasks WHERE run_id=?',(stage['run_id'],)).fetchone()
         if task['status']!='succeeded' or json.loads(task['output'])!={'batch_id':batch['id']}:
             raise Conflict('Generation has no matching successfully settled task result')
