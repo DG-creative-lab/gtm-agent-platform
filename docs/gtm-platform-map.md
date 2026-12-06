@@ -21,4 +21,27 @@ Knowledge, asset identities, model sessions, funding, admissions and recovery re
 
 The direct-acquisition acceptance in issues #60 and #69 to #78 remains distinct: CRM source mapping, authorized sandbox reads, opted-in email, human-call task reconciliation, complete operational outcomes, hosted access and composed release evidence. Existing API/CLI or fake-provider tests do not establish live delivery. #70, #130 and #131 retain their direct-acquisition identity, hosted composition and reviewed-intake acceptance. Shared assets #140/#141 remain useful design work, not prerequisites for reviving advertising.
 
+## Build order after source retirement
+
+1. Complete #131's reviewed-company preparation/export path. Reuse saved intake,
+   reviewed context and v3 grounding; connect explicit bounded generation to the
+   exact proposal, review and export. Prove two distinct company inputs, honest
+   unsupported cases, changed-source handling and original-request recovery.
+   Current fictional email rendering and authored model tests are foundations,
+   not evidence of arbitrary-company generation quality.
+2. Complete hosted authority under #70 and consume it in #130's React/API
+   composition. Local/test Gateplane access, remote storage and serverless stage
+   continuation do not establish hosted login, queued-work authority or release.
+3. Use #74 for composed preparation/export evidence. Keep real CRM selection
+   (#69), external dispatch (#71), opted-in email (#72), human-call tasks (#73)
+   and the full pilot (#75) as distinct later gates. A preparation milestone
+   does not waive them.
+4. Add #140/#141 asset storage when a direct-acquisition consumer needs versioned
+   files. It is not a dependency for finishing a text proposal or a reason to
+   revive advertising. Commercial learning, portability and model research
+   (#76-#78) require their own operational evidence.
+
+This ordering selects the next implementation boundary, not a provider, live
+activation or infrastructure change. The prior migration issues are historical.
+
 Use [architecture](architecture.md), [product](product.md) and [hosted preparation](hosted-platform-preparation.md) for current contracts. Historical issue discussions and evaluation records remain evidence of their named revisions. They do not authorize the former migration roadmap or any real-world effect.

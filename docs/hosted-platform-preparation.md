@@ -17,4 +17,10 @@ The [Gateplane consumer](tester-access.md) provides opt-in local/test intake and
 - **Assets and exports, #140/#141.** Bind bytes and visibility to exact authorized identities. Use private storage where required; never publish private assets implicitly. [Asset design](creative-asset-storage-design.md) remains proposed work.
 - **Release and operations.** Verify fresh remote sessions, concurrent writes, uncertain commits, failed restores, backup/retention and inspection without re-execution. Record exact source/configuration and evidence modes. Historical hosting probes, prices or free-tier claims are not present account entitlement or a release decision.
 
+For the proposed zero-cost tester mode, retain the original no-spend constraint:
+verify permitted hosting/database allowances and a zero-price model route, impose
+hard resource limits and show capacity exhaustion instead of using a paid fallback.
+A user-funded mode needs its own explicit funding choice and bounded admission;
+a historical free-tier observation establishes no present account entitlement.
+
 Real CRM source mapping, opted-in email and human-call task reconciliation retain their own acceptance under #69 to #78. They are not installed by hosting an offline preparation flow. Advertising/commerce composition, public viewers and ad spending are outside this repository's scope. Data import, live provider tests, provisioning and deployment require separately accepted scope and authorization.

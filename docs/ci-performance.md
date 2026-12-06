@@ -1,9 +1,15 @@
 # CI execution cost
 
+This file retains dated measurements and implementation decisions. The current
+selection contract is [CI gate audit](ci-gate-audit.md), backed by the workflow,
+selector and browser manifest. Earlier counts, advertising profiles, runner
+allocations and account observations below describe their named revisions, not
+today's supported configuration or an open optimization backlog.
+
 ## Backend-only PR browser cost, 30 November 2026
 
-The current policy keeps complete native enforcement on ordinary backend changes
-and runs the 25-case critical browser contract. Frontend, browser fixtures,
+The 30 November policy kept complete native enforcement on ordinary backend changes
+and ran the then-current 25-case critical browser contract. Frontend, browser fixtures,
 configuration/dependencies, CI selection and unclassified inputs retain full
 browsers. Main and explicit full validation retain both complete layers. The
 reviewed offline YouTube and docs-only exclusions remain. No application test is

@@ -58,11 +58,10 @@ live delivery when a model connection is present.
 | Scaling beyond the current topology | [Scaling](scalability.md) |
 
 The [channel expansion plan](channel-expansion-plan.md) retains the original
-Direct acquisition proposal and dated implementation history.
-[Hosting feasibility](hosting-feasibility.md) and the
-[MVP deployment plan](mvp-demo-deployment.md) retain earlier probes and design
-choices. Read them alongside the current hosted preparation and implemented
-storage guides; their older gap lists are not a fresh feature-status inventory.
+direct acquisition proposal and dated implementation history.
+[Hosting feasibility](hosting-feasibility.md) retains a reproducible diagnostic
+probe still used by storage conformance. The [earlier deployment proposal](mvp-demo-deployment.md)
+is a historical pointer; hosted preparation owns current release requirements.
 Research, accepted contracts and fake-provider tests do not establish current
 live account capability or a deployed end-to-end product.
 
@@ -72,9 +71,9 @@ Advertising has been removed from the supported product. [Source retirement and 
 
 [Boundary verification](hexagonal-boundaries.md) explains the finite offline
 recovery corpus. The [CI gate audit](ci-gate-audit.md),
-[CI performance](ci-performance.md) and
-[test-suite performance](test-suite-performance.md) describe gate purpose,
-cadence and measured execution choices.
+[CI performance](ci-performance.md) separates current gate purpose from dated
+measurements. The [earlier test-suite assessment](test-suite-performance.md) is
+retained as history, not a second optimization backlog.
 
 Dated reports under [evaluations](evaluations/) and versioned example artifacts
 are retained evidence. Their commit, environment, fixtures and limitations are

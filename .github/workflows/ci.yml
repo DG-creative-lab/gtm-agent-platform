@@ -41,9 +41,9 @@ jobs:
       - name: Check architecture before test workers
         if: steps.coverage.outputs.backend == 'true'
         run: make arch-check
-      - name: Check component consumers before test workers
+      - name: Check CI selection before test workers
         if: steps.coverage.outputs.backend == 'true' || steps.coverage.outputs.frontend == 'true'
-        run: PYTHONPATH=src:tests python3 -m unittest test_ci_tools.CIToolTests.test_offline_component_does_not_gain_unselected_consumers
+        run: PYTHONPATH=src:tests python3 -m unittest test_ci_tools.CIToolTests.test_ci_layers_skip_only_independent_inputs
   test:
     needs: browser_scope
     if: needs.browser_scope.result == 'success' && needs.browser_scope.outputs.backend == 'true'

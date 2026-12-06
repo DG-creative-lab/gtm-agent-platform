@@ -22,4 +22,4 @@ Source retirement is reversible through Git review; it does not authorize rollba
 
 ## Tracking boundary
 
-The former migration epic #128 and YouTube-specific #133/#134/#144 are historical donor work, not the direct-acquisition build order. Their useful discussion remains; no ambiguous issue is closed or deleted by this patch. #60, #69 to #78, #130/#131 and shared asset #140/#141 retain their independent direct-acquisition acceptance. Human review and merge are required before the source cleanup is accepted.
+The former migration epic #128 and YouTube-specific #133/#134/#144 are historical donor work, not the direct-acquisition build order. Their useful discussion remains; no ambiguous issue is closed or deleted by this patch. #60, #69 to #78, #130/#131 and shared asset #140/#141 retain their independent direct-acquisition acceptance. Source retirement was accepted by merged PR #160 at `c86359c49b1df8355bc2212e3bffe8d7c6d5c3ff`. Current issue state belongs in the tracker; this history does not reopen retired work.

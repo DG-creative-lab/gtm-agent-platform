@@ -1,5 +1,13 @@
 # Validation and limits
 
+## CI entry-point validity after scope retirement
+
+The existing CI-selection regression loads every literal named unittest command
+in the workflow and rejects missing targets. The scope job runs this current
+selection contract before admitting workers. This replaces the retired YouTube
+consumer-test invocation; it changes no application assertion, coverage
+selection or historical evidence. Current cadence belongs in [CI gate audit](ci-gate-audit.md).
+
 ## Remaining retirement review corrections, 6 December 2026
 
 Review base: `45aa802f6421de3fb5f745adf44dc6d9bb726350`. The remaining findings exposed a rebuildable-index assumption, review commands outside the conversation fence and common modifier/gerund exclusions. The index-loss and exclusion regressions failed against this base. New approval/rejection/refresh effects also reproduced; the historical handoff receipt replay control already passed.
