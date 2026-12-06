@@ -33,7 +33,9 @@ start a run; `full-browser-checks` applies on the next update/reopen.
 
 Architecture runs in the scope job when native checks are selected. The CI
 selection contract runs when either executable layer is selected, before workers.
-Native modules stay intact to preserve independent class fixtures. The critical
+Native grouping follows the shard runner: most modules stay intact; explicitly
+measured classes may split by case with isolated fixtures and setup cost charged
+per worker. Discovery checks retain every test identity exactly once. The critical
 manifest runs once; full browsers use two disjoint partitions whose discovery
 is checked against the complete catalogue. Discovery alone is not execution.
 The selected native/browser matrices fail fast, so a failed run proves only its
