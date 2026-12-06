@@ -46,8 +46,7 @@ For frontend development, keep `make workspace` running and use `pnpm --dir fron
 
 New local conversations use [company-context/v2](company-context-migration.md).
 **New campaign** opens **Company & brief**. Knowledge has no globally selected
-company fact pack. The offline starter is the fictional Fielddesk v2 sequence;
-the authored YouTube draft remains separate. A generic request without a saved
+company fact pack. The offline starter is the fictional Fielddesk v2 sequence. Advertising is retired; saved advertising conversations reopen read-only. A generic request without a saved
 company source cannot enter the fixed financial-product planner. Unsupported
 work requires clarification or a supported channel, not a substituted company.
 

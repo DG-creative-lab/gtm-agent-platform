@@ -114,10 +114,7 @@ Partial or modified preview shapes fail closed. Historical read-only preview
 inspection does not migrate. The unpublished YouTube schema-25 compatibility
 path remains available; both migrations roll back together on failure.
 
-The native authored YouTube flow and reviewed intake coexist in the same store,
-but an intake review grants no YouTube preparation or approval permission.
-Arbitrary company inputs are not substituted into the installed authored
-examples. No edits are made to the separate YouTube worktree.
+Retired advertising journals and reviewed intake retain their original store identities. Advertising source and execution are removed; historical conversations reopen read-only under the [retirement contract](youtube-migration-plan.md). An intake review grants no authority over those records. Arbitrary company inputs are not substituted into installed authored examples.
 
 ## Acceptance and evidence boundary
 

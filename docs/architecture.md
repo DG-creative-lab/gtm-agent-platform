@@ -1,11 +1,8 @@
 # Architecture
 
-GTM Agent Platform is one deployable Python modular monolith with a React presentation client. Business modules own their rules and expose narrow public contracts. Application services depend on ports; storage, filesystem, synthetic data and OpenRouter adapters implement those ports. `bootstrap.py` is the composition root. The [product overview](product.md) separates installed capabilities from the intended hosted product.
+Direct Acquisition Agent is one deployable Python modular monolith with a React presentation client. Business modules own their rules and expose narrow public contracts. Application services depend on ports; storage, filesystem, synthetic data and OpenRouter adapters implement those ports. `bootstrap.py` is the composition root. The [product overview](product.md) separates installed capabilities from the intended hosted product.
 
-The [go-to-market platform map](gtm-platform-map.md) defines the agreed future
-product-area taxonomy, native channel ownership, shared-service boundaries and
-channel access requirements. It does not move packages or install commerce
-capabilities. `acquisition` remains the current Python namespace; the module
+The [direct acquisition map](gtm-platform-map.md) defines current ownership. Advertising is retired; [donor history](youtube-migration-plan.md) preserves the former integration. `acquisition` remains the current Python namespace; the module
 responsibilities below describe installed code.
 
 The custom runtime persists tasks and schedules explicit workflow steps. Models reason within bounded planning, copy and explicitly composed evaluation paths; some channel paths use authored fixtures. Code owns population policy, budget calculations, task state, artifact identity, approval and counted outcomes. This keeps model behavior replaceable without moving authority into prompts or browser state.
@@ -50,57 +47,6 @@ The [local checkpoint adapter](workspace-checkpoints.md) uses the same root lock
 
 ## Module ownership
 
-The [YouTube measurement foundation](youtube-measurement.md) keeps task, reward,
-cohort and missing-outcome policy in `youtube`. Narrow ports separate native
-transactional storage from the fake task provider and bounded output verifier.
-The SQLite adapter uses disjoint immutable YouTube journal records; schema 28
-and old requests remain unchanged. Bootstrap explicitly composes this private
-local rehearsal. Workspace HTTP routes, model tools and ordinary workers gain
-no observation or generation capability. No shared/postal learner consumes its
-rehearsal counts. First snapshots respect ingestion grace; late results require
-an explicit immutable correction. Read-only reconciliation cannot resubmit jobs.
-
-The first [offline contextual benchmark](youtube-contextual-benchmark.md) adds
-a YouTube-owned read-only recommendation service and pure allocation/evidence
-rules. Bootstrap injects bundled candidate data and optional authored ranking
-receipts through narrow ports. It changes no schema, runtime, live model serving
-or provider authority. Its synthetic response support remains separate from
-instruction experiments and real participant evidence.
-
-The opt-in contextual model evaluator is composed separately by
-`build_youtube_ranking_evaluation`. It uses the existing runtime and inference
-journal in a dedicated local evaluation store, with exact saved requests and
-independent grading before task commit. Workspace workers do not install this
-evaluation capability. Recorded ranking proposals enter the existing YouTube
-recommendation port; core allocation policy and provider/spending authority
-remain unchanged. Only named Decimal value imports are added to the static
-architecture whitelist; temporary dependency exceptions remain empty.
-
-Evaluation plan/report v3 checks source identity inside each leased case and
-records a final source-validation task after the paid cases. The runtime saves
-source-instability failure codes and the successful validation receipt. Report
-completion and aggregate grades require that saved verdict. Inspection never
-derives past execution validity from a restored checkout. No runtime schema or
-production capability registration changes are needed for this evaluation gate.
-The evaluation's first-attempt recovery policy fences reclaimed cases and
-final validation before effects. A lease-lost attempt may have observed a
-mismatch without retaining authority to persist its failure. Durable attempt
-counts and saved recovery flags therefore make that interval unverified even
-after source restoration. Provider replies/billing remain inspectable; generic
-inference receipt recovery outside this evaluator is unchanged.
-
-The proposed [contextual targeting feasibility design](targeting-decisioning-feasibility.md)
-keeps channel decision/reward policy in `youtube`, model calls behind existing
-`reasoning` ports, shared creative references in `creative`, and provider
-capability/context/reporting mechanics in injected adapters. #143/#144 are
-implementation/evidence gates before the next #133 measurement slice. No
-universal decision engine or new runtime dependency is installed by this plan.
-
-The proposed [shared creative asset storage design](creative-asset-storage-design.md)
-keeps YouTube channel rules native and places reusable asset identity/catalogue
-under `creative`, with injected local/Blob file adapters. This is a future
-contract, not an installed asset library or hosted delivery claim.
-
 The [intake persistence slice](intake.md) keeps user-supplied company draft values
 in `creative` and campaign requirements plus intake coordination in `campaigns`.
 Its organization-scoped immutable revisions grant no grounding or execution
@@ -109,7 +55,6 @@ entry point or Gateplane dependency is introduced by this slice.
 
 | Module | Responsibility | Authority it does not own |
 | --- | --- | --- |
-| `youtube` | Native authored placement packages, exact manual review, approval and export through one UI/tool command surface | Human decisions from model output, live ad buying or shared postal/sequence subjects |
 | `runtime` | Run/task lifecycle, leases, attempts, waiting and result commits | Campaign policy, copy quality, approval or outcomes |
 | `audiences` | Business records, immutable snapshots, versioned source discovery, scoped native account/contact identity, permission/pressure observations, objections and frozen categorization/decision strategy contracts | Model-generated eligibility or inferred source completeness |
 | `campaigns` | Selection, exclusions, A/B/no-mail assignment, integer money and exact drafts | Reviewer decisions or external dispatch |

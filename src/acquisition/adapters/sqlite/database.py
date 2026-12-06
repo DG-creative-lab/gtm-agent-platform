@@ -455,7 +455,7 @@ class Database:
                     from .intake import validate_intake_schema
                     validate_intake_schema(connection)
                 if version >= 25:
-                    from .youtube import legacy_youtube_preview, validate_youtube_schema
+                    from .retired_advertising import legacy_youtube_preview, validate_youtube_schema
                     from .intake_planning import validate_intake_planning_schema
                     if version == 25 and legacy_youtube_preview(connection):
                         pass  # Historical read-only inspection does not migrate.
@@ -582,7 +582,7 @@ class Database:
                 self._apply_migration(connection, INTAKE)
             validate_intake_schema(connection)
             from .intake_planning import INTAKE_PLANNING, validate_intake_planning_schema
-            from .youtube import YOUTUBE, validate_youtube_schema, legacy_youtube_preview
+            from .retired_advertising import YOUTUBE, validate_youtube_schema, legacy_youtube_preview
             if version < 25 or (version == 25 and legacy_youtube_preview(connection)):
                 self._apply_migration(connection, INTAKE_PLANNING)
             validate_intake_planning_schema(connection)

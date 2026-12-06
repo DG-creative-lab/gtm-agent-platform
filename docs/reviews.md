@@ -1,7 +1,7 @@
 # Review and approval reference
 
 The CLI demonstrations below explicitly select the legacy postal fixture.
-Current company email and YouTube review use their own native subjects and
+Current company email and sequence review use their own native subjects and
 sources. See the [creation migration](company-context-migration.md).
 
 Review cases bind durable proposals to local reviewer decisions, invalidation rules and simulated acceptance. The custom runtime and campaign rules retain their own module boundaries. Reviewing, approving, suppressing and simulating acceptance require no model calls.

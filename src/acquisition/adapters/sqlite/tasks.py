@@ -12,6 +12,7 @@ from acquisition.runtime import Claim, LeaseLost, Outcome, TaskSpec
 
 from .database import Database, stored_plan_hash
 from .execution import bind_run, ancestry_pending
+from .retired_advertising import retired_run
 from .admission_guard import binding, has_admission_evidence, verified_required, require_legacy_writer, matches_synthetic_channel
 from .fixture_execution import POLICY as FIXTURE_POLICY, fixture_active, fixture_enabled, fixture_granted
 from .fixture_execution import require_fixture_deadline
@@ -96,8 +97,11 @@ class SqliteTasks:
 
     def _claim_enabled(self, connection, organization, run_id):
         if verified_required(connection):
-            return fixture_active(connection,organization,run_id)
-        return not self._admission_paused(connection,organization,run_id)
+            if not fixture_active(connection,organization,run_id):
+                return False
+        elif self._admission_paused(connection,organization,run_id):
+            return False
+        return not retired_run(connection, organization, run_id)
 
     def _legacy_allowed(self, connection, organization, run_id):
         row = connection.execute("""SELECT a.request_hash FROM legacy_task_admissions a
@@ -199,6 +203,8 @@ class SqliteTasks:
             now = max(now, current)
         elif self._admission_paused(connection, claim.organization, claim.run_id):
             raise LeaseLost('Verified admission execution is paused')
+        if retired_run(connection, claim.organization, claim.run_id):
+            raise LeaseLost('Retired advertising conversation is read-only')
         row = connection.execute("SELECT * FROM tasks WHERE id=? AND run_id=?",
                                  (claim.task_id, claim.run_id)).fetchone()
         if (row is None or run["status"] != "running" or row["status"] != "running"

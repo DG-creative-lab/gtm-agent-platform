@@ -214,7 +214,7 @@ os._exit(72)
         with self.assertRaises(Conflict):opened.preparation.confirm('one','writer','new',self.review())
 
     def test_unpublished_preparation_schema26_preserves_original_receipt_through_atomic_upgrade(self):
-        from acquisition.adapters.sqlite.youtube import YOUTUBE
+        from acquisition.adapters.sqlite.retired_advertising import YOUTUBE
         from acquisition.adapters.sqlite.preparation_context import legacy_preparation_preview
         review=self.review();original=self.confirm(review=review)['context'];identity=self.app.store_identity()
         with self.app.store.database.transaction() as db:

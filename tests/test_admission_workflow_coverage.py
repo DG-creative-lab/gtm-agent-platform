@@ -29,7 +29,7 @@ from acquisition.adapters.sqlite.channel_content import CHANNEL_CONTENT
 from acquisition.adapters.sqlite.sequence_proposals import SEQUENCES
 from acquisition.adapters.sqlite.sequence_reviews import SEQUENCE_REVIEWS
 from acquisition.adapters.sqlite.intake import INTAKE
-from acquisition.adapters.sqlite.youtube import YOUTUBE
+from acquisition.adapters.sqlite.retired_advertising import YOUTUBE
 from acquisition.adapters.sqlite.intake_planning import INTAKE_PLANNING
 from acquisition.adapters.sqlite.preparation_context import PREPARATION_CONTEXTS
 from acquisition.adapters.sqlite.sequence_journeys import SEQUENCE_JOURNEYS
@@ -168,6 +168,20 @@ class WorkflowAdmissionTests(unittest.TestCase):
         self.assertEqual(child.ownership,root.ownership)
         self.assertEqual(child.parent_run_id,parent.run_id)
         self.assert_paused(child)
+        # Retirement uses this canonical owner even though a descendant's brief
+        # does not repeat its conversation fields. It does not reopen paused work.
+        receipt=self.store.find_request(child.organization,child.request_id)
+        from acquisition.adapters.sqlite.retired_advertising import retired_run
+        with self.store.database.transaction() as db:
+            self.assertFalse(retired_run(db,child.organization,receipt.run_id))
+            db.execute('INSERT INTO youtube_interactions VALUES(?,?,?,?,?,?)',
+                (child.ownership.organization,'historical',child.ownership.scope_id,1,'old-advertising','{}'))
+            self.assertTrue(retired_run(db,child.organization,receipt.run_id))
+        self.assertIsNone(self.app.tasks.claim(child.organization,self.now,60,run_id=receipt.run_id))
+        with self.store.database.transaction() as db:
+            db.execute('DELETE FROM execution_runs WHERE organization=? AND run_id=?',(child.organization,receipt.run_id))
+            with self.assertRaises(Conflict):retired_run(db,child.organization,receipt.run_id)
+        self.assertIsNone(self.app.tasks.claim(child.organization,self.now,60,run_id=receipt.run_id))
         self.assertEqual(self.count('conversation_execution'),1)
         with self.assertRaises(Conflict):self.stage('standalone-campaign',
             {'snapshot_id':refs['snapshot_id'],'brief':asdict(Brief(root.source_id))},'erase',scope=scope)
@@ -436,7 +450,7 @@ class WorkflowAdmissionMigrationTests(unittest.TestCase):
         original=Database._apply_migration
         def eleven(db,script):
             if script not in {WORKFLOW_ADMISSIONS,ADMISSION_CUTOVER, WRITING_PREFERENCES, SIMULATED_DELIVERY, REPORT_MONITORING, CONTACT_DIRECTORY, RECIPIENT_CONTEXTS, CHANNEL_CONTENT, SEQUENCES, SEQUENCE_REVIEWS, SEQUENCE_JOURNEYS, INTAKE, INTAKE_PLANNING, YOUTUBE, PREPARATION_CONTEXTS}:original(db,script)
-        with patch.object(Database,'_apply_migration',side_effect=eleven),patch.object(Database,'_initialize_workspace_schema'),patch.object(Database,'_validate_writing_preference_schema'),patch.object(Database,'_validate_simulated_delivery_schema'),patch.object(Database,'_validate_report_monitoring_schema'),patch.object(Database,'_validate_contact_schema'),patch.object(Database,'_validate_recipient_context_schema'),patch.object(Database,'_validate_channel_schema'),patch.object(Database,'_validate_sequence_schema'),patch.object(Database,'_validate_sequence_review_schema'),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.youtube.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.tester_access.SCHEMA', ''), patch('acquisition.adapters.sqlite.tester_access.validate_schema'), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
+        with patch.object(Database,'_apply_migration',side_effect=eleven),patch.object(Database,'_initialize_workspace_schema'),patch.object(Database,'_validate_writing_preference_schema'),patch.object(Database,'_validate_simulated_delivery_schema'),patch.object(Database,'_validate_report_monitoring_schema'),patch.object(Database,'_validate_contact_schema'),patch.object(Database,'_validate_recipient_context_schema'),patch.object(Database,'_validate_channel_schema'),patch.object(Database,'_validate_sequence_schema'),patch.object(Database,'_validate_sequence_review_schema'),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.retired_advertising.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.tester_access.SCHEMA', ''), patch('acquisition.adapters.sqlite.tester_access.validate_schema'), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
             app=build(self.path,clock=lambda:self.now)
             store=build_admissions(self.path,clock=lambda:self.now)
             org='one';cid=app.conversations.create(org,'chat')['id']

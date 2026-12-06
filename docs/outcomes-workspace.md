@@ -3,7 +3,7 @@
 Learning offers **Recorded campaigns** alongside the existing **Synthetic campaign**
 view. Recorded campaigns work without first creating a synthetic campaign. They
 use the [external outcomes registry](external-outcomes.md), not a second learner.
-Separately developed YouTube measurement retains its own journal, assignment
+Retired advertising measurement retains its original journal, assignment
 identities and reward definitions.
 
 ## Operator workflow

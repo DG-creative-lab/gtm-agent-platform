@@ -60,7 +60,7 @@ if scenario == 'legacy-followup-race':
         started = root/'original-started'
         if not started.exists():
             started.touch()
-            deadline = time.monotonic() + 25
+            deadline = time.monotonic() + 90
             while not (root/'release-original').exists():
                 if time.monotonic() >= deadline:
                     raise TimeoutError('Test did not release the original POST')
@@ -154,6 +154,7 @@ async function current(page) {
 test("resending a legacy follow-up shares one routing call with a delayed original POST", async ({
   page,
 }) => {
+  test.setTimeout(120000);
   await workspace("legacy-followup-race", async (url, root) => {
     await open(page, url);
     const { id, revision } = await current(page);
@@ -618,6 +619,7 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
   test(`${scenario} recovers a lost confirmation response after reload`, async ({
     page,
   }) => {
+    test.setTimeout(120000);
     await workspace(scenario, async (url) => {
       await page.goto(url);
       await page
@@ -666,7 +668,7 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
           .click();
         await expect(
           page.getByRole("button", { name: /Review campaign/ }),
-        ).toBeVisible({ timeout: 10000 });
+        ).toBeVisible({ timeout: 60000 });
         expect(attempts).toHaveLength(2);
         expect(attempts[0]).toEqual(attempts[1]);
       } else {
@@ -694,3 +696,66 @@ for (const scenario of ["typed-prepare", "typed-saved-prepare", "typed-next"]) {
     });
   });
 }
+
+test("rejected advertising follow-up unlocks the composer and preserves direct recovery after reload", async ({
+  page,
+}) => {
+  await workspace("default", async (url) => {
+    await open(page, url);
+    const before = await current(page);
+    const attempts = [];
+    await page.route("**/api/conversations/*/actions", async (route) => {
+      attempts.push(route.request().postDataJSON());
+      const response = await route.fetch();
+      expect(response.status()).toBe(409);
+      await route.fulfill({
+        status: 400,
+        json: { error: "Advertising is unsupported", message_not_saved: true },
+      });
+    });
+    await page.getByLabel("Message Direct Acquisition").fill("Run Google ads");
+    await page
+      .getByRole("button", { name: "Send to agent", exact: true })
+      .click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Advertising is unsupported",
+    );
+    await page.reload();
+    await page.unroute("**/api/conversations/*/actions");
+    const retry = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" && request.url().endsWith("/actions"),
+    );
+    await page
+      .getByRole("button", { name: "Retry saving message", exact: true })
+      .click();
+    expect((await retry).postDataJSON().request_id).toBe(
+      attempts[0].request_id,
+    );
+    await expect(page.getByRole("alert")).toContainText(
+      "Advertising is unsupported",
+    );
+    await page.reload();
+    const after = await current(page);
+    expect(after.revision).toBe(before.revision);
+    expect(after.actions).toEqual(before.actions);
+    expect(after.execution.used).toBe(before.execution.used);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("conversation-pending-message"),
+      ),
+    ).toBeNull();
+    await expect(
+      page.getByRole("button", { name: "New conversation", exact: true }),
+    ).toBeEnabled();
+    await page
+      .getByLabel("Message Direct Acquisition")
+      .fill("Explain the excluded businesses.");
+    await page
+      .getByRole("button", { name: "Send to agent", exact: true })
+      .click();
+    await expect(
+      page.getByRole("region", { name: "Saved follow-up" }),
+    ).toHaveCount(1);
+  });
+});

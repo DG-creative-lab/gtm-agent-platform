@@ -21,7 +21,7 @@ from acquisition.audiences import contact_snapshot_from
 from acquisition.adapters.sqlite.admission_guard import binding
 from acquisition.adapters.sqlite.database import Database
 from acquisition.adapters.sqlite.intake import INTAKE
-from acquisition.adapters.sqlite.youtube import YOUTUBE
+from acquisition.adapters.sqlite.retired_advertising import YOUTUBE
 from acquisition.adapters.sqlite.intake_planning import INTAKE_PLANNING
 from acquisition.adapters.sqlite.preparation_context import PREPARATION_CONTEXTS
 from acquisition.adapters.sqlite.sequence_journeys import SEQUENCE_JOURNEYS
@@ -968,7 +968,7 @@ class SequenceJourneyTests(unittest.TestCase):
         path=Path(self.temp.name)/'previous.sqlite';apply=Database._apply_migration
         def previous(db,script):
             if script not in {SEQUENCE_JOURNEYS, INTAKE, INTAKE_PLANNING, YOUTUBE, PREPARATION_CONTEXTS}:return apply(db,script)
-        with patch.object(Database,'_apply_migration',side_effect=previous),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.youtube.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.tester_access.SCHEMA', ''), patch('acquisition.adapters.sqlite.tester_access.validate_schema'), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
+        with patch.object(Database,'_apply_migration',side_effect=previous),patch.object(Database,'_validate_sequence_journey_schema'), patch('acquisition.adapters.sqlite.intake.validate_intake_schema'), patch('acquisition.adapters.sqlite.intake_planning.validate_intake_planning_schema'), patch('acquisition.adapters.sqlite.preparation_context.validate_preparation_context_schema'), patch('acquisition.adapters.sqlite.retired_advertising.validate_youtube_schema'), patch('acquisition.adapters.sqlite.company_contexts.company_context_migration', return_value=''), patch('acquisition.adapters.sqlite.tester_access.SCHEMA', ''), patch('acquisition.adapters.sqlite.tester_access.validate_schema'), patch('acquisition.adapters.sqlite.company_contexts.validate_company_context_schema'):
             old=Database(path)
         with old.transaction() as db:
             self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],22)

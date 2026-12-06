@@ -125,12 +125,9 @@ class CIToolTests(unittest.TestCase):
             (['tests/test_reviews.py'], True, True, 'smoke'),
             (['tests/browser_workspace.py'], True, True, 'full'),
             (['scripts/run_backend_shard.py'], True, True, 'full'),
-            (['src/acquisition/youtube/measurement.py'], True, False, 'skip'),
-            (['src/acquisition/workflows/youtube_ranking.py'], True, False, 'skip'),
-            (['tests/test_youtube_model_ranking.py'], True, False, 'skip'),
-            (['config/youtube-contextual-benchmark-v2.json'], True, False, 'skip'),
-            (['src/acquisition/youtube/measurement.py', 'src/acquisition/bootstrap.py'], True, True, 'smoke'),
-            (['src/acquisition/youtube/measurement.py', 'frontend/src/App.tsx'], True, True, 'full'),
+            (['src/acquisition/adapters/sqlite/database.py'], True, True, 'smoke'),
+            (['src/acquisition/adapters/sqlite/retired_advertising.py', 'src/acquisition/bootstrap.py'], True, True, 'smoke'),
+            (['src/acquisition/adapters/sqlite/retired_advertising.py', 'frontend/src/App.tsx'], True, True, 'full'),
             (['src/acquisition/reviews/domain.py'], True, True, 'smoke'),
             (['config/editorial-v3.json'], True, True, 'full'),
             (['README.md', 'frontend/src/App.tsx', 'src/acquisition/bootstrap.py'], True, True, 'full'),
@@ -161,7 +158,6 @@ class CIToolTests(unittest.TestCase):
             'src/acquisition/entrypoints/workspace.py', 'src/acquisition/workspace_server.py',
             'src/acquisition/conversations/checkpoint_recovery.py',
             'src/acquisition/campaigns/domain.py', 'src/acquisition/reviews/domain.py',
-            'src/acquisition/youtube/domain.py', 'src/acquisition/youtube/__init__.py',
             'src/acquisition/new_boundary.py',
         ):
             with self.subTest(authority_path=path):
@@ -184,27 +180,6 @@ class CIToolTests(unittest.TestCase):
                 self.assertEqual(selected['suite'], 'full')
 
     def test_focused_components_bind_consumers_and_shared_changes_force_full(self):
-        expected = {'test_youtube_measurement', 'test_youtube_contextual',
-                    'test_youtube_model_ranking', 'test_youtube_decision_contract',
-                    'test_youtube_flow', 'test_workspace_youtube', 'test_turso_storage',
-                    'test_architecture', 'test_ci_tools'}
-        for path in ('src/acquisition/youtube/measurement.py',
-                     'src/acquisition/youtube/decisioning.py',
-                     'src/acquisition/adapters/sqlite/youtube_measurement.py',
-                     'scripts/rehearse_youtube_measurement.py'):
-            with self.subTest(path=path):
-                selected = select_checks('pull_request', [], [path, 'docs/product.md'])
-                self.assertEqual(set(json.loads(selected['backend_modules'])), expected)
-                self.assertEqual(json.loads(selected['backend_shards']), [1])
-                self.assertFalse(selected['frontend'])
-                for shared in ('src/acquisition/bootstrap.py', 'src/acquisition/youtube/__init__.py',
-                               'src/acquisition/adapters/sqlite/database.py',
-                               'src/acquisition/entrypoints/workspace.py',
-                               'src/acquisition/youtube/new_boundary.py'):
-                    full = select_checks('pull_request', [], [path, shared])
-                    self.assertEqual(json.loads(full['backend_modules']), [])
-                    self.assertEqual(json.loads(full['backend_shards']), [1, 2, 3, 4])
-                    self.assertEqual(full['suite'], 'smoke')
         ci = select_checks('pull_request', [], ['.github/workflows/ci.yml'])
         self.assertEqual(set(json.loads(ci['backend_modules'])), {'test_architecture', 'test_ci_tools'})
         self.assertEqual(ci['suite'], 'full')
@@ -225,74 +200,10 @@ class CIToolTests(unittest.TestCase):
                         self.assertEqual(json.loads(mixed['browser_shards']), [1, 2])
         for event, labels in [('workflow_dispatch', []), ('push', []),
                               ('pull_request', ['full-browser-checks'])]:
-            full = select_checks(event, labels, ['src/acquisition/youtube/measurement.py'])
+            full = select_checks(event, labels, ['src/acquisition/adapters/sqlite/database.py'])
             self.assertEqual(json.loads(full['backend_modules']), [])
             self.assertEqual(full['suite'], 'full')
 
-    def test_offline_component_does_not_gain_unselected_consumers(self):
-        root = Path(__file__).resolve().parents[1]
-        private = {'acquisition.youtube.' + name for name in (
-            'measurement', 'measurement_application', 'measurement_ports',
-            'decisioning', 'recommendations', 'ranking')}
-        private.update({'acquisition.adapters.sqlite.youtube_measurement',
-                        'acquisition.adapters.demo_task_fixture',
-                        'acquisition.adapters.youtube_decision_inputs',
-                        'acquisition.workflows.youtube_ranking'})
-        private.update({'scripts.' + name for name in (
-            'rehearse_youtube_measurement', 'evaluate_youtube_contextual',
-            'evaluate_youtube_model_ranking', 'youtube_contextual_fixture',
-            'check_youtube_decision_contract')})
-        factories = {'build_youtube_measurement', 'build_youtube_recommendations',
-                     'build_youtube_ranking_evaluation'}
-        exports = {ref.symbol for ref in references(ast.parse(
-            (root / 'src/acquisition/youtube/__init__.py').read_text()), 'acquisition.youtube', True)
-                   if ref.module in private}
-        targets = private | {'acquisition.youtube.' + name for name in exports}
-        targets.update('acquisition.bootstrap.' + name for name in factories)
-        test_helpers = {'test_youtube_measurement', 'test_youtube_contextual',
-                        'test_youtube_model_ranking', 'test_youtube_decision_contract'}
-        targets.update(test_helpers)
-        allowed = private | {'acquisition.youtube', 'test_architecture', 'test_ci_tools',
-                             'test_turso_storage', 'test_workspace_youtube', 'test_youtube_flow',
-                             'test_youtube_measurement', 'test_youtube_contextual',
-                             'test_youtube_model_ranking', 'test_youtube_decision_contract'}
-        violations = []
-        for directory in ('src', 'scripts', 'tests'):
-            for path in (root / directory).rglob('*.py'):
-                module = module_name(path.relative_to(root / 'src' if directory == 'src' else root))
-                if directory == 'tests':
-                    module = path.stem
-                if module in allowed:
-                    continue
-                tree = ast.parse(path.read_text())
-                if module == 'acquisition.bootstrap':
-                    tree.body = [node for node in tree.body if not (
-                        isinstance(node, ast.FunctionDef) and node.name in factories)]
-                for ref in references(tree, module, path.name == '__init__.py'):
-                    target = ref.module + ('.' + ref.symbol if ref.symbol else '')
-                    if any(target == owner or target.startswith(owner + '.') for owner in targets) or (
-                            ref.module == 'acquisition.youtube' and ref.symbol == '*'):
-                        violations.append((module, ref.line, target))
-                # Catch calls through a module import and direct bootstrap wiring,
-                # including aliases whose attribute still names the private API.
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Attribute) and node.attr in exports | factories:
-                        violations.append((module, node.lineno, node.attr))
-                    if isinstance(node, ast.Name) and node.id in factories:
-                        violations.append((module, node.lineno, node.id))
-                    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                            and node.func.id == 'getattr' and len(node.args) > 1
-                            and isinstance(node.args[1], ast.Constant)
-                            and isinstance(node.args[1].value, str)
-                            and node.args[1].value in exports | factories):
-                        violations.append((module, node.lineno, node.args[1].value))
-        pattern = re.compile(r'\b(?:' + '|'.join(
-            re.escape(name) for name in exports | factories | test_helpers) + r')\b')
-        for directory in ('src', 'tests', 'scripts'):
-            for path in (root / 'frontend' / directory).rglob('*'):
-                if path.suffix in {'.ts', '.tsx', '.mjs'} and pattern.search(path.read_text()):
-                    violations.append((str(path.relative_to(root)), 'browser consumer'))
-        self.assertEqual(violations, [], 'Review the component test map before adding consumers')
 
     def test_backend_module_filter_preserves_all_selected_cases_and_rejects_missing_inputs(self):
         loader = unittest.TestLoader()

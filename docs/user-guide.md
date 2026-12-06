@@ -12,8 +12,6 @@ fresh fixed-product campaign. See the [creation migration](company-context-migra
 
 For other workflows:
 
-- [YouTube preparation](youtube-preparation.md) covers authored placement drafts,
-  exact review and manual export in chat.
 - [Conversational sequences](conversational-sequences.md) covers the installed
   synthetic email/human-call journey, including exact review and stop behavior.
   The lower-level [sequence](sequence-simulation.md),
@@ -21,8 +19,7 @@ For other workflows:
 - [Reviewed intake email preparation](intake-email-preparation.md) covers
   fictional email packages from the user's reviewed company assertions.
 - [Recorded external outcomes](external-outcomes.md) covers operator-attested
-  postal/email assignment and report intake through API/CLI, with no browser
-  screen or authenticated provider connector.
+  postal/email assignment and report intake through API/CLI and the local Learning workspace. There is no authenticated provider connector.
 
 Use this guide with the local React workspace. [Local operations](workspace.md) covers installation and recovery. The workflow below uses offline fixtures and spends no provider credit.
 

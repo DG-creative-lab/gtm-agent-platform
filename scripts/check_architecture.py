@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = Path('scripts/architecture_policy.json')
 MODULES = {'runtime', 'audiences', 'campaigns', 'creative', 'learning', 'reasoning',
-           'reviews', 'conversations', 'engagements', 'youtube'}
+           'reviews', 'conversations', 'engagements'}
 DEPENDENCIES = {
     'campaigns': {'audiences', 'creative'}, 'creative': {'reasoning', 'audiences'},
     'reviews': {'audiences', 'campaigns', 'creative', 'runtime'},
@@ -40,7 +40,6 @@ VALUE_IMPORTS = {
     'collections': {'Counter'}, 'collections.abc': {'Callable'},
     'csv': {'DictReader', 'DictWriter', 'reader', 'writer'},
     'dataclasses': {'asdict', 'dataclass', 'replace'},
-    'decimal': {'Decimal', 'InvalidOperation'},
     'datetime': {'date', 'datetime', 'timedelta', 'timezone'},
     'difflib': {'get_close_matches'},
     'hashlib': {'sha256'}, 'html': {'escape'},

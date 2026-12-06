@@ -156,3 +156,30 @@ def validate_result(candidate, frozen, organization):
 
 def sequence_language(content):
     return bool(re.search(r'\b(?:multichannel|multi.channel|e-?mails?|human calls?|call scripts?|phone calls?)\b',content,re.I))
+
+
+ADVERTISING_TERMS = r'(?:paid\s+)?advertising|you\s*tube|paid (?:ads?|media)|google ads?|facebook ads?|instagram ads?'
+
+
+def _advertising_excluded(content, start):
+    # Contrast and sentence boundaries end an exclusion. An excluded list can
+    # carry its negation forward, but "do not cancel advertising" cannot.
+    prefix = re.split(r'[.!?;\n]|\b(?:but|however|yet|instead)\b', content[:start], flags=re.I)[-1]
+    prefix = re.sub(r'\b(?:' + ADVERTISING_TERMS + r')(?:\s+campaigns?)?\s*(?:,|\bor\b|\band\b)\s*', '', prefix, flags=re.I)
+    return bool(re.search(
+        r"\b(?:do not|don't|don’t|never|without|avoid|exclude|no|not)\s+"
+        r'(?:(?:run|running|use|using|launch|launching|start|buy|buying|purchase|create|prepare|enable|include|plan|deploy|conduct|perform)\s+)?'
+        r'(?:(?:any|a|an|the)\s+)?$', prefix, re.I)) or _negated(content, start)
+
+
+def advertising_request(content):
+    """Retired request vocabulary, independent of frozen v1 scope serialization."""
+    if type(content) is not str:
+        return False
+    return any(not _advertising_excluded(content, match.start()) for match in re.finditer(
+        r'\b(?:' + ADVERTISING_TERMS + r')\b', content, re.I))
+
+
+def require_direct_acquisition(messages):
+    if any(advertising_request(message['content']) for message in messages):
+        raise ValueError('Advertising is unsupported in this direct acquisition workspace. Start a new conversation for outreach; no replacement campaign was created.')

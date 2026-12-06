@@ -286,12 +286,15 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(app.execution.view('local-conversations', other)['remaining'], 48)
         inputs={'brief':{'conversation_id':self.c,'conversation_revision':1}}
         run=app.tasks.create('local-conversations','binding-test',[TaskSpec('local.test',inputs)],self.now)
+        claim=app.tasks.claim('local-conversations',self.now,180,run_id=run)
         with app.calls.database.transaction() as db:
             changed={'brief':{'conversation_id':other,'conversation_revision':1}}
             db.execute('UPDATE tasks SET inputs=? WHERE run_id=?',(canonical(changed),run))
-        claim=app.tasks.claim('local-conversations',self.now,180,run_id=run)
         scope=CallScope(claim.organization,claim.run_id,claim.task_id,claim.token)
         with self.assertRaises(Conflict):app.calls.reserve(scope,'call','request-hash',1,self.now)
+        # Recovery now rejects inconsistent native/indexed provenance before reclaim.
+        with self.assertRaises(Conflict):app.tasks.claim('local-conversations',self.now+181,180,run_id=run)
+        self.assertEqual(app.calls.inspect('local-conversations',run),[])
         self.assertEqual(self.w.conversation(other)['execution']['used'],0)
 
 class ExecutionFollowupTests(unittest.TestCase):

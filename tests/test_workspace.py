@@ -334,6 +334,47 @@ class WorkspaceHttpTests(unittest.TestCase):
             with error:
                 return error.code, error.read(), error.headers
 
+    def test_retired_advertising_routes_keep_guards_and_never_bind_model_funding(self):
+        with patch.object(self.server.workspace.models, 'connect', side_effect=AssertionError('No provider connection')):
+            for path in ('/api/youtube/store','/api/youtube/save','/api/youtube/approve',
+                         '/api/youtube/export','/api/youtube/resume','/api/conversations/old/youtube-messages',
+                         '/youtube/media/old.mp4','/youtube/compare/old'):
+                for payload in (None, {'request_id':'old-request'}):
+                    with self.subTest(path=path,payload=payload):
+                        code, body, _ = self.request(path,payload,{'Authorization':'Bearer unused-test-value'})
+                        self.assertEqual(code,410)
+                        self.assertEqual(json.loads(body)['code'],'unsupported_advertising')
+                        self.assertTrue(json.loads(body)['read_only'])
+                        self.assertNotIn('message_not_saved',json.loads(body))
+            self.assertEqual(self.request('/api/youtube/save',{}, {'Origin':'https://foreign.invalid'})[0],403)
+            self.assertEqual(self.request('/api/youtube/store',headers={'X-Workspace-Token':'wrong'})[0],403)
+        self.assertEqual(self.server.workspace.listing()['sessions'],[])
+        cid = self.server.workspace.create_conversation('retained','Retained advertising')['id']
+        self.server.workspace._conversation_app().conversations.store.append(
+            'local-conversations',cid,'original-message',0,'Prepare YouTube placements.',self.now)
+        code, body, _ = self.request('/api/conversations/'+cid+'/messages',
+            {'request_id':'original-message','expected_revision':0,'content':'Prepare YouTube placements.'})
+        self.assertEqual(code,409)
+        self.assertNotIn('message_not_saved',json.loads(body))
+        self.assertEqual(self.server.workspace.conversation(cid)['revision'],1)
+
+    def test_advertising_requests_cannot_fall_through_messages_sequences_or_actions(self):
+        cid = self.request('/api/conversations',{'request_id':'new','title':'Direct acquisition'})[1]
+        cid = json.loads(cid)['id']
+        for suffix in ('messages','sequence-messages','actions'):
+            for content in ('Prepare YouTube placements.','Prepare advertising and email.', 'Run Google ads.'):
+                payload = {'request_id':uuid4().hex,'expected_revision':0,'content':content}
+                if suffix == 'actions':payload['allow_model_copy']=False
+                code, body, _ = self.request('/api/conversations/'+cid+'/'+suffix,payload)
+                self.assertEqual(code,409 if suffix == 'actions' else 400,body)
+                marker = 'action_not_saved' if suffix == 'actions' else 'message_not_saved'
+                self.assertTrue(json.loads(body)[marker])
+        view = json.loads(self.request('/api/conversations/'+cid)[1])
+        self.assertEqual(view['revision'],0)
+        self.assertEqual(view['messages'],[])
+        self.assertEqual(view['actions'],[])
+        self.assertEqual(view['sequence_journeys'],[])
+
     def test_host_token_and_origin_guard_every_mutation(self):
         for bad in ({"Host": "attacker.invalid"}, {"X-Workspace-Token": "wrong"}, {"Origin": "https://attacker.invalid"}, {"Origin": "null"}):
             with self.subTest(headers=bad):

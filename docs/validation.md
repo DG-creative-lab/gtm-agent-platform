@@ -1,5 +1,60 @@
 # Validation and limits
 
+## Remaining retirement review corrections, 6 December 2026
+
+Review base: `45aa802f6421de3fb5f745adf44dc6d9bb726350`. The remaining findings exposed a rebuildable-index assumption, review commands outside the conversation fence and common modifier/gerund exclusions. The index-loss and exclusion regressions failed against this base. New approval/rejection/refresh effects also reproduced; the historical handoff receipt replay control already passed.
+
+| Invariant | Observable regression boundary |
+| --- | --- |
+| Rebuildable indexes cannot decide retirement | A fresh process leaves a retired fixture-planning task and its events unchanged with either an intact or deleted `execution_runs` row. Verified admissions resolve new-format ownership; original task provenance resolves legacy ownership. Inconsistent indexed ownership fails closed. Ordinary direct work with the same missing index still completes. |
+| Retirement after claim cannot publish a fixture result | A claimed, calculated fixture result cannot settle after scoped advertising history appears, including with a missing index; task state, output and events remain unchanged. |
+| Retired campaigns cannot gain new review or acceptance authority | Existing conversation campaigns reject fresh approval, rejection, refresh and simulated handoff, with unchanged native rows. The review adapter checks inside the decision/publication/acceptance transactions, including direct module-port callers. Current validation reports retirement as a source blocker. |
+| Historical receipts remain inspectable and recoverable | Exact approval and accepted-handoff requests still replay after retirement and restart. A committed handoff with a lost workspace completion acknowledgement reconciles without another native effect. Original receipts/events and exact mailing export remain unchanged. Revocation and suppression retain their separate authority-reducing roles. |
+| Common exclusions remain supported direct work | `Do not run paid advertising` permits ordinary model planning and reopen. Retained `without using advertising` messages do not retire direct work. Modifier/gerund lists are covered alongside affirmative and contrast controls; frozen v1 scope and prompt bytes remain unchanged. |
+| An already-open dialog cannot bypass retirement | Two compiled-browser cases retire the conversation immediately before approval or handoff. The real API rejects, native decisions/events remain unchanged and reload shows retained read-only history. Both cases join the critical browser manifest. |
+
+Required verification is `make test`, `make arch-check`, `make boundary-check BOUNDARY_OUTPUT=.local/evaluations/retirement-review-remaining/final`, and `BROWSER_SUITE=smoke make interface-check`, plus the focused native/browser checks. Exact final head, commands, outcomes and limitations are retained in that local evidence bundle. The fixtures and transports are authored/offline. This correction does not retire customer data, alter migration history or establish live model/delivery behavior.
+
+## Retirement review corrections, 6 December 2026
+
+Review base: `d3993962eadcb9359df5a71b13137ba446252339`. All three supplied findings were reproduced before correction: queued generic routing dispatched one authored provider call for a retired conversation; explicit advertising exclusions blocked ordinary postal work; rejected `/actions` requests used the message marker instead of the action recovery contract.
+
+| Invariant | Regression evidence |
+| --- | --- |
+| Automatic continuations cannot revive retired work | Retired routing remains byte-identical through workspace recovery, scheduling, ordinary worker claim and a fresh Python process; ordinary direct work in the same store still completes |
+| Retirement is rechecked before inference reservation | Retirement between claim and handler dispatch rejects inside the reservation transaction with zero provider requests and zero call reservations; native execution ownership determines organization/conversation scope |
+| Scoped history includes saved follow-up requests | A retired action journal fences work even when the original user-message journal contains only direct acquisition; foreign history with the same public ID cannot block a local request |
+| Explicit exclusions remain compatible direct work | Retirement-specific exclusion handling permits a real £600 UK contractor plan and reopening/follow-up; affirmative requests and contrast clauses remain unsupported; frozen v1 scope resolution and prompt bytes are unchanged |
+| Definitive action rejection unlocks the browser | `/actions` returns its existing `action_not_saved` contract; HTTP and compiled-browser regressions cover recovery from the prior wrong marker, exact original request ID, unchanged native messages/accounting and a subsequent permitted follow-up |
+| Historical conflicts remain uncertain/read-only | The action mapping catches fresh invalid advertising input only; historical retirement still raises an unmarked conflict rather than claiming an old operation never committed |
+
+The worker claim guard reads the native execution owner inside the claim transaction. The inference journal revalidates resolved ownership and retirement inside its reservation transaction, before accepting a cached receipt or reserving a provider call. Workspace scheduling also fences confirmed actions, preparation recovery, revisions and sequences before automatic continuation. Stop controls retain their existing authority.
+
+Verification uses real SQLite, an explicit fresh-process replay and authored/offline gateways. The new browser regression also joins the critical manifest. Required commands are `make test`, `make arch-check`, `make boundary-check`, and `BROWSER_SUITE=smoke make interface-check`, with focused browser checks for rejection and legacy retry. Attributable reports are retained under `.local/evaluations/retirement-review-corrections`; completion results and limitations accompany the review commit. No live model or outbound effects are claimed.
+
+
+## Direct acquisition source retirement, 5 December 2026
+
+Base: `6bdf118bc69534ca1debd0d39f01f37d567ad9ad`, branch `feature/direct-acquisition-only`. This source change removes the advertising capability, not retained data. Earlier dated YouTube sections below describe their recorded revisions and no longer enumerate supported capabilities.
+
+| Invariant | Observable regression coverage |
+| --- | --- |
+| Ordinary intake, preparation, exact review, export and reopen retain their native rules | Retained intake/email, company-context, sequence, review, workspace, checkpoint and remote-wire suites; compiled offline browser journeys |
+| Retired advertising cannot become outreach or consume model funding | HTTP 410 tombstones before funding; message/sequence/action rejection; native planner preflight; zero model-call/run assertions |
+| Historical advertising remains recoverable and read-only | Real SQLite journal bytes and legacy messages survive reopen; new work rejects; another organization's journal cannot fence the local chat; explicit pending-intent dismissal unlocks navigation without changing native history; stop controls remain available |
+| Unsupported replay cannot claim an old effect never committed | Historical replay returns read-only/unsupported without a `message_not_saved` claim; fresh unsupported requests still prove zero admission |
+| Applied migration and restore compatibility remain intact | Frozen schema-26 SQL/validators relocated without byte changes; retained schema-25/26/27 migration and checkpoint tests |
+| Ordinary workers cannot execute retained advertising tasks | No advertising handlers or factories; explicit retired-capability eligibility fence |
+| Historical evidence is unchanged | `docs/evaluations` retains its exact donor bytes; integrated boundary evaluator checks all historical records |
+
+Dedicated advertising execution/evaluator tests are retired with the unsupported capability. Their former success obligations no longer apply. Shared migration/restore tests retain their failure oracles at the same database boundaries; direct acquisition authority/recovery coverage remains. The new negative tests guard unsupported behavior instead of treating retained advertising approval as current authority.
+
+Verification commands: `make test`, `make arch-check`, `make boundary-check BOUNDARY_OUTPUT=.local/evaluations/direct-acquisition-retirement`, `make interface-check` and `BROWSER_SUITE=smoke make interface-check`, plus the focused retained-history/browser checks. Attributable completion results are recorded with the review patch. All generation resources in these checks are authored/offline. No live model quality, real delivery, account connection, spend, provisioning or deployment is claimed.
+
+
+Client verification: the initial complete browser attempt passed 149 of 157 cases. Eight cases failed at bounded waits, server startup or trace cleanup while native checks ran concurrently. Accepted donor main reproduces the audience readiness timeout. The fixture wait corrections retain all identity, exact-receipt and one-call assertions. All eight isolated rechecks pass. The final build, formatting and 25-case critical gate pass, including the additional retirement case. Together the full attempt, isolated rechecks and new case cover 158 distinct browser scenarios. These are offline correctness checks, not product latency measurements. Modern Web Guidance and the React review informed the native controls, explicit status and 44px dismiss target.
+
+
 This ledger retains dated evidence, including original product names, fixture
 identities and local report paths. Those records are not current platform
 requirements. Use the [product overview](product.md) and
@@ -317,7 +372,7 @@ lives under `.local/measurement-verification/`. No live provider calls,
 participant collection, deployment or browser verification was performed;
 frontend files are unchanged. #133 remains open for actual generated-product
 delivery, trusted hosted ingress and reviewed learning reuse.
-See [the measurement contract and local command](youtube-measurement.md).
+See [the measurement contract and local command](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-measurement.md).
 
 ## Gateplane tester access main integration, 30 November 2026
 
@@ -676,7 +731,7 @@ records source identity, regression outcomes and finite verification limits.
 
 ## Native YouTube preparation, issue 132, 24 November 2026
 
-The [authored local flow](youtube-preparation.md) adds a native channel module,
+The [authored local flow](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-preparation.md) adds a native channel module,
 `youtube.prepare.v1`, exact human review and manual JSON export in existing chat.
 Schema 25 appends native history without changing postal or sequence identities.
 The frozen request, runtime plan, current conversation revision and active lease
@@ -4936,9 +4991,9 @@ See the [commit-bound results](evaluations/issue-131-preparation-eligibility-202
 ## Issue 143: targeting and qualified-action feasibility, 26 November 2026
 
 Base `74a53bbd7bb0e3d5c1b67ae12d12db6bbcaedda9` (merged #142). The dated
-[targeting/data matrix](youtube-targeting-verification.md) selects offline-only
+[targeting/data matrix](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-targeting-verification.md) selects offline-only
 GO for #144. Public documentation is not account/write/delivery proof. The
-[reward contract](youtube-data-reward-contract.md) defines a requested,
+[reward contract](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-data-reward-contract.md) defines a requested,
 server-verified generated voice sample; prerecorded playback, preference and
 client events cannot become qualified actions. Both numerator and denominator
 use one mature, attributed assignment cohort. Current real events are zero for
@@ -5003,7 +5058,7 @@ or campaign effects were introduced or executed by the local checks.
 ## Issue 144: native offline contextual recommendations, 26 November 2026
 
 Base `208826199f2390e90491dbf72466915d29ecdf22`, merged #146. The
-[benchmark and measurement handoff](youtube-contextual-benchmark.md) adds a
+[benchmark and measurement handoff](https://github.com/DG-creative-lab/gtm-agent-platform/blob/6bdf118bc69534ca1debd0d39f01f37d567ad9ad/docs/youtube-contextual-benchmark.md) adds a
 read-only native recommendation command and typed-tool entry, exact bundled
 creative identities, frozen simulation limits and a reproducible evaluator.
 Approval, SQL schema, hosted routing and provider execution are unchanged.

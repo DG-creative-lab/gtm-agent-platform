@@ -104,6 +104,15 @@ if sys.argv[2] in {'handoff-recorded', 'handoff-upload'}:
         replay.unlink()
         return w.view(identity)
     w.action = stage_recording
+if sys.argv[2].startswith('handoff-retirement-'):
+    original_action=w.action
+    def retire_before_decision(identity, action, payload):
+        if action == sys.argv[2].removeprefix('handoff-retirement-'):
+            app=w._conversation_app(with_model=True,model_config=w.models.selected(1))
+            app.actions.admit('local-conversations',c,'historical-advertising',1,
+                'Prepare Google ads.',False,w.action_context(c,1))
+        return original_action(identity,action,payload)
+    w.action=retire_before_decision
 server=WorkspaceServer(0,w,Path('frontend/dist'))
 print('http://127.0.0.1:'+str(server.server_port),flush=True)
 server.serve_forever()
@@ -1863,3 +1872,54 @@ test("monitoring storage failure prevents upload dispatch", async ({
     expect(dispatched).toBe(0);
   });
 });
+
+for (const action of ["approve", "handoff"])
+  test(`retirement before ${action} blocks the open decision and preserves read-only history after reload`, async ({
+    page,
+  }) => {
+    await workspace(`handoff-retirement-${action}`, async (url) => {
+      const region = await openReview(page, url);
+      const sid = await selected(page);
+      if (action === "handoff") {
+        await approve(page, region);
+        await expect(
+          region.getByText("Approval recorded", { exact: true }),
+        ).toBeVisible();
+      }
+      const before = (await backend(page, `/api/sessions/${sid}`)).body;
+      const response = page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" &&
+          r.url().endsWith(`/${sid}/${action}`),
+      );
+      if (action === "approve") {
+        await approve(page, region);
+      } else {
+        await handoffDialog(page, region);
+        await page
+          .getByRole("button", {
+            name: "Confirm simulated handoff",
+            exact: true,
+          })
+          .click();
+      }
+      expect((await response).status()).toBe(409);
+      await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+        "read-only",
+      );
+      const after = (await backend(page, `/api/sessions/${sid}`)).body;
+      expect(after.review.approval).toEqual(before.review.approval);
+      expect(after.review.handoff).toBeNull();
+      expect(after.review.events).toEqual(before.review.events);
+      expect(after.review.candidate_valid).toBe(false);
+      await page.reload();
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: "contains retired advertising work" }),
+      ).toBeVisible();
+      const retained = (await backend(page, `/api/sessions/${sid}`)).body;
+      expect(retained.review.events).toEqual(before.review.events);
+      expect(retained.review.handoff).toBeNull();
+    });
+  });

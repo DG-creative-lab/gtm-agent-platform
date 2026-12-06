@@ -110,11 +110,6 @@
     "protects": "An uncertain paid call stays inspectable without another request"
   },
   {
-    "file": "youtube-flow.spec.mjs",
-    "title": "YouTube draft, exact review and manual JSON export survive reload",
-    "protects": "YouTube approval and downloaded bytes remain bound to the displayed artifact"
-  },
-  {
     "file": "intake-workspace.spec.mjs",
     "title": "reviewed intake email batch requires exact approval and exports its displayed content on desktop",
     "protects": "Current email review and downloaded bytes require approval of the exact displayed batch"
@@ -123,5 +118,25 @@
     "file": "outcomes-workspace.spec.mjs",
     "title": "recorded email outcomes preview, finalize and download exact historical evidence",
     "protects": "Observed outcome review, finalization and historical downloads retain exact evidence"
+  },
+  {
+    "file": "intake-workspace.spec.mjs",
+    "title": "direct acquisition shell rejects advertising and reopens its retained history read-only",
+    "protects": "Unsupported advertising cannot become outreach; retained history and dismissed legacy browser intents preserve native records"
+  },
+  {
+    "file": "conversational-actions.spec.mjs",
+    "title": "rejected advertising follow-up unlocks the composer and preserves direct recovery after reload",
+    "protects": "Definitive action rejection clears pending browser state while preserving request identity, original history and ordinary follow-up recovery"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "retirement before approve blocks the open decision and preserves read-only history after reload",
+    "protects": "Retirement revokes new review and acceptance authority while preserving exact historical records and read-only recovery"
+  },
+  {
+    "file": "chat-review.spec.mjs",
+    "title": "retirement before handoff blocks the open decision and preserves read-only history after reload",
+    "protects": "Retirement revokes new review and acceptance authority while preserving exact historical records and read-only recovery"
   }
 ]

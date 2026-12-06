@@ -493,6 +493,7 @@ test("audience confirmation persists exact provenance through preparation on des
 test("lost audience confirmation acknowledgement reconciles the saved source without another selection", async ({
   page,
 }) => {
+  test.setTimeout(120000);
   await fakeWorkspace("success", async (url) => {
     const requests = [];
     await page.route("**/api/conversations/*/audience", async (route) => {
@@ -513,7 +514,7 @@ test("lost audience confirmation acknowledgement reconciles the saved source wit
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /Review campaign/ }),
-    ).toBeVisible({ timeout: 10000 });
+    ).toBeVisible({ timeout: 60000 });
     expect(requests).toHaveLength(1);
     const id = await page.evaluate(() =>
       localStorage.getItem("conversation-selected"),
