@@ -180,6 +180,32 @@ class Workspace(WorkspaceViews):
     def intake(self):
         return WorkspaceIntake(self._applications.intake(verified=self._verified_mode()))
 
+    def generate_intake_email(self, payload, *, resume=False):
+        from acquisition.campaigns import generation_request_from
+        from acquisition.contracts import canonical
+        if type(payload) is not dict or 'request_id' not in payload:
+            raise ValueError('Use an exact original generation request')
+        key=payload['request_id'];identifier(key)
+        with self.lock:
+            native=self.intake.intake
+            if resume:
+                if set(payload)!={'request_id'}:raise ValueError('Resume the original request identity only')
+                status=native.email_generation.request('local-conversations',key)
+            else:
+                request=generation_request_from({k:v for k,v in payload.items() if k!='request_id'})
+                try:status=native.email_generation.request('local-conversations',key)
+                except NotFound:status=None
+                if status and canonical(status['request'])!=canonical({k:v for k,v in payload.items() if k!='request_id'}):
+                    raise Conflict('Original generation binds different exact source inputs')
+            if status and status['status'] in {'completed','failed','cancelled'}:return status
+            config=ModelConfig(**status['model_config']) if status else self.models.selected(2)
+            # Completed receipt reconciliation above needs no credential or model activation.
+            gateway=None if status and status['status']=='ready_to_publish' else self._model_gateway(config)
+            app=self._applications.intake(verified=self._verified_mode(),gateway=gateway,model_config=config)
+            if status:return app.email_generation.resume('local-conversations',key)
+            app.initialize_email_defaults('local-conversations')
+            return app.email_generation.generate('local-conversations','local-operator',key,request)
+
     @property
     def outcomes(self):
         return WorkspaceOutcomes(self._applications.outcomes(verified=self._verified_mode()))

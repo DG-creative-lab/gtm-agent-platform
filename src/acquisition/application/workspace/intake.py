@@ -68,6 +68,15 @@ class WorkspaceIntake:
         request = grounding_request_from({k:v for k,v in payload.items() if k != 'request_id'})
         return self.intake.grounded.prepare('local-conversations', 'local-operator', payload['request_id'], request)
 
+    def generation_request(self,key):
+        return self.intake.email_generation.request('local-conversations',key)
+
+    def stop_generation(self,key):
+        return self.intake.email_generation.stop('local-conversations',key)
+
+    def generation_not_admitted(self,key):
+        return self.intake.email_generation.not_admitted('local-conversations',key)
+
     def email_eligibility(self, context_request):
         return self.intake.emails.preview('local-conversations',context_request)
 

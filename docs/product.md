@@ -11,7 +11,7 @@ The working hypothesis is a B2B team with a named acquisition owner that needs c
 | Capability | Available behavior | Limit |
 | --- | --- | --- |
 | Company and campaign intake | Immutable company/brief revisions, explicit model interpretation, reviewed preparation context | Assertions need operator review; a website string is not verified evidence |
-| Reviewed company email package | One to six fictional messages, exact approval and JSON export | Synthetic UK/GBP contacts; no real sending or general live content generation |
+| Reviewed company email package | One to six fictional messages, optional two-call grounded framing, exact approval and JSON export | Explicit generation consent; synthetic UK/GBP contacts; no real sending or independently established model quality |
 | Email and human-call journeys | Conversational preparation, exact review, bounded simulation for installed company fixtures | Offline content and synthetic operational observations; no CRM connection or calls |
 | Legacy postal campaigns | Synthetic audience, exclusions, A/B/control assignment, inspectable copy, exact review and simulated acceptance | Retained fixed-product compatibility workflow, no real printing or sending |
 | Grounded planning and copy | Explicit bounded OpenRouter calls, frozen context, factual qualifications and receipt recovery | Advisory screening is not certification or approval |

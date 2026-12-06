@@ -10,9 +10,10 @@ from .ports import CampaignIntakeStore
 
 
 class CampaignIntake:
-    def __init__(self, store: CampaignIntakeStore, clock, preparation=None, grounded=None, emails=None, email_reviews=None, initialize_email_defaults=None):
+    def __init__(self, store: CampaignIntakeStore, clock, preparation=None, grounded=None, emails=None, email_reviews=None, initialize_email_defaults=None, email_generation=None):
         self.store, self.clock, self.preparation = store, clock, preparation
         self.grounded = grounded
+        self.email_generation = email_generation
         self.emails,self.email_reviews,self.initialize_email_defaults=emails,email_reviews,initialize_email_defaults
 
     def store_identity(self):

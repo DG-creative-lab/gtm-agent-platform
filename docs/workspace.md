@@ -293,8 +293,8 @@ expired or superseded reviews are historical. An uncertain save retains its
 original request and store identity for explicit recovery.
 
 The review is a record of selected user assertions, not independently verified
-product facts or campaign approval. Campaign generation from these inputs is
-a separate slice. See [the preparation context contract](reviewed-preparation-context.md).
+product facts or campaign approval. The bounded email framing option below uses
+only the explicitly reviewed selection. See [the preparation context contract](reviewed-preparation-context.md).
 
 The [preparation eligibility and grounding slice](preparation-eligibility.md)
 adds a separate source-review confirmation under Company & brief. It creates an
@@ -309,4 +309,7 @@ Company & brief can prepare a bounded synthetic email batch from an exact
 reviewed email brief. The reviewer inspects every email and approves the exact
 JSON export, with expiry and revocation checked again on download. See
 [intake email preparation](intake-email-preparation.md) for scope, recovery and
-local identity rules. No model call or email delivery is enabled by this path.
+local identity rules. Fixed framing makes no model call. Explicitly consented
+generation admits at most two requests through the existing inference journal
+and still requires exact human approval. Reads never infer. No email delivery
+is enabled.

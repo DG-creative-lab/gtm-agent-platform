@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   dispatchEmail,
+  recoverGeneration,
+  stopGeneration,
   downloadEmail,
   emailEligibility,
   emailView,
@@ -52,7 +54,8 @@ export default function IntakeEmail({
   const readGeneration = useRef(0);
   const current = useRef(selection);
   current.current = selection;
-  const inputConsent = JSON.stringify({ preview: preview?.id, note });
+  const [mode, setMode] = useState("fixed");
+  const inputConsent = JSON.stringify({ preview: preview?.id, note, mode });
   const decisionConsent = JSON.stringify({ subject: view?.subject.id, reason });
   useEffect(() => {
     try {
@@ -115,7 +118,7 @@ export default function IntakeEmail({
       )
         return;
       const request =
-        command.operation === "prepare"
+        command.operation === "prepare" || command.operation === "generate"
           ? command.payload.request_id
           : (command.payload as { preparation_request_id: string })
               .preparation_request_id;
@@ -163,7 +166,8 @@ export default function IntakeEmail({
       <p>
         Use your selected company facts in a synthetic email batch. One to six
         fictional contacts have explicit demonstration permissions. They are not
-        matched to your requested audience. No live models or email delivery.
+        matched to your requested audience. Choose fixed framing or explicitly
+        allow bounded model generation. Neither option sends email.
       </p>
       {(error || storageError) && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -186,6 +190,59 @@ export default function IntakeEmail({
           </button>
         </div>
       )}
+      {preview?.original_generation_request_id && !view && !pending && (
+        <div role="status">
+          <p>
+            This reviewed source has an original generation request. A new key
+            cannot repeat it.
+          </p>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy || disabled}
+            onClick={async () => {
+              try {
+                const c = await recoverGeneration(
+                  preview.original_generation_request_id!,
+                  storeId,
+                  contextRequest,
+                  preview.context_fingerprint,
+                );
+                setPending(c);
+                void send(c);
+              } catch (e) {
+                setError((e as Error).message);
+              }
+            }}
+          >
+            Reconcile original generation
+          </button>
+        </div>
+      )}
+      {pending?.operation === "generate" && (
+        <button
+          type="button"
+          className="button secondary"
+          onClick={async () => {
+            setBusy(true);
+            try {
+              const result = await stopGeneration(pending);
+              if (result) setView(result as EmailView);
+              setPending(null);
+            } catch (e) {
+              if (e instanceof EmailRejected) {
+                setPending(null);
+                setAttempt((v) => v + 1);
+              }
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Stop original generation
+        </button>
+      )}
       {preview && preview.blockers.length > 0 && (
         <ul>
           {preview.blockers.map((r, i) => (
@@ -204,7 +261,7 @@ export default function IntakeEmail({
             onSubmit={(e) => {
               e.preventDefault();
               if (consent !== inputConsent) return;
-              submit("prepare", {
+              const source = {
                 request_id: crypto.randomUUID(),
                 context_request_id: contextRequest,
                 preview_id: preview.id,
@@ -213,17 +270,43 @@ export default function IntakeEmail({
                   checked_on: preview.checked_on,
                   review_days: 1,
                   note,
-                  confirmed_official_sources: true,
-                  confirmed_exact_wording: true,
+                  confirmed_official_sources: true as const,
+                  confirmed_exact_wording: true as const,
                 },
-                confirmed_synthetic_preparation: true,
-              });
+              };
+              if (mode === "model")
+                submit("generate", { ...source, allow_model_generation: true });
+              else
+                submit("prepare", {
+                  ...source,
+                  confirmed_synthetic_preparation: true,
+                });
             }}
           >
             <fieldset
               disabled={disabled || busy || !!pending || !!storageError}
             >
               <legend>Review the selected company evidence</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="framing"
+                  value="fixed"
+                  checked={mode === "fixed"}
+                  onChange={() => setMode("fixed")}
+                />
+                Fixed authored framing, no model requests
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="framing"
+                  value="model"
+                  checked={mode === "model"}
+                  onChange={() => setMode("model")}
+                />
+                Generate framing with the connected model, at most two requests
+              </label>
               <p>{preview.selected_inputs.description}</p>
               <ul>
                 {preview.selected_inputs.claims.map((c) => (
@@ -257,9 +340,13 @@ export default function IntakeEmail({
                 onChange={(e) => setNote(e.target.value)}
               />
               <p>
-                Prepare {preview.settings.size} fictional emails with fixed
-                framing. The source review expires within one day and grants no
-                export approval.
+                Prepare {preview.settings.size} fictional emails with{" "}
+                {mode === "model" ? "model-proposed" : "fixed"}
+                framing.{" "}
+                {mode === "model" &&
+                  "This uses the selected model within the existing price and token limits. Screening is advisory; human review is still required."}{" "}
+                The source review expires within one day and grants no export
+                approval.
               </p>
               <div className="preparation-choice">
                 <input
@@ -274,11 +361,16 @@ export default function IntakeEmail({
                 />
                 <label htmlFor={id + "-source"}>
                   I checked the exact selected wording, qualifications, official
-                  sources and CTA. Prepare synthetic emails only.
+                  sources and CTA.{" "}
+                  {mode === "model"
+                    ? "I allow at most two model requests for this exact source and synthetic emails only."
+                    : "Prepare synthetic emails only."}
                 </label>
               </div>
               <button type="submit" className="button primary">
-                Prepare synthetic email batch
+                {mode === "model"
+                  ? "Generate unreviewed email proposal"
+                  : "Prepare synthetic email batch"}
               </button>
             </fieldset>
           </form>
@@ -288,8 +380,11 @@ export default function IntakeEmail({
           <h4>Exact synthetic email batch</h4>
           <p>
             Fictional recipients and sender. Contacts are not matched to your
-            audience. Fixed authored framing; no independent fact verification
-            or live generation.
+            audience.{" "}
+            {view.batch.generation
+              ? `Framing generated with ${view.batch.generation.model_config.model}. Semantic screening is advisory and grants no approval.`
+              : "Fixed authored framing."}{" "}
+            No independent fact verification.
           </p>
           <p>
             Subject: {view.subject.id}. Planned synthetic cost:{" "}

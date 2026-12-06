@@ -460,7 +460,7 @@ def build_outcomes(path, clock=time.time, *, remote_storage=None, read_only=Fals
     return ExternalOutcomes(SqliteExternalOutcomes(database, clock, read_only=read_only, local_operator=local_operator), ExternalOutcomeFiles())
 
 
-def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, _database=None):
+def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, _database=None, gateway=None, model_config=None):
     """Internal intake API; the caller supplies trusted organization and actor scope.
 
     No hosted access or inferred campaign capability is activated here.
@@ -486,9 +486,13 @@ def build_intake(path, clock=time.time, *, remote_storage=None, read_only=False,
     emails = IntakeEmails(email_store, clock)
     review_store = SqliteIntakeEmailReviews(email_store, clock, local_roles=SqliteReviews(database, clock, None))
     email_reviews = IntakeEmailReviews(review_store)
+    from acquisition.adapters.sqlite.intake_generation import SqliteIntakeGeneration
+    from acquisition.workflows.intake_generation import IntakeEmailGeneration
+    generation = IntakeEmailGeneration(SqliteIntakeGeneration(email_store,clock),
+        SqliteTasks(database,execution_clock=clock),SqliteCalls(database,clock),gateway,model_config,clock)
     return CampaignIntake(SqliteCampaignIntake(database, read_only=read_only), clock,
         ReviewedPreparation(SqlitePreparationContexts(database, read_only=read_only), clock), grounded,
-        emails, email_reviews, review_store.initialize_local_defaults)
+        emails, email_reviews, review_store.initialize_local_defaults, generation)
 
 
 def build_admissions(path, clock=time.time, *, _database=None, verified_admissions=False, remote_storage=None):
@@ -585,7 +589,7 @@ def build(path: str | Path, clock: Callable[[], float] = time.time,
                                LocalSyntheticReports(), SqliteReportMonitoring(learning_store))
     capabilities = revision_workflow.capabilities() | workflow.capabilities() | ConversationMail(audiences, campaigns).capabilities() | model_workflow.capabilities() | conversation_model.capabilities() | {PLANNER_CAPABILITY: planner.plan, FIXTURE_CAPABILITY: planner.fixture_plan, ACTION_CAPABILITY:router.route, COPY_ACTION_CAPABILITY:router.route, TYPED_ACTION_CAPABILITY:router.route}
     return Application(tasks, audiences, drafts, Worker(tasks, capabilities, execution_clock, lease_seconds=180 if inference else 60,
-                       eligible=lambda capability, inputs: not capability.startswith('youtube.') and model_workflow.eligible(capability, inputs) and conversation_model.eligible(capability, inputs) and planner.eligible(capability, inputs) and revision_workflow.eligible(capability, inputs) and router.eligible(capability, inputs)), clock,
+                       eligible=lambda capability, inputs: capability != 'creative.intake_email.v3' and not capability.startswith('youtube.') and model_workflow.eligible(capability, inputs) and conversation_model.eligible(capability, inputs) and planner.eligible(capability, inputs) and revision_workflow.eligible(capability, inputs) and router.eligible(capability, inputs)), clock,
                        campaigns.catalogue_hash, memory, calls, inference,
                        ReviewService(reviews),
                        learning, conversations, revision_service, SqliteFollowups(database),
@@ -664,8 +668,8 @@ class ScopedWorkspaceApplications:
         if select: build_admissions(path, self.real_clock, verified_admissions=True)
         return path.exists() and verified_admission_mode(path)
 
-    def intake(self, *, verified):
-        return build_intake(self.root / 'conversations.sqlite', self.real_clock, verified_admissions=verified)
+    def intake(self, *, verified, gateway=None, model_config=None):
+        return build_intake(self.root / 'conversations.sqlite', self.real_clock, verified_admissions=verified, gateway=gateway, model_config=model_config)
 
     def outcomes(self, *, verified):
         return build_outcomes(self.root / 'conversations.sqlite', self.real_clock, verified_admissions=verified, local_operator=True)

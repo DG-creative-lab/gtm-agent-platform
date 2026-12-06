@@ -13,7 +13,11 @@ from acquisition.bootstrap import build_workspace
 from acquisition.entrypoints.workspace import WorkspaceServer
 from pathlib import Path
 import sys
-if sys.argv[4] == 'true':
+if sys.argv[4] == 'generation':
+ from test_intake_generation import OfflineGateway
+ model=OfflineGateway()
+ w=build_workspace(sys.argv[1],gateway_factory=lambda:model)
+elif sys.argv[4] == 'true':
  from test_intake_planning import IntakeModel
  model=IntakeModel()
  w=build_workspace(sys.argv[1],gateway_factory=lambda:model)
@@ -2636,3 +2640,137 @@ with s.database.transaction() as db:
     ).toBeVisible();
   });
 });
+
+test("offline generated intake proposal preserves exact review export and lost-reply recovery across restart", async ({
+  page,
+}) => {
+  await isolated(
+    async (url, root, restart) => {
+      const ids = seedGroundedIntake(root, "email");
+      await page.route("**/*", (route) => {
+        if (new URL(route.request().url()).origin !== url) return route.abort();
+        return route.continue();
+      });
+      await enter(page, url);
+      let area = await selectEmailBrief(page, ids);
+      await area
+        .getByLabel(
+          "Generate framing with the connected model, at most two requests",
+        )
+        .check();
+      await area
+        .getByLabel("Email source review note (required)")
+        .fill(
+          "Inspected the exact selected official wording and qualification.",
+        );
+      const consent = area.getByLabel(
+        "I checked the exact selected wording, qualifications, official sources and CTA. I allow at most two model requests for this exact source and synthetic emails only.",
+        { exact: true },
+      );
+      await area
+        .getByRole("button", {
+          name: "Generate unreviewed email proposal",
+          exact: true,
+        })
+        .click();
+      await expect(consent).toBeFocused();
+      await consent.check();
+      // A real server commits both offline receipts. Only the response is lost.
+      await page.route("**/api/intake/email-generations", async (route) => {
+        await route.fetch();
+        await route.abort("failed");
+      });
+      await area
+        .getByRole("button", {
+          name: "Generate unreviewed email proposal",
+          exact: true,
+        })
+        .click();
+      const retry = page.getByRole("button", {
+        name: "Retry original email command",
+        exact: true,
+      });
+      await expect(retry).toBeEnabled();
+      const pending = await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("workspace-intake-email:v1")),
+      );
+      expect(pending.operation).toBe("generate");
+      await page.unroute("**/api/intake/email-generations");
+      await restart(root);
+      let generationPosts = 0;
+      page.on("request", (r) => {
+        if (
+          r.method() === "POST" &&
+          r.url().includes("/api/intake/email-generations")
+        )
+          generationPosts++;
+      });
+      await page.reload();
+      await page
+        .getByRole("button", { name: "Company & brief", exact: true })
+        .click();
+      await retry.click();
+      await expect(retry).toHaveCount(0);
+      expect(generationPosts).toBe(0);
+      area = await selectEmailBriefAfterGeneration(page, ids);
+      await expect(area).toContainText("Framing generated with");
+      await expect(area).toContainText("Aster offers retail advice.");
+      await expect(area).toContainText("Subject to the published terms.");
+      await expect(area).not.toContainText("UNSELECTED SECRET");
+      const download = area.getByRole("button", {
+        name: "Download reviewed synthetic emails",
+        exact: true,
+      });
+      await expect(download).toBeDisabled();
+      await approveEmail(area);
+      const downloaded = page.waitForEvent("download");
+      await download.click();
+      const { readFile } = await import("node:fs/promises");
+      const exported = JSON.parse(
+        await readFile(await (await downloaded).path(), "utf8"),
+      );
+      expect(exported.schema).toBe("reviewed-intake-email-export/v3");
+      expect(exported.emails).toHaveLength(3);
+      expect(exported.live_send_authority).toBe("none");
+      expect(exported.generation.quality_evidence).toBe(
+        "not_independently_evaluated",
+      );
+      const counts = JSON.parse(
+        execFileSync(
+          "python3",
+          [
+            "-c",
+            `import sqlite3,json,sys
+with sqlite3.connect(sys.argv[1]+'/conversations.sqlite') as db:
+ print(json.dumps({'calls':db.execute('SELECT count(*) FROM model_calls').fetchone()[0],'runs':db.execute('SELECT count(*) FROM runs').fetchone()[0]}))`,
+            root,
+          ],
+          { encoding: "utf8" },
+        ),
+      );
+      expect(counts).toEqual({ calls: 2, runs: 1 });
+      expect(generationPosts).toBe(0);
+    },
+    0,
+    "generation",
+  );
+});
+async function selectEmailBriefAfterGeneration(page, ids) {
+  await page
+    .getByLabel("Saved company drafts", { exact: true })
+    .selectOption(ids.company);
+  await page
+    .getByLabel("Saved campaign briefs", { exact: true })
+    .selectOption(ids.brief);
+  const area = page.getByRole("region", {
+    name: "Email preparation, review and export",
+    exact: true,
+  });
+  await expect(
+    area.getByRole("heading", {
+      name: "Exact synthetic email batch",
+      exact: true,
+    }),
+  ).toBeVisible();
+  return area;
+}
