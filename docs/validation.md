@@ -1,5 +1,25 @@
 # Validation and limits
 
+## Issue #131 browser recovery corrections, 7 December 2026
+
+Review base: `df5cf33edd521e89c33c813384160c5298d2cc43`. Both reported
+findings reproduced in real Chromium against authored offline loopback servers:
+an aborted pre-admission POST adopted replacement account/model headers, and a
+fixed batch hid recovery for a separately queued generation.
+
+| Invariant | Observable regression |
+| --- | --- |
+| Original funding survives pre-admission failure | Account replacement causes zero POSTs and zero model calls; reconnecting the original key under a new handle sends the original model and tier, then admits one task with two authored calls |
+| Generation recovery is independent of displayed fixed content | After reload, queued generation status, reconciliation and stop remain available beside an approved fixed batch; reconciliation creates a separately unapproved generated subject; stop makes zero calls and preserves fixed content and review receipts |
+| Older browser records cannot invent funding | An admitted older command recovers only native settings; an unadmitted command with missing funding retains its identity and cannot dispatch under a newly connected account, while explicit stop cancels its original key |
+| Reads do not admit work | Loading generation status beside fixed content makes no model call; original completion still reconciles from its saved receipt |
+
+The implementation changes browser command metadata and presentation only. Model
+funding authority, budgets, source checks, review and publication stay in Python.
+Required full backend, interface, architecture and boundary results are recorded
+with the exact final source head in the local review evidence bundle. Authored
+responses establish conformance, not live model quality.
+
 ## Reviewed intake generation, issue #131, 6 December 2026
 
 Base: `8c0f13e2b39ede942771ffdadeccf64713fb7316` (merged cleanup #161).

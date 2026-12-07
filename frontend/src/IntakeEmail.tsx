@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   dispatchEmail,
+  generationStatus,
+  EmailFundingUnavailable,
   recoverGeneration,
   stopGeneration,
   downloadEmail,
@@ -12,6 +14,7 @@ import {
 } from "./intake-email-api";
 import type {
   EmailEligibility,
+  GenerationStatus,
   EmailOperation,
   EmailPayload,
   EmailReceipt,
@@ -39,7 +42,8 @@ export default function IntakeEmail({
 }: Props) {
   const id = useId(),
     [preview, setPreview] = useState<EmailEligibility | null>(null),
-    [view, setView] = useState<EmailView | null>(null);
+    [view, setView] = useState<EmailView | null>(null),
+    [generation, setGeneration] = useState<GenerationStatus | null>(null);
   const [pending, setPending] = useState<PendingEmail | null>(null),
     [storageError, setStorageError] = useState("");
   const [busy, setBusy] = useState(false),
@@ -70,6 +74,7 @@ export default function IntakeEmail({
   useEffect(() => {
     setPreview(null);
     setView(null);
+    setGeneration(null);
     setConsent("");
     setReviewConsent("");
     if (!active || !enabled || !storeId || !contextRequest) return;
@@ -84,18 +89,45 @@ export default function IntakeEmail({
             "The email workspace store changed. Reload before proceeding.",
           );
         setPreview(p);
-        if (p.original_email_request_id) {
-          const v = await emailView(
-            p.original_email_request_id,
-            controller.signal,
+        const loads: Promise<void>[] = [];
+        if (p.original_generation_request_id) {
+          loads.push(
+            generationStatus(
+              p.original_generation_request_id,
+              controller.signal,
+            ).then((g) => {
+              if (
+                g.store_id !== storeId ||
+                g.request_id !== p.original_generation_request_id ||
+                g.context_fingerprint !== p.context_fingerprint ||
+                g.request.context_request_id !== contextRequest
+              )
+                throw new Error(
+                  "Restore the original generation store and source.",
+                );
+              if (
+                !controller.signal.aborted &&
+                generation === readGeneration.current
+              )
+                setGeneration(g);
+            }),
           );
-          if (
-            !controller.signal.aborted &&
-            generation === readGeneration.current &&
-            v.store_id === storeId
-          )
-            setView(v);
         }
+        if (p.original_email_request_id) {
+          loads.push(
+            emailView(p.original_email_request_id, controller.signal).then(
+              (v) => {
+                if (
+                  !controller.signal.aborted &&
+                  generation === readGeneration.current &&
+                  v.store_id === storeId
+                )
+                  setView(v);
+              },
+            ),
+          );
+        }
+        await Promise.all(loads);
       })
       .catch((e) => {
         if (!controller.signal.aborted && generation === readGeneration.current)
@@ -123,7 +155,10 @@ export default function IntakeEmail({
           : (command.payload as { preparation_request_id: string })
               .preparation_request_id;
       const next = await emailView(request);
-      if (current.current === started) setView(next);
+      if (current.current === started) {
+        setView(next);
+        if (command.operation === "generate") setAttempt((v) => v + 1);
+      }
       if (command.operation === "export" && current.current === started) {
         const r = result as EmailReceipt;
         await downloadEmail(
@@ -156,7 +191,47 @@ export default function IntakeEmail({
       setPending(c);
       void send(c);
     } catch (e) {
-      setStorageError((e as Error).message);
+      if (e instanceof EmailFundingUnavailable) setError(e.message);
+      else setStorageError((e as Error).message);
+    }
+  }
+  async function stop(command: PendingEmail) {
+    const started = current.current;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await stopGeneration(command);
+      if (result && current.current === started) setView(result as EmailView);
+      setPending(null);
+      setAttempt((v) => v + 1);
+    } catch (e) {
+      if (e instanceof EmailRejected) {
+        setPending(null);
+        setAttempt((v) => v + 1);
+      }
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restoreGeneration(stopOnly = false) {
+    if (!generation || busy || pending || storageError) return;
+    setBusy(true);
+    setError("");
+    try {
+      const c = await recoverGeneration(
+        generation.request_id,
+        storeId,
+        contextRequest,
+        generation.context_fingerprint,
+      );
+      setPending(c);
+      if (stopOnly) await stop(c);
+      else await send(c);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   }
   if (!enabled && !pending && !storageError) return null;
@@ -190,55 +265,49 @@ export default function IntakeEmail({
           </button>
         </div>
       )}
-      {preview?.original_generation_request_id && !view && !pending && (
+      {generation && (
         <div role="status">
           <p>
-            This reviewed source has an original generation request. A new key
-            cannot repeat it.
+            Original generation status: {generation.status}. A new key cannot
+            repeat this reviewed source.
           </p>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy || disabled}
-            onClick={async () => {
-              try {
-                const c = await recoverGeneration(
-                  preview.original_generation_request_id!,
-                  storeId,
-                  contextRequest,
-                  preview.context_fingerprint,
-                );
-                setPending(c);
-                void send(c);
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
-          >
-            Reconcile original generation
-          </button>
+          {generation.calls.length > 0 && (
+            <p>
+              Recorded calls: {generation.calls.map((c) => c.status).join(", ")}
+              . Call observations grant no approval.
+            </p>
+          )}
+          {!pending &&
+            !storageError &&
+            !["cancelled", "failed"].includes(generation.status) && (
+              <>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy || disabled}
+                  onClick={() => void restoreGeneration()}
+                >
+                  Reconcile original generation
+                </button>
+                {generation.status !== "completed" && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy || disabled}
+                    onClick={() => void restoreGeneration(true)}
+                  >
+                    Stop original generation
+                  </button>
+                )}
+              </>
+            )}
         </div>
       )}
       {pending?.operation === "generate" && (
         <button
           type="button"
           className="button secondary"
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const result = await stopGeneration(pending);
-              if (result) setView(result as EmailView);
-              setPending(null);
-            } catch (e) {
-              if (e instanceof EmailRejected) {
-                setPending(null);
-                setAttempt((v) => v + 1);
-              }
-              setError((e as Error).message);
-            } finally {
-              setBusy(false);
-            }
-          }}
+          onClick={() => void stop(pending)}
         >
           Stop original generation
         </button>

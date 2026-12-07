@@ -171,3 +171,25 @@ reserve or dispatch inference. Recorded responses are reused after lease
 recovery; reserved/unknown calls are never repeated automatically. Completed
 requests reconcile without a model connection. Stop retains all original
 receipts and does not refund or reset the context's call allowance.
+
+
+### Browser funding and parallel fixture recovery
+
+Before queueing generation, the browser saves the original account binding,
+model and tier with the exact source command. Retries require the same binding
+and use the saved model/tier even when the selector changes. Reconnecting the
+same key in the same tab may replace its short-lived handle. A different account
+cannot fund the pending command. A command originally using the server's legacy
+funding choice keeps that choice and cannot acquire a newly connected browser
+account on retry.
+
+Older saved commands without funding metadata may reconstruct it only from their
+native admission. If no admission exists, retry stays blocked and preserves the
+original command; stopping that original key remains available. Completed
+receipt reconciliation and settled publication need no provider connection.
+
+Generation status is read independently of the displayed email batch. A queued
+or interrupted generation retains reconciliation and stop controls beside an
+existing fixed batch, including after reload. Reconciliation uses the original
+request and funding. Stop makes no model request and does not change the fixed
+batch, its approval or its historical receipts.

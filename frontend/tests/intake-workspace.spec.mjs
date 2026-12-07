@@ -13,7 +13,16 @@ from acquisition.bootstrap import build_workspace
 from acquisition.entrypoints.workspace import WorkspaceServer
 from pathlib import Path
 import sys
-if sys.argv[4] == 'generation':
+if sys.argv[4] == 'generation-funded':
+ from test_intake_generation import OfflineGateway
+ from acquisition.adapters.models.workspace_sessions import WorkspaceSessions
+ model=OfflineGateway()
+ model.validate_key=lambda:None
+ models=WorkspaceSessions(lambda:model,gateway_factory=lambda key:model,catalogue_source=lambda:[
+  {'id':'offline/original','name':'Original model','tier':'Lower cost'},
+  {'id':'offline/replacement','name':'Replacement model','tier':'Standard'}])
+ w=build_workspace(sys.argv[1],model_sessions=models)
+elif sys.argv[4] == 'generation':
  from test_intake_generation import OfflineGateway
  model=OfflineGateway()
  w=build_workspace(sys.argv[1],gateway_factory=lambda:model)
@@ -2774,3 +2783,389 @@ async function selectEmailBriefAfterGeneration(page, ids) {
   ).toBeVisible();
   return area;
 }
+
+async function connectGenerationFunding(page, key, model, tier) {
+  return page.evaluate(
+    async ({ key, model, tier }) => {
+      const session =
+        sessionStorage.getItem("workspace-openrouter-session") ||
+        crypto.randomUUID();
+      sessionStorage.setItem("workspace-openrouter-session", session);
+      const response = await fetch("/api/openrouter/check", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Workspace-Token": document.querySelector(
+            'meta[name="workspace-token"]',
+          ).content,
+          Authorization: "Bearer " + key,
+          "X-OpenRouter-Session": session,
+        },
+        body: "{}",
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const connection = await response.json();
+      sessionStorage.setItem(
+        "workspace-openrouter",
+        JSON.stringify({
+          ...connection,
+          session,
+          model: { id: model, name: model, tier },
+        }),
+      );
+      return connection;
+    },
+    { key, model, tier },
+  );
+}
+async function queueGeneratedEmail(area) {
+  await area
+    .getByLabel(
+      "Generate framing with the connected model, at most two requests",
+    )
+    .check();
+  await area
+    .getByLabel("Email source review note (required)")
+    .fill(
+      "Checked the exact selected official source wording and qualifications.",
+    );
+  await area
+    .getByLabel(
+      "I checked the exact selected wording, qualifications, official sources and CTA. I allow at most two model requests for this exact source and synthetic emails only.",
+      { exact: true },
+    )
+    .check();
+  await area
+    .getByRole("button", {
+      name: "Generate unreviewed email proposal",
+      exact: true,
+    })
+    .click();
+}
+function generationRecords(root) {
+  return JSON.parse(
+    execFileSync(
+      "python3",
+      [
+        "-c",
+        `import json,sqlite3,sys
+with sqlite3.connect(sys.argv[1]+'/conversations.sqlite') as db:
+ print(json.dumps({'calls':db.execute('SELECT count(*) FROM model_calls').fetchone()[0],
+ 'runs':[dict(zip(('status',),r)) for r in db.execute('SELECT status FROM runs')],
+ 'admissions':[json.loads(r[0]) for r in db.execute("SELECT receipt FROM intake_requests WHERE json_extract(receipt,'$.kind')='intake_email_generation/v3' AND request_id LIKE 'intake-generation:%'")],
+ 'reviews':[r[0] for r in db.execute('SELECT receipt FROM review_commands ORDER BY request_id')],
+ 'fixed':[json.loads(r[0]) for r in db.execute("SELECT receipt FROM intake_requests WHERE request_id LIKE 'intake-email:%'")]}))`,
+        root,
+      ],
+      { cwd: project, encoding: "utf8" },
+    ),
+  );
+}
+
+test("unadmitted email generation keeps its original funding across account and model changes", async ({
+  page,
+}) => {
+  await isolated(
+    async (url, root) => {
+      const ids = seedGroundedIntake(root, "email");
+      await enter(page, url);
+      const area = await selectEmailBrief(page, ids);
+      const original = await connectGenerationFunding(
+        page,
+        "offline-original-" + "a".repeat(40),
+        "offline/original",
+        "Lower cost",
+      );
+      await page.route("**/api/intake/email-generations", (route) =>
+        route.abort("failed"),
+      );
+      await queueGeneratedEmail(area);
+      const retry = page.getByRole("button", {
+        name: "Retry original email command",
+        exact: true,
+      });
+      await expect(retry).toBeEnabled();
+      const saved = await page.evaluate(() =>
+        sessionStorage.getItem("workspace-intake-email:v1"),
+      );
+      expect(generationRecords(root).calls).toBe(0);
+      await connectGenerationFunding(
+        page,
+        "offline-replacement-" + "b".repeat(40),
+        "offline/replacement",
+        "Standard",
+      );
+      await page.unroute("**/api/intake/email-generations");
+      const posts = [];
+      await page.route("**/api/intake/email-generations", async (route) => {
+        posts.push(route.request().headers());
+        await route.continue();
+      });
+      await retry.click();
+      await expect(page.getByRole("alert")).toContainText(
+        "original OpenRouter",
+      );
+      expect(posts).toEqual([]);
+      expect(generationRecords(root).calls).toBe(0);
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("workspace-intake-email:v1"),
+        ),
+      ).toBe(saved);
+      // Same account can reconnect under a new handle; the replacement selector must not change the original model/tier.
+      const restored = await connectGenerationFunding(
+        page,
+        "offline-original-" + "a".repeat(40),
+        "offline/replacement",
+        "Standard",
+      );
+      expect(restored.binding).toBe(original.binding);
+      expect(restored.handle).not.toBe(original.handle);
+      await retry.click();
+      await expect(
+        area.getByRole("heading", {
+          name: "Exact synthetic email batch",
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(posts).toHaveLength(1);
+      expect(posts[0]["x-openrouter-handle"]).toBe(restored.handle);
+      expect(posts[0]["x-openrouter-model"]).toBe("offline/original");
+      expect(posts[0]["x-openrouter-tier"]).toBe("Lower cost");
+      const data = generationRecords(root);
+      expect(data.calls).toBe(2);
+      expect(data.admissions).toHaveLength(1);
+      expect(data.admissions[0].inputs.model_config.model).toBe(
+        "offline/original",
+      );
+      expect(data.admissions[0].inputs.model_config.browser_binding).toBe(
+        original.binding,
+      );
+      expect(JSON.parse(saved).funding.browser).toMatchObject({
+        binding: original.binding,
+        model: { id: "offline/original", tier: "Lower cost" },
+      });
+    },
+    0,
+    "generation-funded",
+  );
+});
+
+function seedQueuedGenerationBesideFixed(root) {
+  execFileSync(
+    "python3",
+    [
+      "-c",
+      `from pathlib import Path
+import sys
+from acquisition.bootstrap import build_intake
+from acquisition.campaigns import GroundedPreparationRequest,IntakeEmailGenerationRequest
+from acquisition.creative import SourceEvidenceReview
+from acquisition.reasoning import ModelConfig
+app=build_intake(Path(sys.argv[1])/'conversations.sqlite')
+org='local-conversations';app.initialize_email_defaults(org)
+p=app.emails.preview(org,'grounding-review')
+e=SourceEvidenceReview(tuple(r['id'] for r in p['references']),p['checked_on'],1,'Checked exact official sources.',True,True)
+app.emails.prepare(org,'local-operator','fixed-original',GroundedPreparationRequest('grounding-review',p['id'],e,True))
+v=app.email_reviews.view(org,'fixed-original')
+app.email_reviews.decide(org,'local-reviewer','fixed-approval','fixed-original',v['subject']['id'],'approve','Reviewed the complete fixed batch.',3600)
+app.email_generation.store.admit(org,'local-operator','queued-original',IntakeEmailGenerationRequest('grounding-review',p['id'],e,True),ModelConfig('offline/original',max_calls=2,force_tool_choice=True))`,
+      root,
+    ],
+    { cwd: project, env: { ...process.env, PYTHONPATH: "src" } },
+  );
+}
+for (const action of ["reconcile", "stop"])
+  test(`queued generation can ${action} beside an approved fixed batch after reload`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root) => {
+        const ids = seedGroundedIntake(root, "email");
+        seedQueuedGenerationBesideFixed(root);
+        const before = generationRecords(root);
+        await enter(page, url);
+        const area = await selectEmailBriefAfterGeneration(page, ids);
+        await page.reload();
+        await page
+          .getByRole("button", { name: "Company & brief", exact: true })
+          .click();
+        await selectEmailBriefAfterGeneration(page, ids);
+        await expect(area).toContainText("Original generation status: queued");
+        const reconcile = area.getByRole("button", {
+          name: "Reconcile original generation",
+          exact: true,
+        });
+        const stop = area.getByRole("button", {
+          name: "Stop original generation",
+          exact: true,
+        });
+        await expect(reconcile).toBeEnabled();
+        await expect(stop).toBeEnabled();
+        expect(generationRecords(root).calls).toBe(0);
+        if (action === "reconcile") {
+          await reconcile.click();
+          await expect(area).toContainText(
+            "Framing generated with offline/original",
+          );
+          await expect(
+            area.getByRole("button", {
+              name: "Download reviewed synthetic emails",
+              exact: true,
+            }),
+          ).toBeDisabled();
+          expect(generationRecords(root).calls).toBe(2);
+        } else {
+          await stop.click();
+          await expect(area).toContainText(
+            "Original generation status: cancelled",
+          );
+          expect(generationRecords(root).calls).toBe(0);
+          await expect(
+            area.getByRole("button", {
+              name: "Download reviewed synthetic emails",
+              exact: true,
+            }),
+          ).toBeEnabled();
+        }
+        const after = generationRecords(root);
+        expect(after.reviews).toEqual(before.reviews);
+        expect(
+          after.fixed.find((v) => v.request_id === "fixed-original"),
+        ).toEqual(before.fixed.find((v) => v.request_id === "fixed-original"));
+      },
+      0,
+      "generation",
+    );
+  });
+
+for (const admitted of [false, true])
+  test(`older generation recovery without captured funding ${admitted ? "uses its native admission" : "blocks dispatch and still allows stop"}`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root) => {
+        const ids = seedGroundedIntake(root, "email");
+        let saved;
+        if (admitted) {
+          seedQueuedGenerationBesideFixed(root);
+          const stage = generationRecords(root).admissions[0];
+          saved = {
+            store_id: stage.base.binding.store_id,
+            context_request_id: "grounding-review",
+            context_fingerprint: stage.base.binding.context_fingerprint,
+            operation: "generate",
+            payload: { request_id: stage.request_id, ...stage.inputs.request },
+          };
+          await page.addInitScript(
+            (value) =>
+              sessionStorage.setItem(
+                "workspace-intake-email:v1",
+                JSON.stringify(value),
+              ),
+            saved,
+          );
+          await page.goto(url);
+          await page
+            .getByRole("button", { name: "Company & brief", exact: true })
+            .click();
+        } else {
+          await enter(page, url);
+          const area = await selectEmailBrief(page, ids);
+          await page.route("**/api/intake/email-generations", (route) =>
+            route.abort("failed"),
+          );
+          await queueGeneratedEmail(area);
+          await expect(
+            page.getByRole("button", {
+              name: "Retry original email command",
+              exact: true,
+            }),
+          ).toBeEnabled();
+          saved = await page.evaluate(() => {
+            const value = JSON.parse(
+              sessionStorage.getItem("workspace-intake-email:v1"),
+            );
+            delete value.funding;
+            sessionStorage.setItem(
+              "workspace-intake-email:v1",
+              JSON.stringify(value),
+            );
+            return value;
+          });
+          await page.unroute("**/api/intake/email-generations");
+          await page.reload();
+          await page
+            .getByRole("button", { name: "Company & brief", exact: true })
+            .click();
+        }
+        await connectGenerationFunding(
+          page,
+          "offline-replacement-" + "b".repeat(40),
+          "offline/replacement",
+          "Standard",
+        );
+        const posts = [];
+        page.on("request", (r) => {
+          if (
+            r.method() === "POST" &&
+            /\/api\/intake\/email-generations(?:\/resume)?$/.test(r.url())
+          )
+            posts.push(r.headers());
+        });
+        await page
+          .getByRole("button", {
+            name: "Retry original email command",
+            exact: true,
+          })
+          .click();
+        if (admitted) {
+          const area = await selectEmailBriefAfterGeneration(page, ids);
+          await expect(area).toContainText(
+            "Framing generated with offline/original",
+          );
+          expect(posts).toHaveLength(1);
+          expect(posts[0]["x-openrouter-handle"]).toBeUndefined();
+          expect(generationRecords(root).calls).toBe(2);
+        } else {
+          await expect(page.getByRole("alert")).toContainText(
+            "no saved funding selection",
+          );
+          expect(posts).toEqual([]);
+          expect(generationRecords(root).calls).toBe(0);
+          expect(
+            await page.evaluate(() =>
+              JSON.parse(sessionStorage.getItem("workspace-intake-email:v1")),
+            ),
+          ).toEqual(saved);
+          const stopped = page.waitForResponse((r) =>
+            r.url().endsWith("/api/intake/email-generations/stop"),
+          );
+          await page
+            .getByRole("button", {
+              name: "Stop original generation",
+              exact: true,
+            })
+            .click();
+          expect((await (await stopped).json()).status).toBe(
+            "cancelled_before_admission",
+          );
+          await expect(
+            page.getByRole("button", {
+              name: "Retry original email command",
+              exact: true,
+            }),
+          ).toHaveCount(0);
+          expect(
+            await page.evaluate(() =>
+              sessionStorage.getItem("workspace-intake-email:v1"),
+            ),
+          ).toBeNull();
+          expect(generationRecords(root).calls).toBe(0);
+          expect(posts).toEqual([]);
+        }
+      },
+      0,
+      "generation-funded",
+    );
+  });
