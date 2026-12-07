@@ -68,9 +68,56 @@ Each app instance has one explicit workspace binding. No arbitrary root or
 organization selector is exposed. Separate provisioned scopes can use disjoint
 organizations in one SQLite database; transactions still use native SQLite
 locking. This consumer does not introduce a hosted storage configuration,
-distributed lock or multi-worker release contract. The remote database adapter
-continues to migrate schema 29, but this access consumer currently composes local
-SQLite only, including the commit-time authorization deadline hook.
+distributed lock or multi-worker release contract. Local SQLite retains its
+commit-time authorization deadline hook. The explicitly selected remote intake
+composition below uses the same schema-29 bindings and native writers.
+
+### Remote intake composition, issue #70
+
+This acquisition-side slice supports company/brief save, list and exact revision
+reads over the existing remote libSQL adapter. This is opt-in local/test protocol
+conformance, not invitation/login implementation or hosted activation. Gateplane's
+browser-session reference is itself local/test only; the invitation email-code
+amendment remains planning work. Do not create a second login or membership
+registry to bypass that upstream release dependency.
+
+Explicit operator setup first migrates a dedicated remote store through the
+existing database composition and reads its persistent identity. Then use
+`provision_tester_access(None, binding, remote_storage=settings)` and
+`build_tester_access(None, binding, remote_storage=settings, ...)`, where settings
+contains the server-owned database URL/token and the other arguments remain as
+above. Both operations open only an existing current-schema remote store. They
+never migrate, import a local root, repair mappings or create roles. A non-null
+local path with remote settings is rejected. Each fresh instance must provide
+the same immutable workspace/store binding and current server credentials.
+
+Only the six `companies`/`briefs` operations are installed remotely. Recorded
+outcomes, model operations, preparation, approval, exports and queued work require
+their own integration evidence. The local SQLite consumer keeps its existing
+recorded-outcomes operations. Neither composition offers browser cookie login.
+
+Remote writes repeat current authorization after native rows and the exact
+receipt have been staged. An expiring access window rechecks the original wall
+and monotonic bounds immediately before commit dispatch. The Hrana final batch
+also checks a bounded dispatch-to-expiry window using the database SQL clock;
+COMMIT depends on that statement succeeding in the original transaction. An
+expired, missing or obviously inconsistent SQL clock prevents commit. Installing
+the guard freezes the connection for final COMMIT or ROLLBACK, so alternate final
+SQL cannot bypass it. Other remote writers retain their existing behavior.
+
+The database clock must agree with the application/authority clocks. This is not
+a distributed transaction with Gateplane: revocation can race its last authority
+snapshot, and the SQL check cannot cancel an already admitted COMMIT. A managed
+provider clock/latency probe, hosted permissions, production topology and session
+revocation remain release gates. A rejected or lost commit reply always directs
+the caller to its original command. No transaction body or COMMIT is repeated
+automatically; a fresh authorized instance can reconcile its exact native key.
+
+The remote acceptance corpus uses real SQLite over a loopback Hrana fixture and
+an independent Gateplane protocol peer. It covers fresh-process reads, separate
+organizations, original scope/actor, duplicate commands, commit revocation/outage,
+delayed/expired commit windows and lost-acknowledgement recovery. These fixtures
+establish neither a live issuer nor managed Turso behavior.
 
 ## API and capabilities
 

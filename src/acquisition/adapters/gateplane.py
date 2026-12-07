@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from acquisition.application import (AccessDenied, AccessUnavailable, InvalidCredential,
+from acquisition.application import (AccessDenied, AccessUnavailable, AccessWindow, InvalidCredential,
                                      operation_spec)
 from acquisition.contracts import Conflict, canonical, digest
 
@@ -260,7 +260,4 @@ class GateplaneAuthority:
             raise AccessUnavailable('Unusable current access decision') from None
         deadline = started + min(5, remaining / 1000)
         expiry = min(expires, utc(principal['credential_expires_at']))
-        def require_current():
-            if self.monotonic() >= deadline or self.clock() >= expiry:
-                raise AccessUnavailable('The access decision expired before use')
-        return require_current
+        return AccessWindow(expiry, deadline, self.clock, self.monotonic)

@@ -17,7 +17,7 @@ The working hypothesis is a B2B team with a named acquisition owner that needs c
 | Grounded planning and copy | Explicit bounded OpenRouter calls, frozen context, factual qualifications and receipt recovery | Advisory screening is not certification or approval |
 | Learning and recorded outcomes | Complete mature synthetic postal cohorts; separate operator-attested postal/email reports and advisory results | No authenticated provider feed, causal-lift claim or automatic campaign mutation |
 | Storage and preparation | SQLite, native remote libSQL adapter, bounded operator-only preparation API | Local workspace remains loopback/single-worker; no complete hosted release |
-| Gateplane tester consumer | Opt-in local/test ASGI intake and recorded-outcomes commands | Hosted login, React composition, generation and queued-work access still need acceptance |
+| Gateplane tester consumer | Opt-in local/test ASGI intake and recorded-outcomes commands; separate remote intake composition with guarded commits | Remote intake is protocol-fixture evidence; hosted login, React composition, generation and queued-work access still need acceptance |
 
 Knowledge, assets, conversations, approvals, funding/admission/recovery and workspace storage remain reusable supporting capabilities. CRM source mapping, opted-in email and human-call task adapters are direct-acquisition proposals, not installed integrations. See [the scope map](gtm-platform-map.md).
 

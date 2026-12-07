@@ -43,6 +43,15 @@ store. Fresh decisions gate dispatch, commit and return; SQLite rechecks decisio
 expiry at COMMIT. Runtime and loopback transport acquire no Gateplane dependency.
 No hosted deployment, browser login or worker authorization is implied.
 
+The explicitly selected remote tester intake composition uses the same immutable
+workspace binding and native company/brief writers. Bootstrap supplies a Hrana
+commit guard in place of SQLite's authorizer: a fresh access window is checked
+before dispatch and a SQL-clock guard conditions COMMIT in the original stream.
+Only the six intake operations are installed remotely. Runtime, local identity
+and the default SQLite tester operations remain unchanged. Protocol fixtures do
+not establish hosted login, managed database clocks or a distributed revocation
+transaction. See [tester access](tester-access.md#remote-intake-composition-issue-70).
+
 The [local checkpoint adapter](workspace-checkpoints.md) uses the same root lock and SQLite writer locks to capture the application stores and legacy journal while writers are stopped. The restored root opens for historical inspection with application mutations fenced.
 
 ## Module ownership

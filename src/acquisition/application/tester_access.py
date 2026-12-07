@@ -5,6 +5,7 @@ generation, campaign review, delivery and worker admission are separate integrat
 """
 from typing import Protocol
 from collections.abc import Callable
+from dataclasses import dataclass
 import json
 
 from acquisition.contracts import Conflict, NotFound, canonical
@@ -24,11 +25,30 @@ class InvalidCredential(AccessDenied):
     pass
 
 
+@dataclass(frozen=True)
+class AccessWindow:
+    """One fresh decision's bounds, never a saved authorization receipt."""
+    expires_at: float
+    deadline: float
+    clock: Callable[[], float]
+    monotonic: Callable[[], float]
+
+    def __call__(self):
+        if self.monotonic() >= self.deadline or self.clock() >= self.expires_at:
+            raise AccessUnavailable('The access decision expired before use')
+
+    def commit_deadline(self):
+        self()
+        # Translate the remaining monotonic allowance conservatively for the
+        # remote SQL clock. Transport time cannot extend the original decision.
+        return min(self.expires_at, self.clock() + self.deadline - self.monotonic())
+
+
 class TesterAuthority(Protocol):
     def context(self, credential: str, capability: str) -> dict: ...
     def scope_id(self, principal: dict) -> str: ...
     def authorize(self, credential: str, principal: dict, operation: str,
-                  arguments: dict, effect: str) -> Callable[[], None]: ...
+                  arguments: dict, effect: str) -> AccessWindow: ...
 
 
 class TesterApplications(Protocol):
@@ -66,17 +86,22 @@ def operation_spec(operation, arguments):
 
 
 class TesterAccess:
-    def __init__(self, authority: TesterAuthority, applications: TesterApplications):
+    def __init__(self, authority: TesterAuthority, applications: TesterApplications, *, operations=None):
         self.authority, self.applications = authority, applications
+        self.operations = frozenset(OPERATIONS if operations is None else operations)
+        if not self.operations or not self.operations <= OPERATIONS.keys():
+            raise ValueError('Select installed tester operations')
 
     def context(self, credential, operation):
         # This identifies a potential request scope, not execution permission.
-        if type(operation) is not str or operation not in OPERATIONS:
+        if type(operation) is not str or operation not in self.operations:
             raise AccessDenied('This tester capability is not installed')
         principal = self.authority.context(credential, OPERATIONS[operation][0])
         return {'scope_id': self.authority.scope_id(principal)}
 
     def execute(self, credential, operation, arguments, expected_scope):
+        if type(operation) is not str or operation not in self.operations:
+            raise AccessDenied('This tester capability is not installed')
         # Freeze caller-owned inputs before either remote admission or SQL.
         arguments = json.loads(canonical(arguments))
         capability, effect = operation_spec(operation, arguments)

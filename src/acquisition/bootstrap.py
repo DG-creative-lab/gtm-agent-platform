@@ -416,14 +416,17 @@ def build_database(path, *, clock=time.time, verified_admissions=False, remote_s
                          verified_admissions=verified_admissions, initialize=not read_only, deadline=remote_storage.get('deadline'))
 
 
-def provision_tester_access(path, binding):
+def provision_tester_access(path, binding, *, remote_storage=None):
     """Explicit operator provisioning, independent of login and command replay."""
     from acquisition.adapters.sqlite.tester_access import provision
-    provision(build_database(path), binding)
+    # Remote stores must already be migrated. Provisioning a mapping is not an
+    # implicit remote schema migration or adoption of an unregistered store.
+    provision(build_database(path, remote_storage=remote_storage,
+                             read_only=remote_storage is not None), binding)
 
 
 def build_tester_access(path, binding, *, endpoint, control_credential, origin, environment,
-                        clock=time.time, monotonic=time.monotonic):
+                        clock=time.time, monotonic=time.monotonic, remote_storage=None):
     """Explicit local/test consumer composition. No local authority or login fallback.
 
     The operator supplies an existing migrated store and immutable Gateplane
@@ -435,7 +438,7 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
     from acquisition.adapters.http.tester_access import TesterASGI
     # Validate activation before opening a store or obtaining any credential.
     http = GateplaneHTTP(endpoint, control_credential, environment=environment, clock=monotonic)
-    database = Database.existing(path)
+    database = build_database(path, remote_storage=remote_storage, read_only=True)
     with database.connect() as connection:
         row = connection.execute('SELECT id FROM application_store_identity WHERE singleton=1').fetchone()
         if (row is None or row[0] != binding.store_id or database.inspection_only
@@ -443,10 +446,19 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
             raise ValueError('Provision the exact live tester workspace store before activation')
         validate_schema(connection)
         verify_binding(connection, binding)
+    options, operations = {}, None
+    if remote_storage is not None:
+        from acquisition.adapters.turso.tester_access import guard_remote_commit
+        options['guard_commit'] = guard_remote_commit
+        # Only intake has remote/current-authority acceptance in this slice.
+        operations = ('companies.list', 'companies.get', 'companies.save',
+                      'briefs.list', 'briefs.get', 'briefs.save')
     native = TesterNativeApplications(database, binding,
         lambda db: build_intake(None, clock, _database=db),
-        lambda db: build_outcomes(None, clock, _database=db, local_operator=False))
-    return TesterASGI(TesterAccess(GateplaneAuthority(binding, http, clock=clock, monotonic=monotonic), native),
+        None if remote_storage is not None else lambda db: build_outcomes(None, clock, _database=db, local_operator=False),
+        **options)
+    return TesterASGI(TesterAccess(GateplaneAuthority(binding, http, clock=clock, monotonic=monotonic), native,
+                                   operations=operations),
                       origin=origin, environment=environment)
 
 

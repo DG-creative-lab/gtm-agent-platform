@@ -5480,3 +5480,40 @@ integration. It was not repeated locally after merging main; the normal PR CI
 runs the combined suite. Local suites ran sequentially, with no frontend or live
 provider/model checks. The original checkout remains preserved. This evidence
 follow-up changes documentation only.
+
+### Issue 70 remote intake authority, 7 December 2026
+
+This is a local/test acquisition-side prerequisite for invited hosted access.
+It composes the reviewed Gateplane context/decision consumer with an explicitly
+selected, already migrated remote application store. It introduces no schema,
+login, membership registry, provider activation or model capability. Hosted
+invitation/login and production authority acceptance remain open under #70 and
+the Gateplane release track.
+
+| Invariant | Independent observable evidence |
+| --- | --- |
+| A fresh instance reads the same exact company and brief | Native rows and immutable snapshots match after reconstruction; a separate Python process reopens the same company over HTTP |
+| Original scope cannot become a different actor or workspace | Substituted valid scopes conflict before native rows are written; foreign brief reads return no data |
+| Admission permission alone cannot authorize a commit | Gateplane peer revocation and outage after initial admission leave both revision and request tables empty |
+| Transport cannot extend a decision window | Client expiry, delayed commit transport and independently shifted SQL clocks prevent native commit |
+| The final SQL guard cannot be bypassed by another transaction ending | Direct COMMIT variants use the guard; unsupported END/commented forms and guard replacement reject; rollback remains available |
+| An uncertain acknowledgement does not create another save | Native commit survives a lost reply; a fresh authorized instance recovers one original receipt and changed inputs conflict |
+| Concurrent duplicates preserve one immutable result | Independent Hrana streams converge on one revision and receipt |
+| Remote composition does not acquire unrelated authority | Outcomes, review and continuation operations reject before authority calls; model/run/learning/actor rows stay empty |
+
+`test_remote_tester_access` combines an independent Gateplane protocol peer,
+ASGI requests and real SQLite behind the existing loopback Hrana fixture.
+`test_turso_storage` adds the direct guarded-commit/rollback boundary. Existing
+local tester and remote writer regressions remain in place. No test was removed.
+
+Three selected semantic weakenings were detected by behavioral assertions in
+isolated source copies: omitting the SQL guard, reusing admission-time permission
+at commit, and omitting the original scope check. This is 3/3 selected mutations,
+not a complete fault-space claim. All five integrated boundary scenarios passed
+with stable source, no network attempts and preserved historical artifacts.
+
+The SQL-clock window is a pre-COMMIT gate in the original Hrana batch, not a
+cross-database atomic revocation protocol. Application/authority/database clock
+agreement, real issuer login, managed remote behavior, production topology and
+restore procedures remain unproven release gates. No paid model or real provider
+request was executed; frontend code is unchanged.
