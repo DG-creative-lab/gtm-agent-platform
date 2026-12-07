@@ -5534,6 +5534,12 @@ tester transport retains its existing operation allowlist.
 The tests use native SQLite and an authored offline gateway. Hosted authentication
 and the OpenRouter connection tracked in #164 have separate acceptance.
 
+Implementation commit `3428d3c` passed the full 1,338-case backend inventory
+in four standard shards and the architecture check. The frontend build and all
+42 intake browser cases passed. The focused corpus detected three deliberate
+regressions covering fixed local organization, missing generation ownership
+and a cancellation shared across operators.
+
 Verification of implementation source `22021fc`: `make test` passed all 1,336
 backend tests. `make arch-check` passed with 256 classified modules and zero
 temporary exceptions. `make boundary-check` passed all five scenarios and kept
