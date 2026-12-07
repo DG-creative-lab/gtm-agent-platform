@@ -26,7 +26,7 @@ def intake_email_export(batch,subject,approval):
     if (approval['purpose']!=EMAIL_EXPORT_PURPOSE or approval['subject_id']!=subject['id']
             or approval['batch_id']!=batch['id'] or approval['decision']!='approve'):
         raise ValueError('Export must bind this exact reviewed email batch')
-    return {'schema':'reviewed-intake-email-export/v1','mode':'SYNTHETIC_ONLY','purpose':EMAIL_EXPORT_PURPOSE,
+    result = {'schema':'reviewed-intake-email-export/v1','mode':'SYNTHETIC_ONLY','purpose':EMAIL_EXPORT_PURPOSE,
         'subject_id':subject['id'],'batch_id':batch['id'],'approval':approval,'company_source_review':batch['binding'],
         'requirements':batch['binding']['requirements'],'emails':batch['content']['rows'],
         'product_evidence':batch['content']['context']['product_facts'],
@@ -34,6 +34,11 @@ def intake_email_export(batch,subject,approval):
         'limitations':['Fictional recipients and sender. Do not send.','Contacts are not matched to the requested audience.',
                       'Fixed authored framing, no live model or independent fact verification.',
                       'Approval authorizes this exact synthetic export only.'], 'live_send_authority':'none'}
+    if 'generation' in batch:
+        result['schema']='reviewed-intake-email-export/v3'
+        result['generation']=batch['generation']
+        result['limitations'][2]='Model-proposed framing. Source review is operator attestation; semantic screening is advisory, not independent fact verification or approval.'
+    return result
 
 
 class IntakeEmailReviews:

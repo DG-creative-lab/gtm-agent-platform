@@ -1,5 +1,52 @@
 # Validation and limits
 
+## Issue #131 browser recovery corrections, 7 December 2026
+
+Review base: `df5cf33edd521e89c33c813384160c5298d2cc43`. Both reported
+findings reproduced in real Chromium against authored offline loopback servers:
+an aborted pre-admission POST adopted replacement account/model headers, and a
+fixed batch hid recovery for a separately queued generation.
+
+| Invariant | Observable regression |
+| --- | --- |
+| Original funding survives pre-admission failure | Account replacement causes zero POSTs and zero model calls; reconnecting the original key under a new handle sends the original model and tier, then admits one task with two authored calls |
+| Generation recovery is independent of displayed fixed content | After reload, queued generation status, reconciliation and stop remain available beside an approved fixed batch; reconciliation creates a separately unapproved generated subject; stop makes zero calls and preserves fixed content and review receipts |
+| Older browser records cannot invent funding | An admitted older command recovers only native settings; an unadmitted command with missing funding retains its identity and cannot dispatch under a newly connected account, while explicit stop cancels its original key |
+| Reads do not admit work | Loading generation status beside fixed content makes no model call; original completion still reconciles from its saved receipt |
+
+The implementation changes browser command metadata and presentation only. Model
+funding authority, budgets, source checks, review and publication stay in Python.
+Required full backend, interface, architecture and boundary results are recorded
+with the exact final source head in the local review evidence bundle. Authored
+responses establish conformance, not live model quality.
+
+## Reviewed intake generation, issue #131, 6 December 2026
+
+Base: `8c0f13e2b39ede942771ffdadeccf64713fb7316` (merged cleanup #161).
+The isolated `feature/131-grounded-intake-generation` branch connects the existing
+intake/evidence form to generated framing and the existing exact review/export.
+The test gateway supplies authored responses. These checks establish contract
+conformance and recovery, not live-model quality or independent fact verification.
+
+| Invariant | Independent observable regression |
+| --- | --- |
+| Selected source controls factual copy | Two authored products retain their own selected wording, qualification and CTA; unselected claims and default product copy cannot appear; a new subject has no inherited approval |
+| Explicit generation owns one bounded task | Atomic admission binds exact source and model settings; concurrent admission returns one native run; a new key cannot repeat the same context; the fixture route cannot take its key |
+| Admission constrains paid requests | Native plan substitution and a changed prompt/model envelope cannot reserve a call; source edit, expiry, operator revocation or stop before the effect blocks it |
+| Unknown effects are never repeated | Injected unknown first/second calls remain terminal and keep their reservations; a fresh key cannot reset them |
+| Restart reuses durable observations | A fresh Python process exits immediately after recording the proposal; lease recovery makes only the missing screening request; settlement/publication interruption resumes without any provider |
+| Publication needs current authority | Source changes between calls prevent screening/publication; a post-insert operator-generation change rolls back the email write; stop after settlement blocks late publication |
+| Administrative changes cannot be undone by defaults | Generation admission history prevents local role recreation; removing the reviewer keeps an existing exact approval invalid |
+| Generated copy grants no authority | Generated batches remain unapproved; the existing reviewer and exact download route enforce current subject, expiry and authority; exported rows equal the displayed rows |
+| Reads and recovery do not infer | Real-browser lost response plus server restart reconciles with zero generation POST; read-only status and completed request replay require no provider |
+| Trusted workspace scope is preserved | HTTP Host/Origin/token/store checks reject substitutions before provider dispatch; JSON actor, organization and model fields are refused |
+
+The implementation adds no migration and changes no retained source/data or
+historical fixture export bytes. Required gates are `make test`, `make arch-check`,
+`make boundary-check` and the default full `make interface-check`. Exact source
+head, commands and results are recorded in the branch's local evaluation bundle.
+
+
 ## CI entry-point validity after scope retirement
 
 The existing CI-selection regression loads every literal named unittest command

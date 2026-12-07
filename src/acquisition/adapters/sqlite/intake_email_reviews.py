@@ -17,8 +17,9 @@ class SqliteIntakeEmailReviews:
         if self.local_roles is None:return
         with self.database.connect() as db:
             self.preparations.writable(db)
-            if db.execute("SELECT 1 FROM intake_requests WHERE organization=? AND json_extract(inputs,'$.kind')=? LIMIT 1",
-                          (org,'intake_email_preparation/v1')).fetchone():return
+            if db.execute("SELECT 1 FROM intake_requests WHERE organization=? AND "
+                          "(json_extract(inputs,'$.kind')=? OR json_extract(receipt,'$.kind')=?) LIMIT 1",
+                          (org,'intake_email_preparation/v1','intake_email_generation/v3')).fetchone():return
         for actor,role in (('local-operator','operator'),('local-reviewer','reviewer')):
             self.local_roles.initialize_actor(org,actor,(role,))
     @staticmethod

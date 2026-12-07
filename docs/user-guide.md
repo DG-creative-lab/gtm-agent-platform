@@ -258,3 +258,21 @@ revocation, expiry, source changes and recipient stops block subsequent download
 A lost reply is reconciled with **Retry original email command** in the original
 browser session and store. See [the email contract](intake-email-preparation.md).
 The recipients and sender are fictional, and the package has no send authority.
+
+
+## Generate email framing from reviewed intake
+
+In **Company & brief**, save your company and email-only UK/GBP brief with
+synthetic contacts, then confirm the exact preparation context. In the email
+source-review form, choose fixed framing or explicitly allow at most two model
+requests. Generated framing uses the selected factual wording, qualifications and
+CTA. Inspect every complete email before approving its exact synthetic export.
+A passing model screen is advisory and does not approve or independently verify
+claims. The export cannot authorize sending.
+
+If a response is lost, use **Retry original email command**. An admitted request
+keeps its original source, model settings and allowance after restart. Reads do
+not run models. Restore the original store and model connection if requested;
+never create another key to repeat uncertain generation. **Stop original
+generation** prevents further calls and unpublished output while preserving
+recorded observations. See [the email contract](intake-email-preparation.md).

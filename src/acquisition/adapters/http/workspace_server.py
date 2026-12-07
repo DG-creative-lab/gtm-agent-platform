@@ -112,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Use an installed recorded outcome read')
             if path == '/api/intake/store' and not self.parsed_target.query:
                 return self._send(200, {'store_id': self.server.workspace.intake.store_identity()})
+            if len(parts)==4 and parts[:3]==['api','intake','email-generations'] and not self.parsed_target.query:
+                return self._send(200,self.server.workspace.intake.generation_request(unquote(parts[3])))
             if path == '/api/intake/emails/eligibility':
                 query=parse_qs(self.parsed_target.query,keep_blank_values=True)
                 if set(query)!={'context_request_id'} or len(query['context_request_id'])!=1:
@@ -250,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError('Duplicate JSON field')
                         result[key] = value
                     return result
-                data = json.loads(raw, object_pairs_hook=unique_pairs) if grounded_save or email_command or outcomes_request else json.loads(raw)
+                data = json.loads(raw, object_pairs_hook=unique_pairs) if grounded_save or email_command or outcomes_request or self.parsed_target.path.startswith('/api/intake/email-generations') else json.loads(raw)
                 if not isinstance(data, dict):
                     raise ValueError("Use a JSON object")
             except ValueError:
@@ -354,6 +356,24 @@ class Handler(BaseHTTPRequestHandler):
             if handle is not None or tab is not None:
                 browser.enter_context(self.server.workspace.models.browser(
                     handle, tab, self.headers.get("X-OpenRouter-Model"), self.headers.get("X-OpenRouter-Tier")))
+            if path in {'/api/intake/email-generations','/api/intake/email-generations/resume','/api/intake/email-generations/stop'}:
+                intake=self.server.workspace.intake
+                if (self.parsed_target.query or any(len(self.headers.get_all(name,[]))!=1 for name in
+                    ('Host','Origin','X-Workspace-Token','X-Intake-Store'))
+                    or any(len(self.headers.get_all(name,[]))>1 for name in
+                    ('X-OpenRouter-Handle','X-OpenRouter-Session','X-OpenRouter-Model','X-OpenRouter-Tier'))):
+                    raise ValueError('Use one exact scoped generation command')
+                if self.headers.get('X-Intake-Store')!=intake.store_identity():
+                    return self._send(409,{'error':'Restore the original workspace store before continuing generation.','code':'store_mismatch'})
+                if path.endswith('/stop'):
+                    if set(data)!={'request_id'}:raise ValueError('Stop the original request only')
+                    return self._send(200,intake.stop_generation(data['request_id']))
+                try:return self._send(200,self.server.workspace.generate_intake_email(data,resume=path.endswith('/resume')))
+                except (ValueError,TypeError,NotFound) as error:
+                    # Definitive non-admission only in this exact writable store. Never clear an admitted request.
+                    try:definite=intake.generation_not_admitted(data.get('request_id'))
+                    except (ValueError,TypeError):definite=False
+                    return self._send(409,{'error':str(error),'email_not_saved':definite,'store_id':intake.store_identity()})
             if path == '/api/intake/plans':
                 store_id = self.server.workspace.intake.store_identity()
                 if self.headers.get('X-Intake-Store') != store_id:

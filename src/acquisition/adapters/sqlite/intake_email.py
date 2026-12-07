@@ -36,6 +36,16 @@ class SqliteIntakeEmails:
             row=db.execute('SELECT receipt FROM intake_requests WHERE organization=? AND request_id=?',
                 (organization,email_slot(p['context_fingerprint']))).fetchone()
             if row:p['original_email_request_id']=json.loads(row[0])['request_id']
+            from .intake_generation import generation_slot,original_generation
+            generation=db.execute('SELECT receipt FROM intake_requests WHERE organization=? AND request_id=?',
+                (organization,generation_slot(p['context_fingerprint']))).fetchone()
+            if generation:
+                original=json.loads(generation[0])
+                original_generation(db,organization,original['request_id'])
+                p['original_generation_request_id']=original['request_id']
+                published=db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',
+                    (organization,email_key(organization,original['request_id']))).fetchone()
+                if published:p['original_email_request_id']=original['request_id']
             if self.read_only or self.database.inspection_only or verified_required(db):
                 p['blockers'].append('Email preparation is paused in this inspection or verified-format store.')
             return {k:v for k,v in p.items() if k!='context'}
@@ -43,6 +53,13 @@ class SqliteIntakeEmails:
         row=db.execute('SELECT * FROM intake_requests WHERE organization=? AND request_id=?',(organization,email_key(organization,key))).fetchone()
         if row is None:raise NotFound('Email preparation not found in this organization')
         value=json.loads(row['receipt']);inputs=json.loads(row['inputs'])
+        if inputs['kind']=='intake_email_generation/v3':
+            from .intake_generation import SqliteIntakeGeneration,original_generation
+            stage=original_generation(db,organization,key)
+            expected=SqliteIntakeGeneration(self,self.clock).reconstructed(db,organization,key)
+            if (inputs!={'kind':'intake_email_generation/v3','actor':stage['inputs']['actor'],'generation_id':stage['id']}
+                or canonical(expected)!=row['receipt']):raise Conflict('Generated email differs from native receipts')
+            return value
         request=grounding_request_from(inputs['request'])
         p=self.eligibility(db,organization,request.context_request_id,value['binding']['prepared_at'],historical=True)
         expected=self.build(organization,inputs['actor'],key,request,p,value['binding']['prepared_at'])
@@ -69,6 +86,10 @@ class SqliteIntakeEmails:
         inputs=canonical({'kind':'intake_email_preparation/v1','actor':actor,'request':asdict(request)})
         with self.database.transaction() as db:
             self.writable(db);require_actor(db,organization,actor,'operator')
+            from .intake_generation import generation_key
+            if db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',
+                (organization,generation_key(organization,key))).fetchone():
+                raise Conflict('This request identity owns model generation. Reconcile its original request')
             row=db.execute('SELECT inputs FROM intake_requests WHERE organization=? AND request_id=?',(organization,email_key(organization,key))).fetchone()
             if row:
                 if row[0]!=inputs:raise Conflict('Email request binds different exact inputs')

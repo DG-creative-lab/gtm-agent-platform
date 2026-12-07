@@ -40,3 +40,7 @@ __all__ += ['EmailCampaignProfile']
 
 from .intake_email import IntakeEmails
 __all__ += ['IntakeEmails']
+
+from .intake_generation import GENERATION_CAPABILITY, IntakeEmailGenerationRequest, generation_request_from
+from .ports import IntakeEmailGenerationStore
+__all__ += ['GENERATION_CAPABILITY','IntakeEmailGenerationRequest','generation_request_from','IntakeEmailGenerationStore']

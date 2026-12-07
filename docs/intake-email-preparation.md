@@ -3,7 +3,7 @@
 This local workspace capability connects saved company facts and an email-only
 campaign brief to a bounded, inspectable synthetic email package. It uses the
 reviewed preparation context and source grounding introduced in PR #145. It does
-not connect a mail provider, admit model work or grant delivery authority.
+not connect a mail provider or grant delivery authority. Fixed framing remains available without model execution. A separate, explicitly consented v3 option generates framing through the existing inference journal.
 
 ## Operating flow
 
@@ -17,7 +17,7 @@ not connect a mail provider, admit model work or grant delivery authority.
 3. Prepare one to six fictional emails. The saved candidate limit bounds the
    batch; an omitted limit defaults to three. The complete batch must fit the
    saved budget at two synthetic GBP minor units per recipient. This amount is a
-   demonstration cost, not a provider charge. No model call is made.
+   demonstration cost, not a provider charge. Fixed framing makes no model call. For generated framing, explicitly allow at most two model requests under the selected model and existing price/token ceilings. One proposes framing and one screens every rendered email.
 4. Inspect every recipient, sender, subject, plain text and HTML, including the
    exact product wording, qualification, CTA and opt-out fields. HTML is displayed
    as source text. Fictional contacts have explicit synthetic permission and
@@ -55,9 +55,7 @@ Review decisions, revocations and export receipts use the existing
 `review_commands` journal, with `intake-email-review:` keys and distinct kinds.
 Keys include organization, actor and operation. Each entry hashes its exact
 inputs and immutable receipt. A decision identity includes its original request
-key so a later decision cannot reuse a revoked identity. No schema migration,
-second command registry, task, model reservation or engagement is introduced;
-SQLite schema version remains 27.
+key so a later decision cannot reuse a revoked identity. Fixed preparation introduces no task or inference reservation. Generation uses the existing runtime and model-call journals and creates no engagement. Neither path introduces a schema migration or second provider journal.
 
 A review subject binds the complete batch and current scoped authority,
 objection, suppression and stop rows. Mutations use the database writer
@@ -111,5 +109,87 @@ Loopback Hrana is protocol conformance evidence, not a managed Turso health chec
 No live provider, real contact permission, audience match, paid generation,
 public hosting, Gateplane session or real sending is established by this slice.
 Existing sequence preparation/review/simulation stays separate; this purpose
-cannot authorize its execution. Later work can connect live generation and real
-contact sources through their existing bounded contracts.
+cannot authorize its execution. Real contact sources, hosted intake generation and a separately authorized live-model quality sample remain future acceptance. Authored gateway responses prove conformance and recovery only.
+
+
+## Bounded generated framing, issue #131
+
+Select **Generate framing with the connected model, at most two requests** in the
+existing evidence form, review the exact selected sources and explicitly confirm
+generation. The saved company/brief revisions, context fingerprint, source review,
+model settings, complete proposal envelope, screening instruction/tool contract and limits bind the original admission. Recovery uses the stored prompt and tool definitions. The
+model receives selected facts and requirements as data. It can propose only
+bounded plain subject/opening/question fields and selected fact IDs for every
+fictional recipient. Code inserts the exact factual wording, qualification,
+official CTA, disclosure and opt-out. Model HTML and new endpoints are rejected.
+An independent request screens the complete rendered population against the
+selected evidence. Screening grants no fact-verification or approval authority.
+
+Generation has its own immutable context reservation in `intake_requests` and
+one native task, committed together. A different request key cannot repeat
+admitted generation for that reviewed context, including failed, stopped or
+uncertain work. A fixture and generation may coexist under distinct identities;
+neither can take the other's original command key. Generating new source
+material requires a new reviewed context and its own approval.
+
+The task uses capability `creative.intake_email.v3`. Ordinary campaign workers
+leave it unclaimed. Only an explicit generation/resume POST runs its bounded
+worker tick. Both inference reservations check the native admission, exact task
+plan, exact prompt/model/limits, current source review and operator generation.
+The usual lease and run-call budget checks still apply. Credentials remain in
+the existing model adapter and never enter intake records or prompts.
+
+Publication follows successful task settlement in a separate transaction. It
+reconstructs the candidate from native reviewed intake and the two recorded
+inference receipts, checks the exact task result, and rechecks source/authority
+before and after the publication write. A crash between settlement and
+publication is `ready_to_publish`; explicit resume publishes without a provider.
+If source review changed or expired, it remains inspectable and cannot publish.
+A stop can also fence this settled-but-unpublished window. A stop arriving before initial admission leaves a cancellation record that rejects its delayed POST. Late call observations
+are retained but grant no publication authority.
+
+The resulting `intake-email-batch/v3` and `reviewed-intake-email-export/v3` use
+the existing exact-subject review and download routes. Export includes frozen
+model settings and receipt hashes and states that framing quality has not been
+independently evaluated. Earlier v1 fixture batches and export bytes retain
+their original format and meaning. This is a local synthetic email slice, with
+no sending, real audience matching, CRM connection or hosted generation access.
+
+Additional routes:
+
+- `POST /api/intake/email-generations` with exact source/evidence fields and
+  `allow_model_generation: true`.
+- `GET /api/intake/email-generations/{original_request}` for read-only progress.
+- `POST /api/intake/email-generations/resume` with the original `request_id`.
+- `POST /api/intake/email-generations/stop` with the original `request_id`.
+
+The existing Host/Origin/token/store checks and server-owned local identity
+apply. The browser persists the exact source command before dispatch, reconciles
+its original status before retry, and retains recovery data when the store or
+outcome is uncertain. Reload, navigation, eligibility and progress reads never
+reserve or dispatch inference. Recorded responses are reused after lease
+recovery; reserved/unknown calls are never repeated automatically. Completed
+requests reconcile without a model connection. Stop retains all original
+receipts and does not refund or reset the context's call allowance.
+
+
+### Browser funding and parallel fixture recovery
+
+Before queueing generation, the browser saves the original account binding,
+model and tier with the exact source command. Retries require the same binding
+and use the saved model/tier even when the selector changes. Reconnecting the
+same key in the same tab may replace its short-lived handle. A different account
+cannot fund the pending command. A command originally using the server's legacy
+funding choice keeps that choice and cannot acquire a newly connected browser
+account on retry.
+
+Older saved commands without funding metadata may reconstruct it only from their
+native admission. If no admission exists, retry stays blocked and preserves the
+original command; stopping that original key remains available. Completed
+receipt reconciliation and settled publication need no provider connection.
+
+Generation status is read independently of the displayed email batch. A queued
+or interrupted generation retains reconciliation and stop controls beside an
+existing fixed batch, including after reload. Reconciliation uses the original
+request and funding. Stop makes no model request and does not change the fixed
+batch, its approval or its historical receipts.

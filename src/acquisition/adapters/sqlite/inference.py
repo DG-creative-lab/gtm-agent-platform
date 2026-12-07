@@ -51,6 +51,10 @@ class SqliteCalls:
                     or task["token"] != scope.lease_token or task["lease_until"] <= now):
                 raise LeaseLost("Inference attempt has no active task lease")
             inputs = json.loads(task["inputs"])
+            if inputs.get('workflow_version') == 'intake_email_generation/v3':
+                from .intake_generation import require_generation_call
+                require_generation_call(connection,scope.organization,scope.run_id,inputs,key,request_hash,now)
+                limit=min(limit,2)
             channel_task = task['capability']==CHANNEL_CONTENT_CAPABILITY
             if self.channel is not None and not channel_task:
                 raise ModelError('channel_inference_requires_channel_work')
@@ -115,6 +119,8 @@ class SqliteCalls:
                 raise LeaseLost("Inference requires a finite clock reading")
             if task["lease_until"] <= reservation_time:
                 raise LeaseLost("Inference attempt expired before reservation")
+            if inputs.get('workflow_version') == 'intake_email_generation/v3':
+                require_generation_call(connection,scope.organization,scope.run_id,inputs,key,request_hash,reservation_time)
             if checked_channel is not None:
                 self.channel.recheck_evidence(connection,scope.organization,checked_channel,reservation_time)
             if audience_source is not None:
