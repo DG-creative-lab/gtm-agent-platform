@@ -66,10 +66,18 @@ receipt contains no downloadable body and grants no present authority.
 Inspection-only restores, read-only services and verified-paused stores retain
 history but cannot prepare, decide, revoke, export or download new output.
 
-The loopback workspace has fixed local operator/reviewer identities. Explicit
-first preparation initializes missing defaults through the existing role API;
-configured roles are preserved and preparation history prevents later automatic
-role recreation. This is not tenant authentication or Gateplane onboarding.
+The loopback workspace has fixed local operator/reviewer identities. Preparing
+email or starting or stopping generation can initialize missing defaults through
+the existing role API. Configured roles are preserved and preparation history
+prevents later automatic role recreation. This is not tenant authentication or
+Gateplane onboarding.
+
+The application boundary requires an explicit server-resolved organization and
+actor. It uses that scope for source review, preparation, generation, email
+review, export and download. The loopback composition alone selects its fixed
+operator or reviewer and supplies demo role initialization. A separately composed
+caller uses its own actor and native roles. The Gateplane tester transport still
+exposes only its installed command set.
 
 ## HTTP and browser recovery
 
@@ -131,6 +139,11 @@ admitted generation for that reviewed context, including failed, stopped or
 uncertain work. A fixture and generation may coexist under distinct identities;
 neither can take the other's original command key. Generating new source
 material requires a new reviewed context and its own approval.
+
+Generation status, continuation and stop bind the original operator. A stop
+before admission fences only that operator's delayed request. Older stop
+markers keep their original meaning. Terminal status reconciliation returns
+history with no model connection or spending authority.
 
 The task uses capability `creative.intake_email.v3`. Ordinary campaign workers
 leave it unclaimed. Only an explicit generation/resume POST runs its bounded

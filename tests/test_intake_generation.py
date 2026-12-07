@@ -1,5 +1,5 @@
 """Offline generation binds exact native intake, paid-call receipts and review authority."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 import os,subprocess,sys
 from unittest.mock import patch
@@ -7,7 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 import unittest
 import test_intake_email as foundation
 from acquisition.bootstrap import build_intake
-from acquisition.contracts import canonical,digest,Conflict
+from acquisition.application.workspace import WorkspaceIntake
+from acquisition.adapters.sqlite.reviews import SqliteReviews
+from acquisition.contracts import canonical,digest,Conflict,NotFound
 from acquisition.reasoning import ModelConfig
 
 class OfflineGateway:
@@ -69,19 +71,19 @@ class IntakeGenerationTests(unittest.TestCase):
         with self.assertRaises(Conflict):self.app.email_generation.generate('one','operator','generated',replace(command,evidence=replace(command.evidence,note='Different note.')))
         with self.assertRaises(Conflict):self.generate('fresh-key')
         restored=build_intake(self.path,clock=lambda:self.now,gateway=self.gateway,model_config=replace(self.config,model='other/model'))
-        result=restored.email_generation.resume('one','generated')
+        result=restored.email_generation.resume('one','operator','generated')
         self.assertEqual(result['status'],'completed');self.assertEqual(len(self.gateway.requests),2)
         self.assertEqual(result['model_config'],self.config.payload())
         with self.assertRaises(Conflict):restored.email_generation.generate('one','operator','generated',command)
         from acquisition.contracts import NotFound
-        with self.assertRaises(NotFound):restored.email_generation.request('foreign','generated')
+        with self.assertRaises(NotFound):restored.email_generation.request('foreign','operator','generated')
     def test_source_edit_between_calls_blocks_screen_and_publication(self):
         def change(n):
             if n==1:self.app.save_company('one','operator','changed',replace(self.company_draft,product_name='Changed'),company_id=self.company['id'],expected_revision=1)
         self.gateway.after=change
         result=self.generate();self.assertEqual(result['status'],'failed');self.assertEqual(len(self.gateway.requests),1)
         self.assertTrue(self.app.emails.not_committed('one','generated'))
-        self.assertEqual(self.app.email_generation.resume('one','generated'),result)
+        self.assertEqual(self.app.email_generation.resume('one','operator','generated'),result)
     def test_source_expiry_and_operator_revocation_prevent_first_call(self):
         for failure in ('expiry','revocation'):
             with self.subTest(failure=failure):
@@ -90,7 +92,7 @@ class IntakeGenerationTests(unittest.TestCase):
                 if failure=='expiry':self.now+=86400*8
                 else:
                     with self.app.store.database.transaction() as db:db.execute("UPDATE review_actors SET enabled=0 WHERE organization='one' AND id='operator'")
-                result=self.app.email_generation.resume('one','generated')
+                result=self.app.email_generation.resume('one','operator','generated')
                 self.assertEqual(result['status'],'failed');self.assertEqual(self.gateway.requests,[])
     def test_uncertain_first_or_second_call_never_repeats_on_any_key(self):
         for number in (1,2):
@@ -102,7 +104,7 @@ class IntakeGenerationTests(unittest.TestCase):
                 result=self.generate();self.assertEqual(result['status'],'failed')
                 self.assertTrue(any(c['status']=='unknown' for c in result['calls']))
                 self.gateway.after=None
-                self.app.email_generation.resume('one','generated')
+                self.app.email_generation.resume('one','operator','generated')
                 self.assertEqual(len(self.gateway.requests),number)
                 with self.assertRaises(Conflict):self.generate('new-key')
     def test_stop_queued_or_inflight_has_no_publication_or_repeated_calls(self):
@@ -110,17 +112,17 @@ class IntakeGenerationTests(unittest.TestCase):
             with self.subTest(inflight=inflight):
                 if inflight:self.setUp()
                 self.admit()
-                if inflight:self.gateway.after=lambda n:self.app.email_generation.stop('one','generated')
-                else:self.app.email_generation.stop('one','generated')
-                result=self.app.email_generation.resume('one','generated')
+                if inflight:self.gateway.after=lambda n:self.app.email_generation.stop('one','operator','generated')
+                else:self.app.email_generation.stop('one','operator','generated')
+                result=self.app.email_generation.resume('one','operator','generated')
                 self.assertEqual(result['status'],'cancelled');self.assertLessEqual(len(self.gateway.requests),1)
                 self.assertTrue(self.app.emails.not_committed('one','generated'))
     def test_settled_response_loss_publishes_after_restart_without_provider(self):
         with patch.object(self.app.email_generation.store,'publish',side_effect=OSError('Lost process before publication')):
             with self.assertRaises(OSError):self.generate()
-        self.assertEqual(self.app.email_generation.request('one','generated')['status'],'ready_to_publish')
+        self.assertEqual(self.app.email_generation.request('one','operator','generated')['status'],'ready_to_publish')
         restored=build_intake(self.path,clock=lambda:self.now)
-        result=restored.email_generation.resume('one','generated')
+        result=restored.email_generation.resume('one','operator','generated')
         self.assertEqual(result['status'],'completed');self.assertEqual(len(self.gateway.requests),2)
         original=restored.email_reviews.view('one','generated')
         with patch.object(self.gateway,'complete',side_effect=AssertionError('Read must not infer')):
@@ -137,13 +139,13 @@ def crash(self,*args,**kwargs):
  os._exit(42)
 SqliteCalls.record=crash
 app=build_intake(sys.argv[1],clock=lambda:float(sys.argv[2]),gateway=OfflineGateway())
-app.email_generation.resume('one','generated')
+app.email_generation.resume('one','operator','generated')
 """
         child=subprocess.run([sys.executable,'-c',code,str(self.path),str(self.now)],env=os.environ|{'PYTHONPATH':'src:tests'},capture_output=True,text=True)
         self.assertEqual(child.returncode,42,child.stderr)
         self.now+=181
         restored=build_intake(self.path,clock=lambda:self.now,gateway=self.gateway)
-        result=restored.email_generation.resume('one','generated')
+        result=restored.email_generation.resume('one','operator','generated')
         self.assertEqual(result['status'],'completed');self.assertEqual(len(self.gateway.requests),1)
         self.assertEqual([c['status'] for c in result['calls']],['recorded','recorded'])
     def test_concurrent_admission_and_native_plan_substitution(self):
@@ -152,7 +154,7 @@ app.email_generation.resume('one','generated')
         self.assertEqual(stages[0],stages[1]);self.assertEqual(self.counts()['runs'],1)
         with self.app.store.database.transaction() as db:
             db.execute("UPDATE tasks SET inputs=json_set(inputs,'$.request_id','substitute') WHERE run_id=?",(stages[0]['run_id'],))
-        with self.assertRaises(Conflict):self.app.email_generation.resume('one','generated')
+        with self.assertRaises(Conflict):self.app.email_generation.resume('one','operator','generated')
         self.assertEqual(self.gateway.requests,[])
     def test_rejected_screen_and_missing_recipient_never_publish(self):
         for failure in ('reject','missing'):
@@ -183,8 +185,8 @@ app.email_generation.resume('one','generated')
     def test_stop_after_settlement_before_publication_prevents_late_draft(self):
         with patch.object(self.app.email_generation.store,'publish',side_effect=OSError('Process interrupted')):
             with self.assertRaises(OSError):self.generate()
-        self.assertEqual(self.app.email_generation.stop('one','generated')['status'],'cancelled')
-        self.assertEqual(self.app.email_generation.resume('one','generated')['status'],'cancelled')
+        self.assertEqual(self.app.email_generation.stop('one','operator','generated')['status'],'cancelled')
+        self.assertEqual(self.app.email_generation.resume('one','operator','generated')['status'],'cancelled')
         self.assertTrue(self.app.emails.not_committed('one','generated'))
         self.assertEqual(len(self.gateway.requests),2)
 
@@ -205,13 +207,131 @@ app.email_generation.resume('one','generated')
         with self.assertRaises(Conflict):self.generate()
         self.assertEqual(len(self.gateway.requests),2)
         self.assertTrue(self.app.emails.not_committed('one','generated'))
-        self.assertEqual(self.app.email_generation.request('one','generated')['status'],'ready_to_publish')
+        self.assertEqual(self.app.email_generation.request('one','operator','generated')['status'],'ready_to_publish')
 
     def test_stop_before_initial_admission_blocks_delayed_post(self):
-        result=self.app.email_generation.stop('one','generated')
+        result=self.app.email_generation.stop('one','operator','generated')
         self.assertEqual(result['status'],'cancelled_before_admission')
         with self.assertRaises(Conflict):self.generate()
         self.assertEqual(self.gateway.requests,[]);self.assertEqual(self.counts()['runs'],0)
+
+    def test_workspace_generation_recovery_and_stop_bind_the_original_operator(self):
+        def workspace(actor, app=None):
+            return WorkspaceIntake(app or self.app, organization='one', actor=actor)
+
+        roles = SqliteReviews(self.app.store.database, lambda: self.now, None)
+        roles.initialize_actor('one', 'another-operator', ('operator',))
+        owner, peer, reviewer = (workspace(actor) for actor in ('operator', 'another-operator', 'reviewer'))
+        key = 'generated'
+        self.assertEqual(peer.stop_generation(key)['status'], 'cancelled_before_admission')
+        admission = self.admit()
+
+        def unexpected_model(*args, **kwargs):
+            self.fail('An unauthorized resume must not resolve its model connection')
+
+        for caller in (peer, reviewer):
+            with self.subTest(actor=caller.actor):
+                with self.assertRaises(Conflict):
+                    caller.generation_request(key)
+                with self.assertRaises(Conflict):
+                    caller.generate_email({'request_id': key}, resume=True, model_intake=unexpected_model)
+                with self.assertRaises(ValueError):
+                    caller.stop_generation(key)
+        with self.assertRaises(ValueError):
+            reviewer.stop_generation('never-admitted')
+        self.assertEqual(owner.generation_request(key)['run_id'], admission['run_id'])
+        self.assertEqual(owner.generation_request(key)['status'], 'queued')
+        self.assertEqual(self.gateway.requests, [])
+
+        def resumed_model(config, *, needs_gateway):
+            self.assertTrue(needs_gateway)
+            self.assertEqual(config.payload(), self.config.payload())
+            return build_intake(self.path, clock=lambda: self.now, gateway=self.gateway, model_config=config)
+
+        restored = workspace('operator', build_intake(self.path, clock=lambda: self.now))
+        replacement = build_intake(self.path.with_name('replacement.sqlite'), clock=lambda: self.now,
+            gateway=self.gateway, model_config=self.config)
+        with self.assertRaisesRegex(Conflict, 'original workspace store'):
+            restored.generate_email({'request_id': key}, resume=True, model_intake=lambda *a, **kw: replacement)
+        self.assertEqual(owner.generation_request(key)['status'], 'queued')
+        self.assertEqual(self.gateway.requests, [])
+        status = restored.generate_email({'request_id': key}, resume=True, model_intake=resumed_model)
+        self.assertEqual(status['status'], 'completed')
+        self.assertEqual(restored.generate_email({'request_id': key}, resume=True, model_intake=unexpected_model), status)
+        self.assertEqual(len(self.gateway.requests), 2)
+        with self.assertRaises(Conflict):
+            peer.generate_email({'request_id': key}, resume=True, model_intake=unexpected_model)
+
+    def test_scoped_workspace_prepares_reviews_and_exports_two_organizations(self):
+        app = self.app
+        roles = SqliteReviews(app.store.database, lambda: self.now, None)
+        subjects = []
+        for index, (org, name) in enumerate((('east', 'East Company'), ('west', 'West Company'))):
+            operator, reviewer = org + '-operator', org + '-reviewer'
+            roles.initialize_actor(org, operator, ('operator',))
+            roles.initialize_actor(org, reviewer, ('reviewer',))
+            write = WorkspaceIntake(app, organization=org, actor=operator)
+            review = WorkspaceIntake(app, organization=org, actor=reviewer)
+            company = write.save('companies', {'request_id': 'company', 'id': None, 'expected_revision': 0,
+                'draft': json.loads(canonical(asdict(replace(self.company_draft, company_name=name,
+                    claims=(replace(self.company_draft.claims[0], statement=name + ' offers advice.'),)))))})['snapshot']
+            brief = write.save('briefs', {'request_id': 'brief', 'id': None, 'expected_revision': 0,
+                'draft': json.loads(canonical(asdict(replace(self.brief_draft, company_id=company['id'],
+                    channels=('email',), max_candidates=2))))})['snapshot']
+            self.assertEqual(write.readiness(brief['id'], 1)['company_id'], company['id'])
+            preview = write.preparation_preview(brief['id'], 1)
+            confirmation = {'request_id': 'context', 'brief_id': brief['id'], 'brief_revision': 1,
+                'preview_id': preview['id'], 'expected_context_revision': preview['context_revision'],
+                'selected_claim_ids': [preview['claims'][0]['id']], 'include_description': False,
+                'include_cta': True, 'review_days': 7, 'review_note': 'Reviewed source language.',
+                'issues': [], 'confirmed': True}
+            self.assertEqual(write.confirm_preparation(confirmation)['context']['reviewer'], operator)
+            eligible = write.email_eligibility('context')
+            source = json.loads(canonical(asdict(self.command(eligible)))) | {
+                'context_request_id': 'context', 'request_id': 'proposal'}
+            if index == 0:
+                write.email_command('prepare', source)
+            else:
+                source.pop('confirmed_synthetic_preparation')
+                source['allow_model_generation'] = True
+                def configured(config, *, needs_gateway):
+                    self.assertIsNone(config)
+                    self.assertTrue(needs_gateway)
+                    return app
+                self.assertEqual(write.generate_email(source, resume=False, model_intake=configured)['status'], 'completed')
+            view = review.email_view('proposal')
+            subject = view['subject']['id']
+            self.assertIn(name + ' offers advice.', canonical(view['batch']))
+            if index:
+                self.assertNotIn('East Company', canonical(view['batch']))
+            self.assertFalse(view['approval_valid'])
+            decision = {'request_id': 'decision', 'preparation_request_id': 'proposal', 'subject_id': subject,
+                'decision': 'approve', 'reason': 'Verified the complete synthetic batch.', 'ttl_seconds': 300}
+            with self.assertRaises(ValueError):
+                write.email_command('decision', decision)
+            approval = review.email_command('decision', decision)['value']
+            self.assertEqual(approval['actor'], reviewer)
+            self.assertEqual(review.email_receipt('decision', 'decision')['value']['id'], approval['id'])
+            with self.assertRaises(NotFound):
+                write.email_receipt('decision', 'decision')
+            export = {'request_id': 'export', 'preparation_request_id': 'proposal',
+                'subject_id': subject, 'approval_id': approval['id']}
+            with self.assertRaises(ValueError):
+                review.email_command('export', export)
+            write.email_command('export', export)
+            restored = WorkspaceIntake(build_intake(self.path, clock=lambda: self.now), organization=org, actor=operator)
+            self.assertEqual(json.loads(restored.email_download('export', subject))['emails'], view['batch']['content']['rows'])
+            subjects.append(subject)
+            foreign = WorkspaceIntake(app, organization='local-conversations', actor='local-operator')
+            with self.assertRaises(NotFound):
+                foreign.preparation_preview(brief['id'], 1)
+            if index:
+                with self.assertRaises(Conflict):
+                    write.email_download('export', subjects[0])
+        self.assertEqual(len(set(subjects)), 2)
+        self.assertEqual(len(self.gateway.requests), 2)
+        with app.store.database.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM review_actors WHERE id IN ('local-operator','local-reviewer')").fetchone()[0], 0)
 
     def test_missing_unsupported_or_contradictory_intake_never_admits_or_falls_back(self):
         for case in ('missing','unsupported','contradictory'):
@@ -241,7 +361,7 @@ app.email_generation.resume('one','generated')
     def test_admitted_prompt_and_tools_survive_later_builder_changes(self):
         stage=self.admit();contract=stage['prompt_contract']
         with patch('acquisition.adapters.sqlite.intake_generation.generation_messages',side_effect=AssertionError('Do not rebuild the admitted prompt')):
-            result=self.app.email_generation.resume('one','generated')
+            result=self.app.email_generation.resume('one','operator','generated')
         self.assertEqual(result['status'],'completed')
         self.assertEqual(self.gateway.requests[0],contract['proposal'])
         self.assertEqual(self.gateway.requests[1]['messages'][0],contract['screen_system'])

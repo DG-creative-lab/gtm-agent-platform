@@ -176,35 +176,31 @@ class Workspace(WorkspaceViews):
         gateway = self._model_gateway(config) if with_model and not verified else None
         return self._applications.conversation(verified=verified, gateway=gateway, model_config=config)
 
+    def _local_intake(self, actor):
+        organization = 'local-conversations'
+        native = self._applications.intake(verified=self._verified_mode())
+        initialize = (lambda: native.initialize_email_defaults(organization)) if actor == 'local-operator' else None
+        return WorkspaceIntake(native, organization=organization, actor=actor, initialize_email_roles=initialize)
+
     @property
     def intake(self):
-        return WorkspaceIntake(self._applications.intake(verified=self._verified_mode()))
+        return self._local_intake('local-operator')
+
+    def intake_for_email_operation(self, operation):
+        # Only the loopback composition selects its seeded reviewer. A scoped
+        # WorkspaceIntake always uses the actual caller for every operation.
+        if operation in {'decision', 'revoke', 'revocation'}:
+            return self._local_intake('local-reviewer')
+        return self.intake
 
     def generate_intake_email(self, payload, *, resume=False):
-        from acquisition.campaigns import generation_request_from
-        from acquisition.contracts import canonical
-        if type(payload) is not dict or 'request_id' not in payload:
-            raise ValueError('Use an exact original generation request')
-        key=payload['request_id'];identifier(key)
+        def model_intake(config, *, needs_gateway):
+            config = config or self.models.selected(2)
+            gateway = self._model_gateway(config) if needs_gateway else None
+            return self._applications.intake(verified=self._verified_mode(), gateway=gateway, model_config=config)
+
         with self.lock:
-            native=self.intake.intake
-            if resume:
-                if set(payload)!={'request_id'}:raise ValueError('Resume the original request identity only')
-                status=native.email_generation.request('local-conversations',key)
-            else:
-                request=generation_request_from({k:v for k,v in payload.items() if k!='request_id'})
-                try:status=native.email_generation.request('local-conversations',key)
-                except NotFound:status=None
-                if status and canonical(status['request'])!=canonical({k:v for k,v in payload.items() if k!='request_id'}):
-                    raise Conflict('Original generation binds different exact source inputs')
-            if status and status['status'] in {'completed','failed','cancelled'}:return status
-            config=ModelConfig(**status['model_config']) if status else self.models.selected(2)
-            # Completed receipt reconciliation above needs no credential or model activation.
-            gateway=None if status and status['status']=='ready_to_publish' else self._model_gateway(config)
-            app=self._applications.intake(verified=self._verified_mode(),gateway=gateway,model_config=config)
-            if status:return app.email_generation.resume('local-conversations',key)
-            app.initialize_email_defaults('local-conversations')
-            return app.email_generation.generate('local-conversations','local-operator',key,request)
+            return self.intake.generate_email(payload, resume=resume, model_intake=model_intake)
 
     @property
     def outcomes(self):
