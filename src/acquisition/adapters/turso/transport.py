@@ -214,6 +214,7 @@ class Connection:
         self.send, self.baton, self.failed, self.in_transaction = send, None, False, False
         self.memoize_transactions = memoize_transactions
         self._memo, self._memo_bytes = {}, 0
+        self._commit_guard = None
 
     @staticmethod
     def _plain_read(sql):
@@ -238,6 +239,29 @@ class Connection:
 
     def pipeline(self, statements):
         if self.failed:raise RemoteUnavailable('Remote connection requires reconciliation')
+        statements = list(statements)
+        if self._commit_guard is not None and not (len(statements) == 1
+                and re.fullmatch(r'ROLLBACK(?:\s+TRANSACTION)?\s*;?', statements[0][0].strip(), re.I)):
+            # Installation freezes the transaction for its final commit or
+            # rollback. Alternative SQL spellings cannot bypass the guard.
+            if len(statements) != 1 or not re.fullmatch(
+                    r'COMMIT(?:\s+TRANSACTION)?\s*;?', statements[0][0].strip(), re.I):
+                raise ValueError('Only commit or rollback guarded work')
+            check, deadline = self._commit_guard
+            check()
+            expires = deadline()
+            if not math.isfinite(expires):
+                raise ValueError('Use a finite commit deadline')
+            # The SQL clock must fall within the dispatch window, not merely
+            # below an upper bound on a badly lagging server. Round outward on
+            # the lower edge and down on expiry at millisecond resolution.
+            not_before = (math.floor(time.time() * 1000) - 1) / 1000
+            expires = math.floor(expires * 1000) / 1000
+            # Conditional overflow uses only SQLite built-ins. Hrana executes
+            # COMMIT only after this step succeeds in the original transaction.
+            statements = [("SELECT CASE WHEN julianday('now') >= julianday(?, 'unixepoch') "
+                "AND julianday('now') < julianday(?, 'unixepoch') "
+                "THEN 1 ELSE abs(-9223372036854775808) END", (not_before, expires)), ('COMMIT', ())]
         if any(not self._plain_read(sql) for sql, _ in statements):self._clear_memo()
         requests = []
         for sql, parameters in statements:
@@ -276,7 +300,9 @@ class Connection:
             for sql, _ in statements:
                 verb = sql.strip().split(None,1)[0].upper()
                 if verb == 'BEGIN':self.in_transaction = True
-                elif verb in {'COMMIT','ROLLBACK'}:self.in_transaction = False
+                elif verb in {'COMMIT','ROLLBACK'}:
+                    self.in_transaction = False
+                    self._commit_guard = None
             return cursors
         except (sqlite3.IntegrityError, Busy):raise
         except RemoteUnavailable:
@@ -309,6 +335,11 @@ class Connection:
     def executemany(self, sql, parameters):
         cursors = self.pipeline([(sql, values) for values in parameters])
         return cursors[-1] if cursors else None
+
+    def guard_commit(self, check, deadline):
+        if not self.in_transaction or self._commit_guard is not None:
+            raise ValueError('Install one commit guard inside the original transaction')
+        self._commit_guard = check, deadline
 
     def commit(self):
         if not self.in_transaction:return

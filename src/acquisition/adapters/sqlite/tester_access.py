@@ -58,10 +58,23 @@ def provision(database, binding):
              binding.workspace_id, canonical(binding.subject())))
 
 
+def guard_sqlite_commit(connection, require_current):
+    # SQLite calls this at its actual COMMIT, after any process scheduling gap.
+    def authorize(action, argument, _second, _database, _trigger):
+        if action == sqlite3.SQLITE_TRANSACTION and argument == 'COMMIT':
+            try:
+                require_current()
+            except AccessUnavailable:
+                return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+    connection.set_authorizer(authorize)
+
+
 class TesterDatabase:
     """Request-local wrapper. Never patches Database or coordinates other workers."""
-    def __init__(self, database, binding, check):
+    def __init__(self, database, binding, check, guard_commit=guard_sqlite_commit):
         self.database, self.binding, self.check = database, binding, check
+        self.guard_commit = guard_commit
 
     @property
     def inspection_only(self):
@@ -85,28 +98,23 @@ class TesterDatabase:
             # Native domain validation, audit and receipt have run within this
             # transaction. Revocation/outage here rolls all of them back.
             require_current = self.check()
-            # Recheck the returned decision window at SQLite's actual COMMIT,
-            # including a process scheduling delay after the remote reply.
-            def authorize(action, argument, _second, _database, _trigger):
-                if action == sqlite3.SQLITE_TRANSACTION and argument == 'COMMIT':
-                    try:
-                        require_current()
-                    except AccessUnavailable:
-                        return sqlite3.SQLITE_DENY
-                return sqlite3.SQLITE_OK
-            connection.set_authorizer(authorize)
+            self.guard_commit(connection, require_current)
 
 
 class TesterNativeApplications:
-    def __init__(self, database, binding, intake_factory, outcomes_factory):
+    def __init__(self, database, binding, intake_factory, outcomes_factory, *, guard_commit=guard_sqlite_commit):
         self.database, self.binding = database, binding
         self.intake_factory, self.outcomes_factory = intake_factory, outcomes_factory
+        self.guard_commit = guard_commit
 
     def invoke(self, principal, check, operation, arguments):
         if any(principal.get(k) != v for k, v in self.binding.scope().items()):
             raise AccessDenied('Use the provisioned workspace scope')
-        database = TesterDatabase(self.database, self.binding, check)
+        if operation.startswith('outcomes.') and self.outcomes_factory is None:
+            raise AccessDenied('Recorded outcomes are not installed in this composition')
+        database = TesterDatabase(self.database, self.binding, check, self.guard_commit)
         actor = principal['actor']['principal_id']
         intake = WorkspaceIntake(self.intake_factory(database), organization=self.binding.organization, actor=actor)
-        outcomes = WorkspaceOutcomes(self.outcomes_factory(database), organization=self.binding.organization, actor=actor)
+        outcomes = (WorkspaceOutcomes(self.outcomes_factory(database), organization=self.binding.organization, actor=actor)
+                    if operation.startswith('outcomes.') else None)
         return invoke_native(intake, outcomes, operation, arguments)

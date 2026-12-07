@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ class Wire:
     def __init__(self, path):
         self.path, self.sessions = path, {}
         self.round_float_bindings = False
+        self.before_execute = None
         owner = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):pass
@@ -36,6 +38,8 @@ class Wire:
                 db = owner.sessions[baton]
                 results = []
                 def execute(stmt):
+                    if owner.before_execute:
+                        owner.before_execute(db, stmt['sql'])
                     def binding(value):
                         decoded=decode(value)
                         # Reproduce the measured one-ULP loss in remote JSON
@@ -98,6 +102,30 @@ class RemoteStorageTests(unittest.TestCase):
         self.wire = Wire(self.path)
         self.database = self.wire.database(True)
     def tearDown(self):self.wire.close();self.temp.cleanup()
+
+    def test_guarded_commit_checks_sql_deadline_and_cannot_use_alternate_final_sql(self):
+        with self.database.transaction() as db:
+            db.execute('CREATE TABLE guarded_marker(id INTEGER PRIMARY KEY)')
+        for final_sql in ('COMMIT', 'COMMIT TRANSACTION;', 'END', '/* bypass */ COMMIT'):
+            with self.subTest(final_sql=final_sql):
+                with self.assertRaises((RemoteUnavailable, ValueError)):
+                    with self.database.transaction() as db:
+                        db.execute('INSERT INTO guarded_marker VALUES(1)')
+                        db.guard_commit(lambda: None, lambda: time.time() - 10)
+                        db.execute(final_sql)
+                with closing(sqlite3.connect(self.path)) as oracle:
+                    self.assertEqual(oracle.execute('SELECT count(*) FROM guarded_marker').fetchone()[0], 0)
+        # A guarded rollback remains available, and a fresh live window commits.
+        with self.database.transaction() as db:
+            db.execute('INSERT INTO guarded_marker VALUES(1)')
+            db.guard_commit(lambda: None, lambda: time.time() + 10)
+            with self.assertRaises(ValueError):db.guard_commit(lambda: None, lambda: time.time() + 20)
+            db.rollback()
+        with self.database.transaction() as db:
+            db.execute('INSERT INTO guarded_marker VALUES(2)')
+            db.guard_commit(lambda: None, lambda: time.time() + 10)
+        with closing(sqlite3.connect(self.path)) as oracle:
+            self.assertEqual(oracle.execute('SELECT id FROM guarded_marker').fetchall(), [(2,)])
 
 
     def intent(self):
