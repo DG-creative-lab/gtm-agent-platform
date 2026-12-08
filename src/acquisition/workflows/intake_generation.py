@@ -10,19 +10,19 @@ class IntakeEmailGeneration:
     def __init__(self,store: IntakeEmailGenerationStore,tasks,calls,gateway,config,clock):
         self.store,self.tasks,self.calls,self.gateway,self.config,self.clock=store,tasks,calls,gateway,config,clock
     def not_admitted(self,organization,key):return self.store.not_admitted(organization,key)
-    def request(self,organization,key):return self.store.status(organization,key)
-    def stop(self,organization,key):
-        return self.store.stop(organization,key)
+    def request(self,organization,actor,key):return self.store.status(organization,actor,key)
+    def stop(self,organization,actor,key):
+        return self.store.stop(organization,actor,key)
     def generate(self,organization,actor,key,request):
         if type(request) is not IntakeEmailGenerationRequest:raise ValueError('Use explicit generation consent')
         if self.config is None or self.gateway is None:raise Conflict('Connect an explicitly selected model before generation')
         config=replace(self.config,max_calls=2,force_tool_choice=True)
-        stage=self.store.admit(organization,actor,key,request,config)
-        return self.resume(organization,key,stage)
-    def resume(self,organization,key,stage=None):
-        status=self.request(organization,key)
+        self.store.admit(organization,actor,key,request,config)
+        return self.resume(organization,actor,key)
+    def resume(self,organization,actor,key):
+        status=self.request(organization,actor,key)
         if status['status'] in {'completed','failed','cancelled'}:return status
-        stage=stage or self.store.original(organization,key)
+        stage=self.store.original(organization,key)
         if status['status']!='ready_to_publish':
             if self.gateway is None:raise Conflict('Restore the original model connection before continuing')
             config=ModelConfig(**stage['inputs']['model_config'])
@@ -39,5 +39,5 @@ class IntakeEmailGeneration:
                 return Outcome('succeeded',{'batch_id':batch['id']})
             Worker(self.tasks,{GENERATION_CAPABILITY:execute},self.clock,lease_seconds=180,
                 eligible=lambda cap,inputs:cap==GENERATION_CAPABILITY).tick(organization,run_id=stage['run_id'])
-        if self.request(organization,key)['status']=='ready_to_publish':self.store.publish(organization,key)
-        return self.request(organization,key)
+        if self.request(organization,actor,key)['status']=='ready_to_publish':self.store.publish(organization,key)
+        return self.request(organization,actor,key)

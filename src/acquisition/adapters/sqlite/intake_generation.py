@@ -15,6 +15,14 @@ KIND='intake_email_generation/v3'
 def generation_key(org,key):return 'intake-generation:'+digest({'organization':org,'request':key})
 def generation_slot(fingerprint):return 'intake-generation-context:'+fingerprint
 
+def pending_stop_key(org, actor, key):
+    return generation_key(org,key)+':stop:'+digest(actor)
+
+def require_request_actor(stage, actor):
+    if stage['inputs']['actor'] != actor:
+        raise Conflict('Use the original generation operator')
+
+
 def original_generation(db,org,key):
     row=db.execute('SELECT inputs,receipt FROM intake_requests WHERE organization=? AND request_id=?',(org,generation_key(org,key))).fetchone()
     if row is None:raise NotFound('Original email generation not found in this organization')
@@ -93,8 +101,10 @@ class SqliteIntakeGeneration:
                 stage=original_generation(db,org,key)
                 if canonical(stage['inputs'])!=canonical(inputs):raise Conflict('Generation request binds different exact inputs or model settings')
                 return stage
-            if db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',
-                (org,generation_key(org,key)+':stop')).fetchone():raise Conflict('This generation request was stopped before admission')
+            # Historical pre-admission markers retain their original scope.
+            if db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id IN (?,?)',
+                (org,generation_key(org,key)+':stop',pending_stop_key(org,actor,key))).fetchone():
+                raise Conflict('This generation request was stopped before admission')
             authority=require_actor(db,org,actor,'operator');now=self.clock()
             p=self.emails.eligibility(db,org,request.context_request_id,now)
             if db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',
@@ -159,18 +169,20 @@ class SqliteIntakeGeneration:
             else:db.execute('INSERT INTO intake_requests VALUES(?,?,?,?)',(org,identity,command,canonical(batch)))
             self.emails.writable(db);require_generation(db,org,stage['run_id'],inputs,self.clock())
             return batch
-    def stop(self,org,key):
-        for v in (org,key):intake_identity(v)
+    def stop(self,org,actor,key):
+        for v in (org,actor,key):intake_identity(v)
         with self.database.transaction() as db:
             self.emails.writable(db)
+            require_actor(db,org,actor,'operator')
             try:stage=original_generation(db,org,key)
             except NotFound:
                 # A stop racing the initial POST must also fence its later admission.
                 value=canonical({'request_id':key,'status':'cancelled_before_admission','authority':'none'})
-                db.execute('INSERT OR IGNORE INTO intake_requests VALUES(?,?,?,?)',(org,generation_key(org,key)+':stop',value,value))
+                db.execute('INSERT OR IGNORE INTO intake_requests VALUES(?,?,?,?)',(org,pending_stop_key(org,actor,key),value,value))
                 identity=db.execute('SELECT id FROM application_store_identity WHERE singleton=1').fetchone()
                 if identity is None:raise Conflict('Original application store identity is unavailable')
                 return json.loads(value)|{'store_id':identity[0]}
+            require_request_actor(stage,actor)
             published=db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',(org,email_key(org,key))).fetchone()
             if not published:
                 identity=generation_key(org,key)+':stop';value=canonical({'generation_id':stage['id'],'request_id':key,'authority':'none'})
@@ -180,10 +192,13 @@ class SqliteIntakeGeneration:
                     db.execute("UPDATE runs SET status='cancelled' WHERE id=?",(stage['run_id'],))
                     db.execute("UPDATE tasks SET status='cancelled',token=NULL,lease_until=NULL WHERE run_id=? AND status IN ('queued','running','waiting')",(stage['run_id'],))
                     event(db,stage['run_id'],None,'run_cancelled',{},self.clock())
-        return self.status(org,key)
-    def status(self,org,key):
+        return self.status(org,actor,key)
+    def status(self,org,actor,key):
+        for value in (org,actor,key):intake_identity(value)
         with self.database.connect() as db:
-            stage=original_generation(db,org,key);run=scoped_run(db,org,stage['run_id'])
+            stage=original_generation(db,org,key)
+            require_request_actor(stage,actor)
+            run=scoped_run(db,org,stage['run_id'])
             published=db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',(org,email_key(org,key))).fetchone()
             stopped=db.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',(org,generation_key(org,key)+':stop')).fetchone()
             calls=[{'status':r['status'],'error':r['error']} for r in db.execute(

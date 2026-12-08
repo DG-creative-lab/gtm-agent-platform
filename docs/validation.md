@@ -5518,6 +5518,28 @@ agreement, real issuer login, managed remote behavior, production topology and
 restore procedures remain unproven release gates. No paid model or real provider
 request was executed; frontend code is unchanged.
 
+### Scoped intake preparation and email review
+
+The application boundary requires an explicit organization and actor. The
+loopback composition still supplies its demo identities. The Gateplane
+tester transport retains its existing operation allowlist.
+
+| Invariant | Evidence |
+| --- | --- |
+| Two organizations can prepare and export distinct exact artifacts using the same request keys | The scoped workspace test exercises fixed and generated email for separate synthetic companies, rejects a foreign brief and subject, and compares downloaded rows with the displayed batches |
+| The caller's own native role controls review and export | An operator cannot decide and a reviewer cannot export. The reviewer recovers its original decision receipt, and scoped work creates no demo roles |
+| Only the original operator can continue or stop admitted generation | Same-organization operator and reviewer substitutions leave the original task queued. A pre-admission stop cannot cancel another operator's later request |
+| Continuation uses the original store and frozen model | Recovery rejects a replacement store before inference, completes against the original store, and reads terminal status without opening a model connection |
+
+The tests use native SQLite and an authored offline gateway. Hosted authentication
+and the OpenRouter connection tracked in #164 have separate acceptance.
+
+Implementation commit `3428d3c` passed the full 1,338-case backend inventory
+in four standard shards and the architecture check. The frontend build and all
+42 intake browser cases passed. The focused corpus detected three deliberate
+regressions covering fixed local organization, missing generation ownership
+and a cancellation shared across operators.
+
 Verification of implementation source `22021fc`: `make test` passed all 1,336
 backend tests. `make arch-check` passed with 256 classified modules and zero
 temporary exceptions. `make boundary-check` passed all five scenarios and kept

@@ -122,7 +122,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts)==5 and parts[:4]==['api','intake','emails','requests'] and not self.parsed_target.query:
                 return self._send(200,self.server.workspace.intake.email_view(unquote(parts[4])))
             if len(parts)==6 and parts[:4]==['api','intake','emails','commands'] and not self.parsed_target.query:
-                return self._send(200,self.server.workspace.intake.email_receipt(parts[4],unquote(parts[5])))
+                intake = self.server.workspace.intake_for_email_operation(parts[4])
+                return self._send(200,intake.email_receipt(parts[4],unquote(parts[5])))
             if len(parts)==5 and parts[:4]==['api','intake','emails','exports']:
                 query=parse_qs(self.parsed_target.query,keep_blank_values=True)
                 if set(query)!={'subject_id'} or len(query['subject_id'])!=1:
@@ -290,14 +291,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {'error': 'Intake saves do not use model funding', 'intake_not_saved': True})
                 raise ValueError("Use an OpenRouter connection handle.")
             if email_command:
-                intake=self.server.workspace.intake
                 if (len(parts)!=4 or parts[-1] not in {'prepare','decision','revoke','export'}
                         or self.parsed_target.query or handle is not None or tab is not None
                         or any(len(self.headers.get_all(name,[]))!=1 for name in ('Host','Origin','X-Workspace-Token','X-Intake-Store'))):
                     raise ValueError('Use an exact offline email command without model funding')
+                operation=parts[-1]
+                intake=self.server.workspace.intake_for_email_operation(operation)
                 if self.headers.get('X-Intake-Store')!=intake.store_identity():
                     return self._send(409,{'error':'Restore the original workspace store before retrying its email command.','code':'store_mismatch'})
-                operation=parts[-1]
                 try:return self._send(200,intake.email_command(operation,data))
                 except (ValueError,TypeError,NotFound) as error:
                     try:definite=intake.email_not_committed(operation,data.get('request_id'))
