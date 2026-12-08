@@ -52,6 +52,6 @@ class ModelConfig:
             raise ValueError("Use 128–2400 output tokens per request")
         if not 1024 <= self.max_input_bytes <= 32000:
             raise ValueError("Input envelope must be bounded")
-        # Fixed ceilings protect this inexpensive test profile. Raising them needs code review.
-        if not 0 <= self.max_prompt_usd_per_million <= 1 or not 0 <= self.max_completion_usd_per_million <= 2:
-            raise ValueError("Test routing ceilings are $1/M input and $2/M output")
+        completion_ceiling = 5 if self.model == "openai/gpt-6.1-terra" else 2
+        if not 0 <= self.max_prompt_usd_per_million <= 1 or not 0 <= self.max_completion_usd_per_million <= completion_ceiling:
+            raise ValueError("Model routing price exceeds the permitted ceiling")

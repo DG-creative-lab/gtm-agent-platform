@@ -16,6 +16,7 @@ from acquisition.adapters.models.workspace_sessions import WorkspaceSessions
 from acquisition.application.workspace import BrowserModelScope, ModelSelectionRejected, ModelSessionExpired
 from acquisition.contracts import Conflict
 from acquisition.reasoning import ModelError
+from acquisition.reasoning import ModelConfig, Inference
 
 
 class Response(io.BytesIO):
@@ -157,6 +158,31 @@ class OpenRouterOAuthTests(unittest.TestCase):
         self.assertEqual(len(self.opened), 2)
         self.sessions.complete_oauth(self.scope, self.tab, replacement, "replacement-code")
         self.assertIsNotNone(self.sessions.oauth_status(self.scope, self.tab)["connection"])
+
+    def test_terra_default_sends_its_reviewed_prices_and_old_work_keeps_its_limits(self):
+        self.sessions.default_model = "openai/gpt-6.1-terra"
+        operator = self.sessions.selected(5)
+        self.assertIsNone(operator.browser_binding)
+        self.assertEqual(self.sessions.frozen(operator.payload()), operator)
+        connection = self._connect()
+        self.assertEqual(connection["model"]["tier"], "Terra")
+        with self.sessions.browser(connection["handle"], self.tab, connection["model"]["id"], "Terra", scope=self.scope):
+            frozen = self.sessions.selected(2)
+        self.assertEqual(frozen.model, "openai/gpt-6.1-terra")
+        self.assertEqual(frozen.max_completion_usd_per_million, 5)
+        request = Inference(self.gateway, None, frozen, lambda: self.now).prepare_request([], [])
+        self.assertEqual(request["provider"]["max_price"], {"prompt": 1, "completion": 5, "request": 0})
+        self.assertEqual(request["max_tokens"], 1600)
+        self.assertEqual(request["tool_choice"], "required")
+        self.assertEqual(frozen.max_calls, 2)
+        self.sessions.default_model = "openai/gpt-oss-120b"
+        self.assertEqual(ModelConfig(**frozen.payload()), frozen)
+        with self.sessions.browser(connection["handle"], self.tab, self.sessions.default_model, "Standard", scope=self.scope):
+            self.assertEqual(self.sessions.selected(2).max_completion_usd_per_million, 2)
+        with self.assertRaises(ValueError):
+            ModelConfig("openai/gpt-oss-120b", max_completion_usd_per_million=5)
+        with self.assertRaises(ValueError):
+            ModelConfig("openai/gpt-6.1-terra", max_completion_usd_per_million=5.01)
 
     def test_frozen_work_uses_its_original_model_and_expired_or_replaced_funding_cannot_dispatch(self):
         connection = self._connect()

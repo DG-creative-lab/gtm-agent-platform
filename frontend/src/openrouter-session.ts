@@ -1,7 +1,7 @@
 export type OpenRouterModel = {
   id: string;
   name: string;
-  tier: "Free" | "Lower cost" | "Standard";
+  tier: "Free" | "Lower cost" | "Standard" | "Terra";
   input: number;
   output: number;
 };

@@ -25,6 +25,10 @@ class WorkspaceCompositionTests(unittest.TestCase):
                 constructions.append('explicit-generation')
                 return model
             workspace = build_workspace(root, real_clock=lambda: 1792972800., gateway_factory=gateway, new_work_contract='legacy-fixed-product/v1')
+            self.assertEqual(workspace.models.selected(2).model, 'openai/gpt-oss-120b')
+            current = build_workspace(root / 'current-product', gateway_factory=gateway)
+            self.assertEqual(current.models.selected(2).model, 'openai/gpt-6.1-terra')
+            self.assertEqual(current.models.selected(2).max_completion_usd_per_million, 5)
             self.assertEqual(workspace.listing()['sessions'], [])
             self.assertEqual(constructions, [])
             self.assertFalse((root / 'conversations.sqlite').exists())

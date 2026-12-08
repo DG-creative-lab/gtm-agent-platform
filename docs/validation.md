@@ -10,11 +10,20 @@
 | New defaults affect new admission only | A different configured model rejects stale consent for new work. An admitted request retains its original model and rate limits. A new authorization cannot take over the original funding. |
 | Recovery is independent of present funding | Completed planning and generation reconcile from saved receipts. The browser preserves pending funding before the first dispatch. Fixed framing stays available without a provider. |
 | Workspace startup keeps its read-only boundary | Connection status uses the guarded read route. The offline starter makes no mutation while it waits for the workspace contract. |
+| Terra uses explicit model-specific rate limits | A new Terra request emits $1/M input and $5/M output ceilings. Legacy model configurations retain their lower ceilings, and frozen Terra requests keep their original configuration after a default change. |
 
 The adapter and real loopback tests use authored OpenRouter API responses. The
 browser scenarios exercise return navigation, public connection metadata,
 disconnect, default changes and original-request recovery. Hosted issuer
 acceptance and evaluation of the final model are separate from this evidence.
+
+The Terra update exercised 1,344 backend cases across four shards. Eleven
+legacy-recovery failures in that attempt were corrected by retaining the explicit
+legacy profile. Both affected conversation modules then passed all 80 cases.
+The 82-case revision/preparation slice and ten final model/composition checks
+also passed. The final interface check passed its build, formatting and 27
+critical browser cases, with seven additional OAuth browser cases passing.
+Architecture and diff checks passed. These checks use authored provider fixtures.
 
 ## Issue #131 browser recovery corrections, 7 December 2026
 

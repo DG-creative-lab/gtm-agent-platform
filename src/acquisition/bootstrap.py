@@ -729,7 +729,9 @@ def build_workspace(root, real_clock=time.time, *, verified_admissions=False, mo
     state = build_workspace_state(root, real_clock)
     models = model_sessions if model_sessions is not None else WorkspaceSessions(gateway_factory or (lambda: workspace_gateway(workspace_key())),
         legacy_available=(lambda: True) if gateway_factory else (lambda: workspace_key_available()),
-        default_model=os.environ.get("ACQUISITION_OPENROUTER_MODEL", "openai/gpt-oss-120b"))
+        default_model=os.environ.get("ACQUISITION_OPENROUTER_MODEL",
+            "openai/gpt-oss-120b" if new_work_contract == 'legacy-fixed-product/v1' else "openai/gpt-6.1-terra"),
+        legacy_profile=new_work_contract == 'legacy-fixed-product/v1')
     lock = RLock()
     host = WorkspacePreparationHost(
         lambda *a, **k: workspace._conversation_app(*a, **k),

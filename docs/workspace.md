@@ -84,7 +84,35 @@ The loopback server uses OpenRouter OAuth with S256 PKCE. Each attempt expires a
 
 The key stays in one process's memory until disconnect, expiry or server restart. Refreshing the original tab retains the connection while the process and grant remain live. Disconnect removes the Acquisition credential. OpenRouter key settings can revoke the provider key separately. Calls already sent to the provider can finish. Browser storage contains opaque tab and connection handles, a funding binding and public model metadata. SQLite and backups contain neither the OAuth key nor its verifier.
 
-New connected work uses the single server-configured model. Set `ACQUISITION_OPENROUTER_MODEL` before starting the workspace. The loopback candidate defaults to `openai/gpt-oss-120b`. Intake shows the model, payer, rate ceilings and call limit at consent. Each admitted request freezes its model, limits and credential binding. A different connection cannot fund its continuation. Status, completed receipts and eligible publication can be recovered without calling OpenRouter. The existing dedicated local operator path still uses `OPENROUTER_API_KEY` or the ignored `.env.local` file and is identified as operator-funded. Verified workspaces retain their execution pause.
+New connected work and operator-funded intake use the single server-configured model. Set `ACQUISITION_OPENROUTER_MODEL` before starting the workspace. The default is `openai/gpt-6.1-terra`, with routing ceilings of $1 per million input tokens and $5 per million output tokens. Intake shows the model, payer, rate ceilings and call limit at consent. Each admitted request freezes its model, limits and credential binding. A different connection cannot fund its continuation. Status, completed receipts and eligible publication can be recovered without calling OpenRouter. The existing dedicated local operator path still uses `OPENROUTER_API_KEY` or the ignored `.env.local` file and is identified as operator-funded. Historical configurations and the standalone legacy campaign profile retain their recorded models. Verified workspaces retain their execution pause.
+
+### Credential continuity and hosted build order
+
+Current Acquisition connections and Commerce's explicit `until_expiry` connections both retain keys in one API process for a fixed maximum of one hour. Activity does not extend the deadline. Both preserve durable history separately from the key, and both lose keys on process restart. Acquisition access additionally requires the initiating tab's session value. A newly opened tab cannot restore the retained connection through authenticated account identity. Commerce already binds restoration to its Clerk login, tenant and human.
+
+For the hosted pilot, implement restoration through Gateplane's current actor,
+workspace and login session, then bind the public connection handle to that
+scope. Status failures should disable generation and allow a read-only retry.
+Navigation and review pauses should retain a connection through its original
+expiry. Disconnect and session revocation should prevent new provider dispatch.
+This is planned hosted work.
+
+Restart continuity requires an additional credential store. A shared encrypted
+store can hold the provider key with its original connection ID, owner,
+fingerprint, verified ceiling and expiry. Keep the encryption key in deployment
+secret management. Enforce expiry and revocation on each use, and recover the
+original connection identity across process changes. Gateplane supplies current
+identity and eligibility. Acquisition owns credential use and funding policy.
+Choose this store with the actual Aion deployment topology before hosted
+activation. A single-process pilot can retain the current RAM policy if users
+are told they must reconnect after a restart.
+
+Commerce also implements explicit recovery authorization for certain saved
+paid-response checkpoints after the original key expires. Acquisition currently
+recovers completed results and stops unfinished generation. Adding replacement
+funding for an unfinished request requires a separate native recovery decision
+that preserves the original model, recorded costs and remaining allowance.
+Connecting a new key alone grants no such authority.
 
 No model inference occurs simply by opening the interface, inspecting a campaign, reviewing, suppressing, handing off or simulating outcomes. Live preparation checks product evidence against the real current date as well as the sandbox's existing domain checks. A missing key, expired evidence or failed workflow is reported. A saved incomplete campaign can resume preparation through its existing run and inference receipts. A scoped request lookup recovers an admitted run even if its metadata write was lost, preserving its frozen context when editorial/learning memory later changes; unknown paid outcomes are not automatically dispatched again.
 

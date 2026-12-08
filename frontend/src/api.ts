@@ -411,6 +411,7 @@ export const modelPriceTiers = {
   Free: [0, 0],
   "Lower cost": [0.25, 0.5],
   Standard: [1, 2],
+  Terra: [1, 5],
 } as const;
 
 export function validModelFunding(value: ModelFunding): boolean {
@@ -480,7 +481,10 @@ export function modelOffer(operatorModel: string | null) {
   const payer = model ? "Your OpenRouter account" : "Workspace operator";
   const [input, output] =
     modelPriceTiers[
-      model?.id.endsWith(":free") ? "Free" : (model?.tier ?? "Standard")
+      model?.id.endsWith(":free")
+        ? "Free"
+        : (model?.tier ??
+          (operatorModel === "openai/gpt-6.1-terra" ? "Terra" : "Standard"))
     ];
   return { funding, name, payer, input, output };
 }

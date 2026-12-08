@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 const providerCode = "fixture-authorization-code";
-const model = { id: "vendor/chat-model", name: "Chat Model", tier: "Standard" };
-const replacement = { ...model, id: "vendor/other", name: "Other Model" };
+const model = { id: "openai/gpt-6.1-terra", name: "Chat Model", tier: "Terra" };
+const replacement = {
+  ...model,
+  id: "vendor/other",
+  name: "Other Model",
+  tier: "Standard",
+};
 
 async function mockProvider(page) {
   let connections = 0;

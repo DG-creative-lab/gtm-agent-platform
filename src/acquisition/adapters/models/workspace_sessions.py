@@ -55,7 +55,7 @@ class WorkspaceSessions:
     authorization_seconds = 300
 
     def __init__(self, legacy_gateway, *, legacy_available=lambda: True, gateway_factory=None, catalogue_source=None,
-                 clock=None, wall_clock=None, oauth=None, default_model="openai/gpt-oss-120b"):
+                 clock=None, wall_clock=None, oauth=None, default_model="openai/gpt-6.1-terra", legacy_profile=False):
         self._clock = clock or time.monotonic
         self._wall_clock = wall_clock or time.time
         self._oauth = oauth if oauth is not None else OpenRouterOAuth()
@@ -63,6 +63,7 @@ class WorkspaceSessions:
                 or len(default_model) > 160 or default_model.startswith("openrouter/")):
             raise ValueError("Configure one exact OpenRouter model ID")
         self.default_model = default_model
+        self._legacy_profile = legacy_profile
         self._legacy_gateway = legacy_gateway
         self._legacy_available = legacy_available
         self._gateway_factory = gateway_factory
@@ -193,7 +194,7 @@ class WorkspaceSessions:
             "handle": handle,
             "binding": connection.binding,
             "source": "oauth",
-            "model": {"id": self.default_model, "name": self.default_model, "tier": "Standard"},
+            "model": {"id": self.default_model, "name": self.default_model, "tier": self._default_tier()},
             **connection.grant.public(),
         }}
 
@@ -247,16 +248,21 @@ class WorkspaceSessions:
     def legacy_available(self):
         return self._legacy_available()
 
+    def _default_tier(self):
+        return "Terra" if self.default_model == "openai/gpt-6.1-terra" else "Standard"
+
     def selected(self, max_calls):
         current = self._browser.get()
         if current is None:
-            return ModelConfig("openai/gpt-oss-120b", max_calls=max_calls, force_tool_choice=True)
+            return ModelConfig(self.default_model, max_calls=max_calls, force_tool_choice=True,
+                               max_completion_usd_per_million=5 if self._default_tier() == "Terra" else 2)
         connection, model, tier = current
         if connection.scope is not None:
-            if model != self.default_model or tier != "Standard":
+            if model != self.default_model or tier != self._default_tier():
                 raise ModelSelectionRejected("The default model changed. Reload and confirm the current model for new work.")
             return ModelConfig(self.default_model, max_calls=max_calls, force_tool_choice=True,
-                               browser_binding=connection.binding)
+                               browser_binding=connection.binding,
+                               max_completion_usd_per_million=5 if self._default_tier() == "Terra" else 2)
         entry = next((entry for entry in self.catalogue() if entry["id"] == model), None) if model else None
         if entry is None or tier not in WORKSPACE_PRICE_TIERS:
             raise ModelSelectionRejected("Choose an available OpenRouter model in the composer.")
@@ -270,9 +276,8 @@ class WorkspaceSessions:
     def matches(self, frozen):
         return (frozen or {}).get("browser_binding") == self.binding
 
-    @staticmethod
-    def frozen(payload, *, max_calls=None):
-        if not (payload or {}).get("browser_binding"):
+    def frozen(self, payload, *, max_calls=None):
+        if not payload or (self._legacy_profile and not payload.get("browser_binding")):
             return None
         config = ModelConfig(**payload)
         return replace(config, max_calls=max_calls) if max_calls is not None else config
