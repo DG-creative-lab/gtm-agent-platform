@@ -1,49 +1,106 @@
 import { expect, test } from "@playwright/test";
 
-const key = "fixture-key-" + "x".repeat(40);
-const model = {
-  id: "vendor/chat-model",
-  name: "Chat Model",
-  tier: "Lower cost",
-  input: 0.12,
-  output: 0.4,
-};
-const replacement = {
-  ...model,
-  id: "vendor/other",
-  name: "Other Model",
-  tier: "Standard",
-};
-const binding = "a".repeat(64);
+const providerCode = "fixture-authorization-code";
+const model = { id: "vendor/chat-model", name: "Chat Model", tier: "Standard" };
+const replacement = { ...model, id: "vendor/other", name: "Other Model" };
 
 async function mockProvider(page) {
   let connections = 0;
-  await page.route("**/api/openrouter/check", (route) => {
-    expect(route.request().headers().authorization).toBe("Bearer " + key);
-    expect(route.request().postDataJSON()).toEqual({});
+  let connection = null;
+  let defaultModel = model;
+  let beginTab;
+  await page.route("**/api/openrouter/begin", (route) => {
+    beginTab = route.request().headers()["x-openrouter-session"];
+    expect(beginTab).toBeTruthy();
+    expect(route.request().headers().authorization).toBeUndefined();
+    const callback = new URL("/openrouter/callback", route.request().url());
+    const url = new URL("https://openrouter.ai/auth");
+    url.searchParams.set("callback_url", callback.href);
+    url.searchParams.set("state", "fixture-state");
+    return route.fulfill({ json: { authorization_url: url.href } });
+  });
+  await page.route("https://openrouter.ai/auth?**", (route) => {
+    const auth = new URL(route.request().url());
+    const callback = new URL(auth.searchParams.get("callback_url"));
+    callback.searchParams.set("state", auth.searchParams.get("state"));
+    callback.searchParams.set("code", providerCode);
+    return route.fulfill({ status: 302, headers: { location: callback.href } });
+  });
+  await page.route("**/api/openrouter/complete", (route) => {
+    expect(route.request().headers()["x-openrouter-session"]).toBe(beginTab);
+    expect(route.request().headers().authorization).toBeUndefined();
+    expect(route.request().postDataJSON()).toEqual({
+      state: "fixture-state",
+      code: providerCode,
+    });
+    connections++;
+    connection = {
+      handle: "handle-" + connections,
+      binding: String(connections).repeat(64),
+      source: "oauth",
+      credit_limit_usd: "1",
+      expires_at: "2099-01-01T00:00:00Z",
+      model: defaultModel,
+    };
     return route.fulfill({
-      json: { handle: "handle-" + ++connections, binding },
+      json: { connection, operator_model: "vendor/operator" },
     });
   });
-  await page.route(/\/api\/openrouter\/(advance|disconnect)$/, (route) => {
-    expect(route.request().headers().authorization).toBeUndefined();
-    expect(route.request().headers()["x-openrouter-handle"]).toBe(
-      "handle-" + connections,
-    );
-    return route.fulfill({ json: { ok: true } });
-  });
-  await page.route("**/api/openrouter/models", (route) => {
-    expect(route.request().headers().authorization).toBeUndefined();
-    return route.fulfill({ json: { models: [model, replacement] } });
-  });
+  await page.route("**/api/openrouter/status", (route) =>
+    route.fulfill({
+      json: {
+        connection: connection && { ...connection, model: defaultModel },
+        operator_model: "vendor/operator",
+      },
+    }),
+  );
+  await page.route(
+    /\/api\/openrouter\/(advance|disconnect-oauth)$/,
+    (route) => {
+      expect(route.request().headers().authorization).toBeUndefined();
+      expect(route.request().headers()["x-openrouter-handle"]).toBe(
+        "handle-" + connections,
+      );
+      if (route.request().url().endsWith("disconnect-oauth")) connection = null;
+      return route.fulfill({ json: { ok: true } });
+    },
+  );
+  return {
+    updateDefault: () => {
+      defaultModel = replacement;
+    },
+  };
 }
 
 async function connect(page) {
   await page.getByRole("button", { name: /Local reviewer/ }).click();
   const settings = page.getByRole("dialog", { name: "OpenRouter" });
-  await settings.getByLabel("OpenRouter API key").fill(key);
-  await settings.getByRole("button", { name: "Connect key" }).click();
+  await settings.getByRole("button", { name: "Connect OpenRouter" }).click();
+  await expect(settings.getByRole("status")).toHaveText("Connected");
+  await expect(settings.getByText("Your OpenRouter account")).toBeVisible();
+  await expect(settings.getByText("$1.00 USD")).toBeVisible();
+  await expect(settings.locator("time")).toHaveAttribute(
+    "datetime",
+    "2099-01-01T00:00:00Z",
+  );
+  await expect(settings.getByRole("textbox")).toHaveCount(0);
+  await settings
+    .getByRole("button", { name: "Close OpenRouter settings" })
+    .click();
   await expect(settings).toBeHidden();
+  await expect(page).toHaveURL(/\/$/);
+}
+
+async function disconnect(page) {
+  await page.getByRole("button", { name: /Local reviewer/ }).click();
+  const settings = page.getByRole("dialog", { name: "OpenRouter" });
+  await settings
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  await expect(settings.getByRole("status")).toHaveText("Disconnected");
+  await settings
+    .getByRole("button", { name: "Close OpenRouter settings" })
+    .click();
 }
 
 async function send(page) {
@@ -53,17 +110,17 @@ async function send(page) {
   await page.getByRole("button", { name: "Send to agent" }).click();
 }
 
-test("browser retry keeps the original model and tier without storing or resending the raw key", async ({
+test("browser retry keeps its original model when the default changes", async ({
   page,
 }) => {
-  await mockProvider(page);
+  const provider = await mockProvider(page);
   const requests = [];
   await page.route("**/api/conversations/*/preparations", (route) => {
     const headers = route.request().headers();
     expect(headers.authorization).toBeUndefined();
     expect(headers["x-openrouter-model"]).toBe(model.id);
     expect(headers["x-openrouter-tier"]).toBe(model.tier);
-    expect(route.request().postData()).not.toContain(key);
+    expect(route.request().postData()).not.toContain(providerCode);
     requests.push({
       id: route.request().postDataJSON().request_id,
       handle: headers["x-openrouter-handle"],
@@ -78,17 +135,18 @@ test("browser retry keeps the original model and tier without storing or resendi
 
   await page.goto("/");
   await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  const option = page.getByRole("button", { name: /Chat Model/ });
-  await expect(option).toContainText("$0.12 input · $0.40 output");
-  await option.click();
   await page.reload();
-  await expect(page.getByLabel("Chat model: Chat Model")).toBeVisible();
+  await expect(
+    page.getByText("Model Chat Model · Your OpenRouter account"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Choose model/ })).toHaveCount(
+    0,
+  );
   const stored = await page.evaluate(() => [
     JSON.stringify({ ...localStorage }),
     JSON.stringify({ ...sessionStorage }),
   ]);
-  for (const value of stored) expect(value).not.toContain(key);
+  for (const value of stored) expect(value).not.toContain(providerCode);
 
   await send(page);
   const resume = page.getByRole("button", { name: "Resume preparation" });
@@ -102,30 +160,18 @@ test("browser retry keeps the original model and tier without storing or resendi
     sessionStorage.setItem(prefix, sessionStorage.getItem(scoped));
     sessionStorage.removeItem(scoped);
   });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Local reviewer settings" }).click();
-  const settings = page.getByRole("dialog", { name: "OpenRouter" });
-  await expect(settings.getByLabel("Replace API key")).toHaveValue("");
-  await settings.getByRole("button", { name: "Remove key" }).click();
-  await expect(settings).toBeHidden();
+  provider.updateDefault();
   await page.reload();
-  await expect(page.getByLabel("Chat model: Workspace default")).toBeVisible();
-  await resume.click();
   await expect(
-    page.getByText(/Reconnect the original OpenRouter key/),
+    page.getByText("Model Other Model · Your OpenRouter account"),
   ).toBeVisible();
-  expect(requests).toHaveLength(1);
-
-  await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Other Model/ }).click();
   await resume.click();
   await expect(
     page.getByText("Test stopped at preparation admission."),
   ).toBeVisible();
   expect(requests).toEqual([
     { id: requests[0].id, handle: "handle-1" },
-    { id: requests[0].id, handle: "handle-2" },
+    { id: requests[0].id, handle: "handle-1" },
   ]);
 });
 
@@ -174,14 +220,10 @@ test("a second chat cannot clear the first chat's pending funding", async ({
   });
   await page.goto("/");
   await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Chat Model/ }).click();
   await composer.fill(firstBrief);
   await sendButton.click();
   await expect(resume).toBeVisible();
-  await page.getByRole("button", { name: /Local reviewer/ }).click();
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await expect(page.getByLabel("Chat model: Workspace default")).toBeVisible();
+  await disconnect(page);
   await page
     .getByRole("button", { name: "New conversation", exact: true })
     .click();
@@ -205,7 +247,7 @@ test("a second chat cannot clear the first chat's pending funding", async ({
   await page.reload();
   await resume.click();
   await expect(
-    page.getByText(/Reconnect the original OpenRouter key/),
+    page.getByText(/original OpenRouter connection is unavailable/),
   ).toBeVisible();
   expect(requests).toHaveLength(2);
   expect(planningPosts).toBe(0);
@@ -219,16 +261,13 @@ test("a second chat cannot clear the first chat's pending funding", async ({
   });
   await page.reload();
   await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Other Model/ }).click();
   await page
     .getByRole("button", { name: "Resume planning", exact: true })
     .click();
   await expect(
-    page.getByText("Test stopped at the original preparation."),
+    page.getByText(/original OpenRouter connection is unavailable/),
   ).toBeVisible();
-  expect(requests).toHaveLength(3);
-  expect(requests[2]).toEqual({ ...requests[0], handle: "handle-2" });
+  expect(requests).toHaveLength(2);
   expect(planningPosts).toBe(0);
 
   await page.evaluate(async () => {
@@ -254,10 +293,10 @@ test("a second chat cannot clear the first chat's pending funding", async ({
     page.getByRole("button", { name: "Resume planning", exact: true }),
   ).toBeVisible();
   await expect(resume).toHaveCount(0);
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(2);
 });
 
-test("connecting a browser key does not change a pending server-funded command", async ({
+test("connecting OpenRouter does not change a pending server-funded command", async ({
   page,
 }) => {
   await mockProvider(page);
@@ -277,8 +316,6 @@ test("connecting a browser key does not change a pending server-funded command",
   const resume = page.getByRole("button", { name: "Resume preparation" });
   await expect(resume).toBeVisible();
   await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Chat Model/ }).click();
   await resume.click();
   await expect(
     page.getByText("Test stopped at server preparation."),
@@ -289,7 +326,7 @@ test("connecting a browser key does not change a pending server-funded command",
 test("losing the message acknowledgement preserves funding before preparation is first sent", async ({
   page,
 }) => {
-  await mockProvider(page);
+  const provider = await mockProvider(page);
   const messages = [];
   await page.route("**/api/conversations/*/messages", async (route) => {
     messages.push(route.request().postDataJSON().request_id);
@@ -308,29 +345,19 @@ test("losing the message acknowledgement preserves funding before preparation is
 
   await page.goto("/");
   await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Chat Model/ }).click();
   await send(page);
   const retry = page.getByRole("button", { name: "Retry saving message" });
   await expect(retry).toBeEnabled();
-  await page.getByRole("button", { name: /Local reviewer/ }).click();
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await expect(page.getByLabel("Chat model: Workspace default")).toBeVisible();
+  provider.updateDefault();
   await page.reload();
-  await retry.click();
   await expect(
-    page.getByText(/Reconnect the original OpenRouter key/),
+    page.getByText("Model Other Model · Your OpenRouter account"),
   ).toBeVisible();
-  expect(messages).toEqual([messages[0], messages[0]]);
-  expect(preparations).toEqual([]);
-
-  await connect(page);
-  await page.getByLabel("Chat model: Choose model").click();
-  await page.getByRole("button", { name: /Other Model/ }).click();
-  await page.getByRole("button", { name: "Resume preparation" }).click();
+  await retry.click();
   await expect(page.getByText("Test stopped at preparation.")).toBeVisible();
+  expect(messages).toEqual([messages[0], messages[0]]);
   expect(preparations).toHaveLength(1);
-  expect(preparations[0]["x-openrouter-handle"]).toBe("handle-2");
+  expect(preparations[0]["x-openrouter-handle"]).toBe("handle-1");
   expect(preparations[0]["x-openrouter-model"]).toBe(model.id);
   expect(preparations[0]["x-openrouter-tier"]).toBe(model.tier);
 });

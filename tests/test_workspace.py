@@ -455,6 +455,42 @@ class WorkspaceHttpTests(unittest.TestCase):
             self.assertEqual(expired["binding"], connection["binding"])
             self.assertEqual(self.request(advance, {}, handle | {"X-OpenRouter-Handle": expired["handle"]})[0], 409)
 
+    def test_oauth_callback_requires_a_guarded_post_from_the_original_browser(self):
+        from urllib.parse import parse_qs, urlsplit
+        from acquisition.adapters.models.openrouter_oauth import CreditGrant
+        from decimal import Decimal
+        from time import time
+
+        endpoint = "/api/openrouter/"
+        tab = {"X-OpenRouter-Session": str(uuid4())}
+        models = self.server.workspace.models
+        with (patch.object(models._oauth, "exchange", return_value="fixture-secret") as exchange,
+              patch.object(models._oauth, "grant", return_value=CreditGrant(Decimal("1"), time() + 30))):
+            self.assertEqual(self.request(endpoint + "begin", {}, tab | {"Origin": "https://foreign.invalid"})[0], 403)
+            code, body, _ = self.request(endpoint + "begin", {}, tab)
+            self.assertEqual(code, 200)
+            query = parse_qs(urlsplit(json.loads(body)["authorization_url"]).query)
+            self.assertEqual(query["callback_url"], [self.base + "/openrouter/callback"])
+            state = query["state"][0]
+            code, body, headers = self.request(f"/openrouter/callback?state={state}&code=fixture-code")
+            self.assertEqual(code, 200)
+            self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+            self.assertNotIn(b"fixture-code", body)
+            payload = {"state": state, "code": "fixture-code"}
+            self.assertEqual(self.request(endpoint + "complete", payload, tab | {"X-Workspace-Token": "wrong"})[0], 403)
+            self.assertEqual(self.request(endpoint + "complete", payload, {"X-OpenRouter-Session": str(uuid4())})[0], 409)
+            exchange.assert_not_called()
+            code, body, _ = self.request(endpoint + "complete", payload, tab)
+            self.assertEqual(code, 200)
+            self.assertNotIn(b"fixture-secret", body)
+            result = json.loads(body)
+            handle = {"X-OpenRouter-Handle": result["connection"]["handle"]}
+            self.assertEqual(json.loads(self.request(endpoint + "status", headers=tab)[1]), result)
+            self.assertEqual(self.request(endpoint + "disconnect-oauth", {}, tab | handle)[0], 200)
+            self.assertIsNone(json.loads(self.request(endpoint + "status", headers=tab)[1])["connection"])
+            self.assertEqual(self.request(endpoint + "advance", {}, tab | handle)[0], 409)
+            exchange.assert_called_once()
+
     def test_shutdown_holds_root_lock_until_browser_inference_commits(self):
         entered, release, closed = threading.Event(), threading.Event(), threading.Event()
         workspace = self.server.workspace

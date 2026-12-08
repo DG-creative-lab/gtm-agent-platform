@@ -227,6 +227,8 @@ class Workspace(WorkspaceViews):
                     raise Conflict('Reconnect the original planning provider before resuming this request')
                 raise IntakePlanningRejected('Connect an OpenRouter model before requesting interpretation')
             config = ModelConfig(**old['model_config']) if old else None
+            if config is not None and not self.models.matches(old['model_config']):
+                raise Conflict('Continue this planning request with its original OpenRouter funding')
             app = self._conversation_app(with_model=True, model_config=config)
             run_id = app.intake_planning.request('local-conversations', 'local-operator', request_id, brief_id, brief_revision)
             app.worker.drain('local-conversations', run_id=run_id)

@@ -1,5 +1,12 @@
-import { openRouterHeaders, openRouterSession } from "./openrouter-session";
-import type { OpenRouterSession } from "./openrouter-session";
+import {
+  openRouterHeaders,
+  openRouterSession,
+  openRouterSessionId,
+} from "./openrouter-session";
+import type {
+  OpenRouterCallback,
+  OpenRouterSession,
+} from "./openrouter-session";
 import { monitoringCommand } from "./monitoring-session";
 
 export type ValidationReport = {
@@ -268,19 +275,27 @@ function modelCommand(path: string, payload: Record<string, unknown>) {
 
 export class OpenRouterDisconnected extends Error {}
 
-async function providerPost<T>(
-  action: "check" | "advance" | "disconnect",
+async function providerRequest<T>(
+  action:
+    | "begin"
+    | "complete"
+    | "status"
+    | "advance"
+    | "disconnect"
+    | "disconnect-oauth",
   headers: Record<string, string>,
   signal?: AbortSignal,
+  data: Record<string, string> = {},
 ) {
+  const status = action === "status";
   const response = await fetch(`/api/openrouter/${action}`, {
-    method: "POST",
+    method: status ? "GET" : "POST",
     headers: {
-      "Content-Type": "application/json",
+      ...(!status ? { "Content-Type": "application/json" } : {}),
       "X-Workspace-Token": token(),
       ...headers,
     },
-    body: "{}",
+    body: status ? undefined : JSON.stringify(data),
     signal,
   });
   const result = await response.json();
@@ -292,23 +307,26 @@ async function providerPost<T>(
   return result as T;
 }
 
-export async function connectOpenRouter(
-  key: string,
-  tab: string,
-  previous: OpenRouterSession | null,
-): Promise<OpenRouterSession> {
-  const connection = await providerPost<
-    Pick<OpenRouterSession, "handle" | "binding">
-  >("check", {
-    ...(previous ? { "X-OpenRouter-Handle": previous.handle } : {}),
-    "X-OpenRouter-Session": tab,
-    Authorization: "Bearer " + key,
+export async function beginOpenRouter() {
+  const result = await providerRequest<{ authorization_url: string }>("begin", {
+    "X-OpenRouter-Session": openRouterSessionId(),
   });
+  const url = new URL(result.authorization_url);
+  if (url.origin !== "https://openrouter.ai" || url.pathname !== "/auth")
+    throw new Error("OpenRouter authorization is unavailable.");
+  return url.href;
+}
+
+export async function openRouterConnection(callback?: OpenRouterCallback) {
+  const session = openRouterSessionId();
+  const headers = { "X-OpenRouter-Session": session };
+  const result = await providerRequest<{
+    connection: OpenRouterSession | null;
+    operator_model: string | null;
+  }>(callback ? "complete" : "status", headers, undefined, callback);
   return {
-    ...connection,
-    session: tab,
-    model:
-      previous?.binding === connection.binding ? previous?.model : undefined,
+    session: result.connection ? { ...result.connection, session } : null,
+    operatorModel: result.operator_model,
   };
 }
 
@@ -317,8 +335,10 @@ export function openRouterRequest(
   session: OpenRouterSession,
   signal?: AbortSignal,
 ) {
-  return providerPost<{ ok: true }>(
-    action,
+  return providerRequest<{ ok: true }>(
+    action === "disconnect" && session.source === "oauth"
+      ? "disconnect-oauth"
+      : action,
     openRouterHeaders({ ...session, model: undefined }),
     signal,
   );
@@ -386,6 +406,84 @@ export class ModelSelectionNotSavedError extends Error {}
 export type ModelFunding = {
   browser: Pick<OpenRouterSession, "binding" | "model"> | null;
 };
+
+export const modelPriceTiers = {
+  Free: [0, 0],
+  "Lower cost": [0.25, 0.5],
+  Standard: [1, 2],
+} as const;
+
+export function validModelFunding(value: ModelFunding): boolean {
+  if (!value || Object.keys(value).join() !== "browser") return false;
+  if (value.browser === null) return true;
+  const browser = value.browser;
+  const model = browser?.model;
+  return (
+    !!browser &&
+    Object.keys(browser).sort().join() === "binding,model" &&
+    typeof browser.binding === "string" &&
+    /^[a-f0-9]{64}$/.test(browser.binding) &&
+    !!model &&
+    Object.keys(model).sort().join() === "id,name,tier" &&
+    typeof model.id === "string" &&
+    model.id.length > 0 &&
+    model.id.length <= 160 &&
+    !/\s/.test(model.id) &&
+    typeof model.name === "string" &&
+    model.name.length > 0 &&
+    model.name.length <= 512 &&
+    Object.hasOwn(modelPriceTiers, model.tier)
+  );
+}
+
+export type SavedModelFunding = {
+  model: string;
+  browser_binding?: string;
+  max_prompt_usd_per_million?: number;
+  max_completion_usd_per_million?: number;
+};
+
+export function savedModelFunding(config: SavedModelFunding): ModelFunding {
+  if (
+    typeof config?.model !== "string" ||
+    !config.model ||
+    config.model.length > 160 ||
+    /\s/.test(config.model)
+  )
+    throw new Error("The original model is unavailable.");
+  if (config.browser_binding === undefined) return { browser: null };
+  const tier = (
+    Object.keys(modelPriceTiers) as (keyof typeof modelPriceTiers)[]
+  ).find(
+    (tier) =>
+      modelPriceTiers[tier][0] === config.max_prompt_usd_per_million &&
+      modelPriceTiers[tier][1] === config.max_completion_usd_per_million,
+  );
+  if (!tier) throw new Error("The original model rate limits are unavailable.");
+  const funding = {
+    browser: {
+      binding: config.browser_binding,
+      model: { id: config.model, name: config.model, tier },
+    },
+  };
+  if (!validModelFunding(funding))
+    throw new Error("The original model funding is unavailable.");
+  return funding;
+}
+
+export function modelOffer(operatorModel: string | null) {
+  const funding = captureModelFunding();
+  if (!validModelFunding(funding)) return null;
+  const model = funding.browser?.model;
+  const name = model?.name ?? operatorModel;
+  if (!name) return null;
+  const payer = model ? "Your OpenRouter account" : "Workspace operator";
+  const [input, output] =
+    modelPriceTiers[
+      model?.id.endsWith(":free") ? "Free" : (model?.tier ?? "Standard")
+    ];
+  return { funding, name, payer, input, output };
+}
 
 export function captureModelFunding(): ModelFunding {
   const current = openRouterSession();
@@ -567,7 +665,7 @@ export async function command<T = State>(
   if (pending.browser) {
     if (!current || current.binding !== pending.browser.binding)
       throw new Error(
-        "Reconnect the original OpenRouter key in this tab before retrying this request.",
+        "The original OpenRouter connection is unavailable. Check the saved request before starting new work.",
       );
     headers = openRouterHeaders({ ...current, model: pending.browser.model });
   } else if (
@@ -602,7 +700,7 @@ export async function command<T = State>(
   if (!response.ok && result.model_selection_not_saved === true) {
     sessionStorage.removeItem(key);
     throw new ModelSelectionNotSavedError(
-      result.error ?? "Choose an available OpenRouter model in the composer.",
+      result.error ?? "Check the current model in OpenRouter settings.",
     );
   }
   if (

@@ -21,6 +21,7 @@ type Props = {
   brief: IntakeSnapshot<BriefInput> | null;
   storeId: string;
   active: boolean;
+  operatorModel: string | null;
   disabled: boolean;
   sourceVersion: string;
   onLock: (value: boolean) => void;
@@ -31,6 +32,7 @@ export default function PreparationContext({
   brief,
   storeId,
   active,
+  operatorModel,
   disabled,
   sourceVersion,
   onLock,
@@ -559,6 +561,7 @@ export default function PreparationContext({
         storeId={storeId}
         sourceVersion={selectionKey}
         active={active}
+        operatorModel={operatorModel}
         enabled={
           !!view?.context.requirements.channels.some(
             (channel) => channel.toLowerCase() === "email",

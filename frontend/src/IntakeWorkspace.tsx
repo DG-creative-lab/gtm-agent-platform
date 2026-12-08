@@ -144,7 +144,13 @@ function Field({
   );
 }
 
-export default function IntakeWorkspace({ active }: { active: boolean }) {
+export default function IntakeWorkspace({
+  active,
+  operatorModel,
+}: {
+  active: boolean;
+  operatorModel: string | null;
+}) {
   const [companies, setCompanies] = useState<IntakeSnapshot<CompanyInput>[]>(
     [],
   );
@@ -989,6 +995,7 @@ export default function IntakeWorkspace({ active }: { active: boolean }) {
           brief={briefBase}
           storeId={storeId}
           active={active}
+          operatorModel={operatorModel}
           disabled={
             busy ||
             !!pending ||
@@ -1006,6 +1013,7 @@ export default function IntakeWorkspace({ active }: { active: boolean }) {
           brief={briefBase}
           storeId={storeId}
           active={active}
+          operatorModel={operatorModel}
           sourceVersion={`${companyBase?.id ?? ""}:${companyBase?.revision ?? ""}`}
           disabled={
             busy ||

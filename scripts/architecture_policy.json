@@ -16,6 +16,7 @@
     "acquisition.adapters.local_profiles": "adapter",
     "acquisition.adapters.local_reports": "adapter",
     "acquisition.adapters.models": "adapter",
+    "acquisition.adapters.models.openrouter_oauth": "adapter",
     "acquisition.adapters.models.workspace_sessions": "adapter",
     "acquisition.adapters.openrouter": "adapter",
     "acquisition.adapters.recipient_fixtures": "adapter",

@@ -1092,6 +1092,70 @@ test("intake interpretation recovers a lost reply across different-root and orig
   );
 });
 
+test("an unadmitted intake plan keeps its funding when another connection becomes active", async ({
+  page,
+}) => {
+  await isolated(
+    async (url, root) => {
+      await enter(page, url);
+      const original = await connectGenerationFunding(
+        page,
+        "offline-original-" + "a".repeat(40),
+        "offline/original",
+        "Lower cost",
+      );
+      await planningBrief(page, root);
+      let posts = 0;
+      await page.route("**/api/intake/plans", (route) => {
+        posts++;
+        expect(route.request().headers()["x-openrouter-handle"]).toBe(
+          original.handle,
+        );
+        return route.abort();
+      });
+      await page
+        .getByLabel("Allow up to two planning model calls for this saved brief")
+        .check();
+      await page
+        .getByRole("button", { name: "Prepare a plan", exact: true })
+        .click();
+      const retry = page.getByRole("button", {
+        name: "Retry original planning request",
+        exact: true,
+      });
+      await expect(retry).toBeEnabled();
+      const pending = await page.evaluate(() =>
+        sessionStorage.getItem("workspace-intake-plan:v1"),
+      );
+      expect(JSON.parse(pending).funding.browser.binding).toBe(
+        original.binding,
+      );
+      await connectGenerationFunding(
+        page,
+        "offline-replacement-" + "b".repeat(40),
+        "offline/replacement",
+        "Standard",
+      );
+      await retry.click();
+      await expect(page.getByRole("alert")).toContainText(
+        "The original OpenRouter connection is unavailable",
+      );
+      expect(posts).toBe(1);
+      expect(planSources(root)).toHaveLength(0);
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("workspace-intake-plan:v1"),
+        ),
+      ).toBe(pending);
+      await expect(
+        page.getByRole("button", { name: "Save company draft", exact: true }),
+      ).toBeEnabled();
+    },
+    0,
+    "generation-funded",
+  );
+});
+
 test("intake interpretation preserves unsupported requirements and partial briefs without model calls", async ({
   page,
 }) => {

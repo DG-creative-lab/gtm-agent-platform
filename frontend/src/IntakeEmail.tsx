@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { modelOffer } from "./api";
+import type { ModelFunding } from "./api";
 import {
   dispatchEmail,
   generationStatus,
@@ -27,6 +29,7 @@ type Props = {
   storeId: string;
   sourceVersion: string;
   active: boolean;
+  operatorModel: string | null;
   enabled: boolean;
   disabled: boolean;
   onLock: (v: boolean) => void;
@@ -36,6 +39,7 @@ export default function IntakeEmail({
   storeId,
   sourceVersion,
   active,
+  operatorModel,
   enabled,
   disabled,
   onLock,
@@ -59,7 +63,13 @@ export default function IntakeEmail({
   const current = useRef(selection);
   current.current = selection;
   const [mode, setMode] = useState("fixed");
-  const inputConsent = JSON.stringify({ preview: preview?.id, note, mode });
+  const offer = modelOffer(operatorModel);
+  const inputConsent = JSON.stringify({
+    preview: preview?.id,
+    note,
+    mode,
+    offer: mode === "model" ? offer : null,
+  });
   const decisionConsent = JSON.stringify({ subject: view?.subject.id, reason });
   useEffect(() => {
     try {
@@ -178,7 +188,11 @@ export default function IntakeEmail({
       setBusy(false);
     }
   }
-  function submit(operation: EmailOperation, payload: EmailPayload) {
+  function submit(
+    operation: EmailOperation,
+    payload: EmailPayload,
+    funding?: ModelFunding,
+  ) {
     if (!preview || busy || disabled || pending || storageError) return;
     try {
       const c = queueEmail({
@@ -187,6 +201,7 @@ export default function IntakeEmail({
         context_fingerprint: preview.context_fingerprint,
         operation,
         payload,
+        ...(funding ? { funding } : {}),
       });
       setPending(c);
       void send(c);
@@ -343,9 +358,14 @@ export default function IntakeEmail({
                   confirmed_exact_wording: true as const,
                 },
               };
-              if (mode === "model")
-                submit("generate", { ...source, allow_model_generation: true });
-              else
+              if (mode === "model") {
+                if (offer)
+                  submit(
+                    "generate",
+                    { ...source, allow_model_generation: true },
+                    offer.funding,
+                  );
+              } else
                 submit("prepare", {
                   ...source,
                   confirmed_synthetic_preparation: true,
@@ -372,10 +392,14 @@ export default function IntakeEmail({
                   name="framing"
                   value="model"
                   checked={mode === "model"}
+                  disabled={!offer}
                   onChange={() => setMode("model")}
                 />
                 Generate framing with the connected model, at most two requests
               </label>
+              {!offer && (
+                <p>Connect OpenRouter in settings to generate framing.</p>
+              )}
               <p>{preview.selected_inputs.description}</p>
               <ul>
                 {preview.selected_inputs.claims.map((c) => (
@@ -412,8 +436,14 @@ export default function IntakeEmail({
                 Prepare {preview.settings.size} fictional emails with{" "}
                 {mode === "model" ? "model-proposed" : "fixed"}
                 framing.{" "}
-                {mode === "model" &&
-                  "This uses the selected model within the existing price and token limits. Screening is advisory; human review is still required."}{" "}
+                {mode === "model" && offer && (
+                  <>
+                    Model {offer.name}. {offer.payer} pays up to ${offer.input}{" "}
+                    per million input tokens and ${offer.output} per million
+                    output tokens. Each request allows up to 1,600 output
+                    tokens. Human review is required after screening.
+                  </>
+                )}{" "}
                 The source review expires within one day and grants no export
                 approval.
               </p>
@@ -436,7 +466,11 @@ export default function IntakeEmail({
                     : "Prepare synthetic emails only."}
                 </label>
               </div>
-              <button type="submit" className="button primary">
+              <button
+                type="submit"
+                className="button primary"
+                disabled={mode === "model" && !offer}
+              >
                 {mode === "model"
                   ? "Generate unreviewed email proposal"
                   : "Prepare synthetic email batch"}

@@ -1,4 +1,5 @@
-import { read, token } from "./api";
+import { read, savedModelFunding, token, validModelFunding } from "./api";
+import type { ModelFunding, SavedModelFunding } from "./api";
 import { intakeStore } from "./intake-api";
 import { openRouterHeaders, openRouterSession } from "./openrouter-session";
 import type { BriefInput, CompanyInput, IntakeSnapshot } from "./intake-api";
@@ -22,7 +23,7 @@ export type IntakePlanView = {
     fingerprint: string;
     brief: IntakeSnapshot<BriefInput>;
     company: IntakeSnapshot<CompanyInput>;
-    model_config: { model: string };
+    model_config: SavedModelFunding;
   };
   plan: null | {
     status: string;
@@ -43,6 +44,7 @@ export type IntakePlanView = {
 };
 export type PendingPlan = {
   store_id: string;
+  funding?: ModelFunding;
   payload: {
     request_id: string;
     brief_id: string;
@@ -57,7 +59,10 @@ export function pendingPlan(): PendingPlan | null {
   try {
     const value = JSON.parse(raw);
     if (
-      Object.keys(value).sort().join() !== "payload,store_id" ||
+      !["payload,store_id", "funding,payload,store_id"].includes(
+        Object.keys(value).sort().join(),
+      ) ||
+      (value.funding !== undefined && !validModelFunding(value.funding)) ||
       typeof value.store_id !== "string" ||
       !value.store_id ||
       Object.keys(value.payload).sort().join() !==
@@ -82,6 +87,7 @@ export function pendingPlan(): PendingPlan | null {
 export function queuePlan(
   storeId: string,
   brief: IntakeSnapshot<BriefInput>,
+  funding: ModelFunding,
 ): PendingPlan {
   if (!storeId)
     throw new Error("Load the original workspace store before planning.");
@@ -91,6 +97,7 @@ export function queuePlan(
     );
   const value: PendingPlan = {
     store_id: storeId,
+    funding,
     payload: {
       request_id: crypto.randomUUID(),
       brief_id: brief.id,
@@ -121,6 +128,7 @@ export async function dispatchPlan(
       headers: { "X-Workspace-Token": token() },
     },
   );
+  let funding = value.funding;
   if (original.ok) {
     const saved = (await original.json()) as IntakePlanView;
     if (
@@ -139,10 +147,34 @@ export async function dispatchPlan(
       sessionStorage.removeItem(key);
       return saved;
     }
+    const admitted = savedModelFunding(saved.source.model_config);
+    if (
+      funding &&
+      (admitted.browser?.binding !== funding.browser?.binding ||
+        admitted.browser?.model?.id !== funding.browser?.model?.id ||
+        admitted.browser?.model?.tier !== funding.browser?.model?.tier)
+    )
+      throw new Error(
+        "The original planning funding does not match its saved request.",
+      );
+    funding = admitted;
   } else if (original.status !== 404) {
     throw new Error(
       "The original planning progress is unavailable. Keep and resume the same request.",
     );
+  }
+  if (!funding)
+    throw new Error(
+      "The original planning request has no saved funding. Inspect its saved progress.",
+    );
+  let headers = {};
+  if (funding.browser) {
+    const current = openRouterSession();
+    if (!current || current.binding !== funding.browser.binding)
+      throw new Error(
+        "The original OpenRouter connection is unavailable. Inspect the saved planning request.",
+      );
+    headers = openRouterHeaders({ ...current, model: funding.browser.model });
   }
   const response = await fetch("/api/intake/plans", {
     method: "POST",
@@ -150,7 +182,7 @@ export async function dispatchPlan(
       "Content-Type": "application/json",
       "X-Workspace-Token": token(),
       "X-Intake-Store": value.store_id,
-      ...openRouterHeaders(openRouterSession()),
+      ...headers,
     },
     body: JSON.stringify(value.payload),
   });
@@ -210,6 +242,7 @@ export function queuePlanResume(view: IntakePlanView): PendingPlan {
     throw new Error("Confirm the original planning request first.");
   const value: PendingPlan = {
     store_id: view.store_id,
+    funding: savedModelFunding(view.source.model_config),
     payload: {
       request_id: view.request_id,
       brief_id: view.source.brief_id,

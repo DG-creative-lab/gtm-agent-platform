@@ -1,5 +1,21 @@
 # Validation and limits
 
+## Connect OpenRouter, issue #164, 8 December 2026
+
+| Invariant | Observable regression |
+| --- | --- |
+| Only the initiating browser session can complete authorization | A different actor, organization, workspace, loopback origin or tab causes zero provider exchanges. Callback navigation alone performs no exchange. PKCE and state are single use. |
+| The issuer grant stays bounded | Uncapped, resetting, depleted, pre-used or overlong grants cannot install a connection. Changed grant metadata blocks dispatch. |
+| Connection lifetime is process-local | Refresh restores the original handle in the same session. Disconnect and expiry fence further dispatch. A fresh process restores no key. |
+| New defaults affect new admission only | A different configured model rejects stale consent for new work. An admitted request retains its original model and rate limits. A new authorization cannot take over the original funding. |
+| Recovery is independent of present funding | Completed planning and generation reconcile from saved receipts. The browser preserves pending funding before the first dispatch. Fixed framing stays available without a provider. |
+| Workspace startup keeps its read-only boundary | Connection status uses the guarded read route. The offline starter makes no mutation while it waits for the workspace contract. |
+
+The adapter and real loopback tests use authored OpenRouter API responses. The
+browser scenarios exercise return navigation, public connection metadata,
+disconnect, default changes and original-request recovery. Hosted issuer
+acceptance and evaluation of the final model are separate from this evidence.
+
 ## Issue #131 browser recovery corrections, 7 December 2026
 
 Review base: `df5cf33edd521e89c33c813384160c5298d2cc43`. Both reported

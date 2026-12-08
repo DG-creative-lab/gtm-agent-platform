@@ -1,5 +1,7 @@
 """Ephemeral OpenRouter connections for the local workspace."""
 
+import base64
+import hashlib
 import re
 import secrets
 import time
@@ -9,32 +11,65 @@ from dataclasses import dataclass, replace
 from threading import Lock
 from uuid import UUID
 
+from acquisition.adapters.models.openrouter_oauth import CreditGrant, OpenRouterOAuth, authorization_url
 from acquisition.adapters.openrouter import OpenRouter, WORKSPACE_PRICE_TIERS, workspace_models
 from acquisition.contracts import Conflict, digest
-from acquisition.application.workspace import ModelSessionExpired, ModelSelectionRejected
-from acquisition.reasoning import ModelConfig
+from acquisition.application.workspace import BrowserModelScope, ModelSessionExpired, ModelSelectionRejected
+from acquisition.reasoning import ModelConfig, ModelError, ModelGateway
 
 
 @dataclass
 class Connection:
     tab: str
     binding: str
-    gateway: OpenRouter
+    gateway: ModelGateway
     expires: float
+    scope: BrowserModelScope | None = None
+    grant: CreditGrant | None = None
+
+
+@dataclass
+class AuthorizationAttempt:
+    state: str
+    verifier: str
+    expires: float
+    used: bool = False
+
+
+class OAuthGateway:
+    def __init__(self, key, grant, gateway, verify):
+        self._key, self._grant, self._gateway, self._verify = key, grant, gateway, verify
+
+    def complete(self, request):
+        try:
+            self._verify(self._key, self._grant)
+        except ModelError:
+            # The completion endpoint was never reached.
+            raise ModelError("openrouter_funding_unavailable") from None
+        return self._gateway.complete(request)
 
 
 class WorkspaceSessions:
     idle_seconds = 300
     max_connections = 32
+    authorization_seconds = 300
 
-    def __init__(self, legacy_gateway, *, legacy_available=lambda: True, gateway_factory=None, catalogue_source=None, clock=None):
+    def __init__(self, legacy_gateway, *, legacy_available=lambda: True, gateway_factory=None, catalogue_source=None,
+                 clock=None, wall_clock=None, oauth=None, default_model="openai/gpt-oss-120b"):
         self._clock = clock or time.monotonic
+        self._wall_clock = wall_clock or time.time
+        self._oauth = oauth if oauth is not None else OpenRouterOAuth()
+        if (not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+(?::free)?", default_model)
+                or len(default_model) > 160 or default_model.startswith("openrouter/")):
+            raise ValueError("Configure one exact OpenRouter model ID")
+        self.default_model = default_model
         self._legacy_gateway = legacy_gateway
         self._legacy_available = legacy_available
         self._gateway_factory = gateway_factory
         self._catalogue_source = catalogue_source
         self._browser = ContextVar("workspace_browser_model", default=None)
         self._connections = {}
+        self._attempts = {}
         self._connection_lock = Lock()
         self._catalogue_lock = Lock()
         self._catalogue = []
@@ -47,14 +82,18 @@ class WorkspaceSessions:
                 self._refresh_at = self._clock() + 300
             return self._catalogue
 
-    def connect(self, key, session, previous=None):
-        if not key or not re.fullmatch(r"[A-Za-z0-9_-]{32,512}", key):
-            raise ValueError("Enter a valid OpenRouter API key.")
+    @staticmethod
+    def _check_tab(session):
         try:
             if str(UUID(session or "", version=4)) != session:
                 raise ValueError
         except ValueError:
             raise ValueError("Reload the workspace to establish a browser model session.") from None
+
+    def connect(self, key, session, previous=None):
+        if not key or not re.fullmatch(r"[A-Za-z0-9_-]{32,512}", key):
+            raise ValueError("Enter a valid OpenRouter API key.")
+        self._check_tab(session)
         binding = digest({"purpose": "openrouter-browser/v1", "session": session, "key": key})
         gateway = (self._gateway_factory or OpenRouter)(key)
         gateway.validate_key()
@@ -63,7 +102,7 @@ class WorkspaceSessions:
             now = self._clock()
             self._prune(now)
             prior = self._connections.get(previous)
-            if prior and prior.tab != session:
+            if prior and (prior.tab != session or prior.scope is not None):
                 raise Conflict("The previous connection belongs to another browser session.")
             # Reconnecting an identical key and tab also supersedes its old handle
             # when the original acknowledgement was lost.
@@ -76,8 +115,12 @@ class WorkspaceSessions:
         return {"handle": handle, "binding": binding}
 
     def _prune(self, now):
-        for handle in [h for h, c in self._connections.items() if c.expires <= now]:
+        wall_now = self._wall_clock()
+        for handle in [h for h, c in self._connections.items()
+                       if c.expires <= now or (c.grant and c.grant.expires <= wall_now)]:
             del self._connections[handle]
+        for owner in [owner for owner, attempt in self._attempts.items() if attempt.expires <= now]:
+            del self._attempts[owner]
 
     def expire(self):
         with self._connection_lock:
@@ -86,18 +129,110 @@ class WorkspaceSessions:
     def disconnect(self, handle, tab):
         with self._connection_lock:
             current = self._connections.get(handle)
-            if current and current.tab == tab:
+            if current and current.tab == tab and current.scope is None:
                 del self._connections[handle]
 
+    def _linked(self, scope, tab):
+        return next(((h, c) for h, c in self._connections.items() if c.scope == scope and c.tab == tab), None)
+
+    def begin_oauth(self, scope, tab):
+        self._check_tab(tab)
+        owner = (scope, tab)
+        with self._connection_lock:
+            now = self._clock()
+            self._prune(now)
+            if self._linked(scope, tab):
+                raise Conflict("Disconnect the current OpenRouter connection before connecting again.")
+            if owner not in self._attempts and len(self._attempts) >= self.max_connections:
+                raise Conflict("Too many OpenRouter connection attempts. Try again in a few minutes.")
+            state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+            self._attempts[owner] = AuthorizationAttempt(state, verifier, now + self.authorization_seconds)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        return {"authorization_url": authorization_url(scope.origin + "/openrouter/callback", state, challenge)}
+
+    def complete_oauth(self, scope, tab, state, code):
+        self._check_tab(tab)
+        if (type(state) is not str or not re.fullmatch(r"[A-Za-z0-9_-]{43}", state)
+                or type(code) is not str or not re.fullmatch(r"[!-~]{1,1024}", code)):
+            raise ValueError("OpenRouter did not return a valid authorization.")
+        owner = (scope, tab)
+        with self._connection_lock:
+            self._prune(self._clock())
+            attempt = self._attempts.get(owner)
+            if attempt is None or attempt.used or not secrets.compare_digest(attempt.state, state):
+                raise Conflict("The OpenRouter authorization expired or belongs to a different workspace session.")
+            attempt.used = True
+        try:
+            key = self._oauth.exchange(code, attempt.verifier)
+            grant = self._oauth.grant(key, self._wall_clock(), fresh=True)
+            handle = secrets.token_urlsafe(32)
+            binding = digest({"purpose": "openrouter-oauth/v1", "connection": secrets.token_urlsafe(32)})
+            gateway = OAuthGateway(key, grant, (self._gateway_factory or OpenRouter)(key),
+                                   lambda key, grant: self._verify_dispatch(handle, key, grant))
+            with self._connection_lock:
+                now = self._clock()
+                self._prune(now)
+                if self._attempts.get(owner) is not attempt:
+                    raise Conflict("The OpenRouter authorization expired or was replaced.")
+                lifetime = grant.expires - self._wall_clock()
+                if lifetime <= 0 or len(self._connections) >= self.max_connections:
+                    raise Conflict("The OpenRouter connection expired or the workspace is at capacity.")
+                self._connections[handle] = Connection(tab, binding, gateway, now + lifetime, scope, grant)
+                return self._oauth_status(scope, tab)
+        finally:
+            with self._connection_lock:
+                if self._attempts.get(owner) is attempt:
+                    del self._attempts[owner]
+
+    def _oauth_status(self, scope, tab):
+        existing = self._linked(scope, tab)
+        if not existing:
+            return {"connection": None}
+        handle, connection = existing
+        return {"connection": {
+            "handle": handle,
+            "binding": connection.binding,
+            "source": "oauth",
+            "model": {"id": self.default_model, "name": self.default_model, "tier": "Standard"},
+            **connection.grant.public(),
+        }}
+
+    def oauth_status(self, scope, tab):
+        self._check_tab(tab)
+        with self._connection_lock:
+            self._prune(self._clock())
+            return self._oauth_status(scope, tab)
+
+    def disconnect_oauth(self, scope, tab, handle):
+        self._check_tab(tab)
+        with self._connection_lock:
+            existing = self._linked(scope, tab)
+            if existing and existing[0] == handle:
+                del self._connections[handle]
+                self._attempts.pop((scope, tab), None)
+
+    def _verify_dispatch(self, handle, key, grant):
+        self._require_live_oauth(handle)
+        if self._oauth.grant(key, self._wall_clock()) != grant:
+            raise ModelError("OpenRouter changed this connection's credit limit or expiry.")
+        self._require_live_oauth(handle)
+
+    def _require_live_oauth(self, handle):
+        with self._connection_lock:
+            self._prune(self._clock())
+            if handle not in self._connections:
+                raise ModelError("The OpenRouter connection expired or was disconnected.")
+
     @contextmanager
-    def browser(self, handle, tab, model=None, tier=None):
+    def browser(self, handle, tab, model=None, tier=None, *, scope=None):
         with self._connection_lock:
             now = self._clock()
             self._prune(now)
             current = self._connections.get(handle)
-            if current is None or current.tab != tab:
-                raise ModelSessionExpired("Reconnect your OpenRouter key in Local reviewer.")
-            current.expires = now + self.idle_seconds
+            if current is None or current.tab != tab or (current.scope is not None and current.scope != scope):
+                raise ModelSessionExpired("The OpenRouter connection is unavailable in this session.")
+            if current.scope is None:
+                current.expires = now + self.idle_seconds
         context = self._browser.set((current, model, tier))
         try:
             yield
@@ -117,6 +252,11 @@ class WorkspaceSessions:
         if current is None:
             return ModelConfig("openai/gpt-oss-120b", max_calls=max_calls, force_tool_choice=True)
         connection, model, tier = current
+        if connection.scope is not None:
+            if model != self.default_model or tier != "Standard":
+                raise ModelSelectionRejected("The default model changed. Reload and confirm the current model for new work.")
+            return ModelConfig(self.default_model, max_calls=max_calls, force_tool_choice=True,
+                               browser_binding=connection.binding)
         entry = next((entry for entry in self.catalogue() if entry["id"] == model), None) if model else None
         if entry is None or tier not in WORKSPACE_PRICE_TIERS:
             raise ModelSelectionRejected("Choose an available OpenRouter model in the composer.")

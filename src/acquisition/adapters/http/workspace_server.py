@@ -10,7 +10,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 from acquisition.contracts import Conflict, NotFound
 from acquisition.conversations import ActionNotSaved, AudienceSelectionRejected, MessageRejectedConflict, MessageRejectedInvalid, MessageRejectedNotFound
 from acquisition.reasoning import ModelError
-from acquisition.application.workspace import MonitoringRejected, ModelSelectionRejected, ModelSessionExpired
+from acquisition.application.workspace import BrowserModelScope, MonitoringRejected, ModelSelectionRejected, ModelSessionExpired
 from acquisition.conversations import IntakePlanningRejected
 
 
@@ -20,6 +20,7 @@ class WorkspaceHTTPServer(ThreadingHTTPServer):
 
     def __init__(self, port, workspace, assets):
         self.workspace, self.assets = workspace, Path(assets).resolve()
+        self.model_workspace = str(workspace.root.resolve())
         self.token = secrets.token_urlsafe(32)
         self.request_gate = threading.Lock()
         self.closing = False
@@ -39,6 +40,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def _model_scope(self):
+        # This server instance owns one root and resolves the local actor.
+        # Hosted routes must supply the authenticated organization and actor.
+        return BrowserModelScope("local-conversations", self.server.model_workspace,
+                                 "local-operator", "http://" + self.headers["Host"])
+
+    @staticmethod
+    def _operator_model(models):
+        return {"operator_model": models.selected(2).model if models.legacy_available() else None}
 
     def _send(self, code, body, content_type="application/json", filename=None):
         if isinstance(body, dict):
@@ -178,6 +189,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {'error': str(error)})
             if path == "/api/sessions":
                 return self._send(200, self.server.workspace.listing())
+            if path == "/api/openrouter/status":
+                if (self.parsed_target.query or self.headers.get("Authorization") is not None
+                        or any(len(self.headers.get_all(name, [])) != 1 for name in
+                               ("Host", "X-Workspace-Token", "X-OpenRouter-Session"))):
+                    raise ValueError("Use one exact OpenRouter browser session.")
+                models = self.server.workspace.models
+                result = models.oauth_status(self._model_scope(), self.headers["X-OpenRouter-Session"])
+                return self._send(200, result | self._operator_model(models))
             if path == "/api/openrouter/models":
                 return self._send(200, {"models": self.server.workspace.models.catalogue()})
             if path == "/api/conversations":
@@ -207,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, body, content_type, filename)
             if path.startswith("/api/"):
                 raise NotFound("Unknown workspace route")
-            target = self.server.assets / ("index.html" if path == "/" else path.lstrip("/"))
+            target = self.server.assets / ("index.html" if path in {"/", "/openrouter/callback"} else path.lstrip("/"))
             target = target.resolve()
             if not target.is_relative_to(self.server.assets) or not target.is_file():
                 raise NotFound("Workspace asset not found")
@@ -240,6 +259,8 @@ class Handler(BaseHTTPRequestHandler):
             grounded_save = path == '/api/intake/preparations'
             email_command = path.startswith('/api/intake/emails/')
             outcomes_request = path.startswith('/api/outcomes/')
+            oauth_command = path in {"/api/openrouter/begin", "/api/openrouter/complete",
+                                     "/api/openrouter/disconnect-oauth"}
             limit = 25 * 1024 * 1024 if outcomes_request else 34 * 1024 * 1024 if monitoring_upload else 70 * 1024 if intake_save or context_save else 16384
             if not 0 < length <= limit or self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self._send(400, {"error": "Use a bounded JSON request"} |
@@ -253,7 +274,9 @@ class Handler(BaseHTTPRequestHandler):
                             raise ValueError('Duplicate JSON field')
                         result[key] = value
                     return result
-                data = json.loads(raw, object_pairs_hook=unique_pairs) if grounded_save or email_command or outcomes_request or self.parsed_target.path.startswith('/api/intake/email-generations') else json.loads(raw)
+                exact_json = (grounded_save or email_command or outcomes_request or oauth_command
+                              or path.startswith('/api/intake/email-generations'))
+                data = json.loads(raw, object_pairs_hook=unique_pairs) if exact_json else json.loads(raw)
                 if not isinstance(data, dict):
                     raise ValueError("Use a JSON object")
             except ValueError:
@@ -286,6 +309,23 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Use an OpenRouter bearer key.")
                 connection = self.server.workspace.models.connect(authorization.removeprefix("Bearer "), tab, handle)
                 return self._send(200, connection)
+            if oauth_command:
+                if (authorization is not None or self.parsed_target.query
+                        or any(len(self.headers.get_all(name, [])) != 1 for name in
+                               ("Host", "Origin", "X-Workspace-Token", "X-OpenRouter-Session"))
+                        or len(self.headers.get_all("X-OpenRouter-Handle", [])) > 1):
+                    raise ValueError("Use one exact OpenRouter browser session.")
+                models, scope = self.server.workspace.models, self._model_scope()
+                if path.endswith("/disconnect-oauth") and not data and handle:
+                    models.disconnect_oauth(scope, tab, handle)
+                    return self._send(200, {"ok": True})
+                if handle is None:
+                    if path.endswith("/begin") and not data:
+                        return self._send(200, models.begin_oauth(scope, tab))
+                    if path.endswith("/complete") and set(data) == {"state", "code"}:
+                        result = models.complete_oauth(scope, tab, **data)
+                        return self._send(200, result | self._operator_model(models))
+                raise ValueError("Use an installed OpenRouter connection operation.")
             if authorization is not None:
                 if intake_save:
                     return self._send(400, {'error': 'Intake saves do not use model funding', 'intake_not_saved': True})
@@ -356,7 +396,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if handle is not None or tab is not None:
                 browser.enter_context(self.server.workspace.models.browser(
-                    handle, tab, self.headers.get("X-OpenRouter-Model"), self.headers.get("X-OpenRouter-Tier")))
+                    handle, tab, self.headers.get("X-OpenRouter-Model"), self.headers.get("X-OpenRouter-Tier"),
+                    scope=self._model_scope()))
             if path in {'/api/intake/email-generations','/api/intake/email-generations/resume','/api/intake/email-generations/stop'}:
                 intake=self.server.workspace.intake
                 if (self.parsed_target.query or any(len(self.headers.get_all(name,[]))!=1 for name in
@@ -384,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(400, {'error': 'Use an exact saved brief selection and explicit planning permission'})
                 try:
                     return self._send(200, self.server.workspace.request_intake_plan(**data))
-                except IntakePlanningRejected as error:
+                except (IntakePlanningRejected, ModelSelectionRejected) as error:
                     return self._send(409, {'error': str(error), 'intake_plan_not_admitted': True, 'store_id': store_id})
             if path == "/api/openrouter/advance":
                 if handle is None or data:

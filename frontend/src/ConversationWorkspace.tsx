@@ -22,8 +22,7 @@ import {
   replay,
 } from "./api";
 import type { ModelFunding, State } from "./api";
-import { ModelPicker } from "./OpenRouterSettings";
-import type { OpenRouterModel, OpenRouterSession } from "./openrouter-session";
+import type { OpenRouterSession } from "./openrouter-session";
 import "./conversation.css";
 import ConversationActions, {
   type AudienceCandidate,
@@ -225,7 +224,7 @@ const example =
 export default function ConversationWorkspace({
   companyContext,
   modelSession,
-  onModelSelected,
+  operatorModel,
   onModelSettings,
   onOpenCampaign,
   navigationTarget,
@@ -235,7 +234,7 @@ export default function ConversationWorkspace({
 }: {
   companyContext: boolean;
   modelSession: OpenRouterSession | null;
-  onModelSelected: (model: OpenRouterModel) => void;
+  operatorModel: string | null;
   onModelSettings: () => void;
   onOpenCampaign: (state: State) => void;
   navigationTarget: HTMLElement | null;
@@ -691,7 +690,7 @@ export default function ConversationWorkspace({
       setBusy("Starting campaign preparation");
       if (!intent.funding)
         throw new Error(
-          "Your message was saved. Choose a model and resume preparation to confirm funding.",
+          "Your message was saved. Check OpenRouter settings and confirm funding before resuming preparation.",
         );
       await continuePreparation(intent);
       await list();
@@ -1534,11 +1533,21 @@ export default function ConversationWorkspace({
                   />
                   Allow model copy for this request
                 </label>
-                <ModelPicker
-                  session={modelSession}
-                  onSelect={onModelSelected}
-                  onSettings={onModelSettings}
-                />
+                {modelSession?.model || operatorModel ? (
+                  <span className="composer-model">
+                    {modelSession?.model
+                      ? `Model ${modelSession.model.name} · Your OpenRouter account`
+                      : `Model ${operatorModel} · Workspace operator`}
+                  </span>
+                ) : (
+                  <button
+                    className="button secondary composer-model"
+                    type="button"
+                    onClick={onModelSettings}
+                  >
+                    Connect OpenRouter
+                  </button>
+                )}
               </section>
             )}
             {pendingMessage?.canResendLegacyFollowup && (
