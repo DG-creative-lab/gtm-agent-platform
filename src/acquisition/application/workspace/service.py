@@ -212,6 +212,24 @@ class Workspace(WorkspaceViews):
     def intake_plan(self, request_id):
         return self._conversation_app().intake_planning.view('local-conversations', request_id)
 
+    def reconcile_intake_plan(self, request_id, brief_id, brief_revision, allow_model):
+        identifier(request_id), identifier(brief_id)
+        if type(brief_revision) is not int or not 1 <= brief_revision <= 1_000_000 or allow_model is not True:
+            raise ValueError("Reconcile one exact saved brief revision.")
+        with self.lock:
+            native = self._conversation_app().intake_planning
+            store_id = self.intake.store_identity()
+            try:
+                source = native.store.request('local-conversations', request_id)
+            except NotFound:
+                return {"intake_plan_not_admitted": True, "store_id": store_id,
+                        "request_id": request_id, "brief_id": brief_id, "brief_revision": brief_revision,
+                        "error": "No planning admission was found. Review the current model offer and confirm a new planning request."}
+            if (source["actor"] != "local-operator" or source["brief_id"] != brief_id
+                    or source["brief_revision"] != brief_revision or source["store_id"] != store_id):
+                raise Conflict("The original planning request binds different source inputs.")
+            return native.view('local-conversations', request_id)
+
     def request_intake_plan(self, request_id, brief_id, brief_revision, allow_model):
         if allow_model is not True:
             raise ValueError('Explicit permission for at most two planning calls is required')
@@ -527,7 +545,7 @@ class Workspace(WorkspaceViews):
         if old is None:self._require_company_context(conversation_id)
         try:
             context=old['context'] if old else self.action_context(conversation_id,expected_revision)
-            if self.models.binding and old is None and type(content) is str:
+            if self.models.has_selection_context and old is None and type(content) is str:
                 shortcut = action_alias(content, typed=context['schema'] == 'routing-context/v3')
                 target = context.get('action_targets', {}).get('prepare_campaign', {}).get('target')
                 if shortcut is None or (shortcut == 'prepare_campaign' and target and target['mode'] == 'planning'):

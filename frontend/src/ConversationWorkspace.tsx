@@ -454,7 +454,7 @@ export default function ConversationWorkspace({
             ? { use_audience_catalogue: true }
             : {}),
         },
-        intent.funding,
+        intent.fixture ? undefined : (intent.funding ?? null),
       );
     } catch (error) {
       if (error instanceof ModelSelectionNotSavedError)
@@ -513,7 +513,7 @@ export default function ConversationWorkspace({
     setBusy("Saving your request");
     const funding =
       !pendingMessage || resendLegacyFollowup
-        ? captureModelFunding()
+        ? captureModelFunding(operatorModel)
         : pendingMessage.funding;
     let current = conversation;
     try {
@@ -747,7 +747,7 @@ export default function ConversationWorkspace({
       if (preparationIntent) {
         await continuePreparation({
           ...preparationIntent,
-          funding: preparationIntent.funding ?? captureModelFunding(),
+          funding: preparationIntent.funding,
         });
         return;
       }

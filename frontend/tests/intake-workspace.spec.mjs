@@ -1163,6 +1163,115 @@ test("an unadmitted intake plan keeps its funding when another connection become
   );
 });
 
+for (const shape of ["missing", "operator"]) {
+  test(`older unadmitted planning recovery clears only after confirmed absence, ${shape}`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root) => {
+        await enter(page, url);
+        await planningBrief(page, root);
+        const briefId = rows(root).intake_brief_revisions[0][1];
+        await page.evaluate(
+          async ({ briefId, shape }) => {
+            const response = await fetch("/api/intake/store", {
+              headers: {
+                "X-Workspace-Token": document.querySelector(
+                  'meta[name="workspace-token"]',
+                ).content,
+              },
+            });
+            const { store_id } = await response.json();
+            sessionStorage.setItem(
+              "workspace-intake-plan:v1",
+              JSON.stringify({
+                store_id,
+                ...(shape === "operator" ? { funding: { browser: null } } : {}),
+                payload: {
+                  request_id: "older-unadmitted",
+                  brief_id: briefId,
+                  brief_revision: 1,
+                  allow_model: true,
+                },
+              }),
+            );
+          },
+          { briefId, shape },
+        );
+        await page.reload();
+        await page
+          .getByRole("button", { name: "Company & brief", exact: true })
+          .click();
+        const retry = page.getByRole("button", {
+          name: "Retry original planning request",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        const original = await page.evaluate(() =>
+          sessionStorage.getItem("workspace-intake-plan:v1"),
+        );
+        await page.route("**/api/intake/plans/reconcile", (route) =>
+          route.fulfill({
+            status: 409,
+            json: {
+              intake_plan_not_admitted: true,
+              store_id: "different-store",
+              request_id: "older-unadmitted",
+              brief_id: briefId,
+              brief_revision: 1,
+            },
+          }),
+        );
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "Planning reconciliation is unconfirmed",
+        );
+        expect(
+          await page.evaluate(() =>
+            sessionStorage.getItem("workspace-intake-plan:v1"),
+          ),
+        ).toBe(original);
+        expect(planSources(root)).toHaveLength(0);
+        expect(rows(root).model_calls).toHaveLength(0);
+        await page.unroute("**/api/intake/plans/reconcile");
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "No planning admission was found",
+        );
+        await expect(retry).toHaveCount(0);
+        expect(
+          await page.evaluate(() =>
+            sessionStorage.getItem("workspace-intake-plan:v1"),
+          ),
+        ).toBeNull();
+        expect(planSources(root)).toHaveLength(0);
+        expect(rows(root).model_calls).toHaveLength(0);
+        await page
+          .getByLabel("Saved company drafts", { exact: true })
+          .selectOption(rows(root).intake_company_revisions[0][1]);
+        await page
+          .getByLabel("Saved campaign briefs", { exact: true })
+          .selectOption(briefId);
+        await page
+          .getByLabel(
+            "Allow up to two planning model calls for this saved brief",
+          )
+          .check();
+        await page
+          .getByRole("button", { name: "Prepare a plan", exact: true })
+          .click();
+        await expect(
+          page.getByRole("heading", { name: "Proposed approach", exact: true }),
+        ).toBeVisible();
+        expect(planSources(root)).toHaveLength(1);
+        expect(planSources(root)[0].request_id).not.toBe("older-unadmitted");
+      },
+      0,
+      true,
+    );
+  });
+}
+
 test("intake interpretation preserves unsupported requirements and partial briefs without model calls", async ({
   page,
 }) => {

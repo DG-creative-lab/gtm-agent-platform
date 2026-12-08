@@ -1,5 +1,34 @@
 # Validation and limits
 
+## Conversational offer validation, 8 December 2026
+
+Fresh conversational model commands now persist the operator offer alongside
+the original request ID, including the command recovered from an older
+preparation-intent slot. The loopback model routes apply the same offer context
+as intake. A retained legacy conversation reopened in the current workspace
+rejects a stale GPT-OSS offer before creating a preparation or making a model
+call. An admitted preparation replays and dispatches its original model and
+price ceiling after the default changes.
+
+## Older pending planning recovery, 8 December 2026
+
+Older records with missing funding or only `browser: null` use a dedicated
+provider-free reconciliation route after the original lookup returns 404.
+Only a matching original-store, request and brief confirmation can clear the
+pending browser record. An existing source returns its original saved view,
+including partial admissions, without inference. Unknown, mismatched and
+unavailable responses retain recovery data. New planning requires a separate
+request and fresh model consent. Native uniqueness still prevents competing
+request keys from planning the same brief revision twice.
+
+Verification exercised 1,345 backend cases across four shards. Two credential
+lookup compatibility failures in the first attempt were corrected. The affected
+76-case admission/follow-up slice and 25 final HTTP/credential checks passed,
+along with the targeted partial-admission reconciliation check. All 55 intake
+and OpenRouter browser cases and all 27 critical browser cases passed.
+Architecture, frontend build, formatting and diff checks passed. Provider
+responses in these checks are authored fixtures.
+
 ## Operator offer consent correction, 8 December 2026
 
 Queued intake planning and email generation now retain the displayed operator

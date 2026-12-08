@@ -249,6 +249,10 @@ class WorkspaceSessions:
     def legacy_available(self):
         return self._legacy_available()
 
+    @property
+    def has_selection_context(self):
+        return self._browser.get() is not None or self._operator.get() is not None
+
     def _default_tier(self):
         return "Terra" if self.default_model == "openai/gpt-6.1-terra" else "Standard"
 

@@ -697,7 +697,9 @@ class WorkspaceHttpTests(unittest.TestCase):
             self.assertEqual(self.request(path)[0], 200)
             self.assertEqual(model.requests, [])
             self.assertEqual(self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1, "approve": True})[0], 400)
-            status, body, _ = self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1})
+            offer={"model":"openai/gpt-oss-120b","max_prompt_usd_per_million":1,"max_completion_usd_per_million":2}
+            status, body, _ = self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1},
+                                            {"X-Operator-Model-Offer":json.dumps(offer)})
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)["current_plan"]["result"]["budget_pence"], 60000)
             self.assertEqual(len(model.requests), 1)
@@ -753,6 +755,44 @@ class WorkspaceHttpTests(unittest.TestCase):
         self.assertEqual(self.request(path, payload | {"request_id": "another-key"})[0], 409)
         self.assertEqual(len(self.server.workspace.preparations.store.listing("local-conversations")), 1)
         self.assertEqual(self.server.workspace.listing()["sessions"], [])
+
+    def test_retained_conversation_preparation_checks_offer_and_replays_its_original_model(self):
+        workspace = self.server.workspace
+        cid = workspace.create_conversation("retained", "Retained legacy conversation")["id"]
+        workspace.message_conversation(cid, "brief", 0, "Prepare a £600 UK contractor campaign.")
+        self.server.preparation_stop.set()
+        self.server.preparation_worker.join(5)
+        model = CombinedModel()
+        current = _build_workspace(workspace.root, real_clock=lambda:self.now, gateway_factory=lambda:model)
+        self.server.workspace = self.server._http.workspace = current
+        path = "/api/conversations/" + cid + "/preparations"
+        command = {"request_id":"original", "expected_revision":1, "fixture":False, "allow_model_copy":False}
+        offer = {"model":"openai/gpt-oss-120b", "max_prompt_usd_per_million":1, "max_completion_usd_per_million":2}
+        headers = {"X-Operator-Model-Offer":json.dumps(offer)}
+        for funding in ({}, headers):
+            code, body, _ = self.request(path, command, funding)
+            self.assertEqual(code,409,body)
+            self.assertTrue(json.loads(body)["model_selection_not_saved"])
+        self.assertEqual(current.preparations.store.listing("local-conversations"),[])
+        self.assertEqual(model.planner.requests,[])
+        current.models.default_model = offer["model"]
+        code, body, _ = self.request(path, command, headers)
+        self.assertEqual(code,202,body)
+        original = json.loads(body)["preparations"][0]
+        current.models.default_model = "openai/gpt-6.1-terra"
+        code, body, _ = self.request(path, command, headers)
+        self.assertEqual(code,202,body)
+        self.assertEqual(json.loads(body)["preparations"][0]["id"],original["id"])
+        current.advance_preparations()
+        self.assertEqual(len(model.planner.requests),1)
+        self.assertEqual(model.planner.requests[0]["model"],offer["model"])
+        self.assertEqual(model.planner.requests[0]["provider"]["max_price"]["completion"],2)
+        action = {"request_id":"new-route", "expected_revision":1,
+                  "content":"Could you unpack this campaign for me?", "allow_model_copy":False}
+        code, body, _ = self.request("/api/conversations/" + cid + "/actions", action, headers)
+        self.assertEqual(code,409,body)
+        self.assertTrue(json.loads(body)["action_not_saved"])
+        self.assertEqual(current._conversation_app().actions.store.listing("local-conversations",cid),[])
 
     def test_copy_revision_route_preserves_transport_and_consent_boundaries(self):
         state = self.server.workspace.create("revision-fixture", "fixture")

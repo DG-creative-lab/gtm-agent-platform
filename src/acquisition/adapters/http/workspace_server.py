@@ -283,6 +283,7 @@ class Handler(BaseHTTPRequestHandler):
                         result[key] = value
                     return result
                 exact_json = (grounded_save or email_command or outcomes_request or oauth_command
+                              or path == "/api/intake/plans/reconcile"
                               or path.startswith('/api/intake/email-generations'))
                 data = json.loads(raw, object_pairs_hook=unique_pairs) if exact_json else json.loads(raw)
                 if not isinstance(data, dict):
@@ -406,7 +407,13 @@ class Handler(BaseHTTPRequestHandler):
                 browser.enter_context(self.server.workspace.models.browser(
                     handle, tab, self.headers.get("X-OpenRouter-Model"), self.headers.get("X-OpenRouter-Tier"),
                     scope=self._model_scope()))
-            if path in {"/api/intake/plans", "/api/intake/email-generations", "/api/intake/email-generations/resume"}:
+            conversational_model = (
+                len(parts) == 4 and
+                ((parts[:2] == ["api", "conversations"] and parts[3] in
+                  {"preparations", "plan", "actions", "confirm-copy-action"})
+                 or (parts[:2] == ["api", "sessions"] and parts[3] == "copy-revisions"))
+                and data.get("fixture") is not True)
+            if conversational_model or path in {"/api/intake/plans", "/api/intake/email-generations", "/api/intake/email-generations/resume"}:
                 header = self.headers.get("X-Operator-Model-Offer")
                 if (len(self.headers.get_all("X-Operator-Model-Offer", [])) > 1
                         or (header is not None and (handle is not None or tab is not None or len(header) > 2048))):
@@ -442,6 +449,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, self.server.workspace.request_intake_plan(**data))
                 except (IntakePlanningRejected, ModelSelectionRejected) as error:
                     return self._send(409, {'error': str(error), 'intake_plan_not_admitted': True, 'store_id': store_id})
+            if path == '/api/intake/plans/reconcile':
+                store_id = self.server.workspace.intake.store_identity()
+                if (self.parsed_target.query or authorization is not None or handle is not None or tab is not None
+                        or self.headers.get("X-Operator-Model-Offer") is not None
+                        or self.headers.get("X-OpenRouter-Model") is not None or self.headers.get("X-OpenRouter-Tier") is not None
+                        or any(len(self.headers.get_all(name, [])) != 1 for name in
+                               ("Host", "Origin", "X-Workspace-Token", "X-Intake-Store"))):
+                    raise ValueError("Reconcile planning without model funding.")
+                if self.headers.get("X-Intake-Store") != store_id:
+                    raise Conflict("Restore the original workspace store before reconciling planning.")
+                if set(data) != {"request_id", "brief_id", "brief_revision", "allow_model"} or data["allow_model"] is not True:
+                    raise ValueError("Reconcile the exact original planning request.")
+                result = self.server.workspace.reconcile_intake_plan(**data)
+                return self._send(409 if result.get("intake_plan_not_admitted") else 200, result)
             if path == "/api/openrouter/advance":
                 if handle is None or data:
                     raise ValueError("Use the connected OpenRouter browser session.")

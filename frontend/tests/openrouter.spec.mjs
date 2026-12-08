@@ -13,6 +13,11 @@ async function mockProvider(page) {
   let connections = 0;
   let connection = null;
   let defaultModel = model;
+  let operatorOffer = {
+    model: "openai/gpt-oss-120b",
+    max_prompt_usd_per_million: 1,
+    max_completion_usd_per_million: 2,
+  };
   let beginTab;
   await page.route("**/api/openrouter/begin", (route) => {
     beginTab = route.request().headers()["x-openrouter-session"];
@@ -50,12 +55,8 @@ async function mockProvider(page) {
     return route.fulfill({
       json: {
         connection,
-        operator_model: "vendor/operator",
-        operator_offer: {
-          model: "vendor/operator",
-          max_prompt_usd_per_million: 1,
-          max_completion_usd_per_million: 2,
-        },
+        operator_model: operatorOffer.model,
+        operator_offer: operatorOffer,
       },
     });
   });
@@ -63,12 +64,8 @@ async function mockProvider(page) {
     route.fulfill({
       json: {
         connection: connection && { ...connection, model: defaultModel },
-        operator_model: "vendor/operator",
-        operator_offer: {
-          model: "vendor/operator",
-          max_prompt_usd_per_million: 1,
-          max_completion_usd_per_million: 2,
-        },
+        operator_model: operatorOffer.model,
+        operator_offer: operatorOffer,
       },
     }),
   );
@@ -86,6 +83,13 @@ async function mockProvider(page) {
   return {
     updateDefault: () => {
       defaultModel = replacement;
+    },
+    updateOperator: () => {
+      operatorOffer = {
+        model: "openai/gpt-6.1-terra",
+        max_prompt_usd_per_million: 1,
+        max_completion_usd_per_million: 5,
+      };
     },
   };
 }
@@ -127,6 +131,61 @@ async function send(page) {
     .fill("Prepare a £600 direct-mail experiment for contractors.");
   await page.getByRole("button", { name: "Send to agent" }).click();
 }
+
+test("conversational preparation keeps its operator offer after lost admission and reload", async ({
+  page,
+}) => {
+  const provider = await mockProvider(page);
+  const posts = [];
+  await page.route("**/api/conversations/*/preparations", (route) => {
+    posts.push({
+      id: route.request().postDataJSON().request_id,
+      offer: JSON.parse(route.request().headers()["x-operator-model-offer"]),
+    });
+    return posts.length === 1
+      ? route.abort()
+      : route.fulfill({
+          status: 409,
+          json: {
+            error: "The operator model or rate limits changed.",
+            model_selection_not_saved: true,
+          },
+        });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByText("Model openai/gpt-oss-120b · Workspace operator"),
+  ).toBeVisible();
+  await send(page);
+  await expect(
+    page.getByRole("button", { name: "Resume preparation", exact: true }),
+  ).toBeVisible();
+  provider.updateOperator();
+  await page.evaluate(() => {
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith("conversation-preparation-intent"))
+        sessionStorage.removeItem(key);
+  });
+  await page.reload();
+  await expect(
+    page.getByText("Model openai/gpt-6.1-terra · Workspace operator"),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Resume planning", exact: true })
+    .click();
+  await expect(
+    page.getByText("The operator model or rate limits changed.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(posts[0].offer).toEqual({
+    model: "openai/gpt-oss-120b",
+    max_prompt_usd_per_million: 1,
+    max_completion_usd_per_million: 2,
+  });
+});
 
 test("browser retry keeps its original model when the default changes", async ({
   page,

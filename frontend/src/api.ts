@@ -325,6 +325,7 @@ export async function openRouterConnection(callback?: OpenRouterCallback) {
     operator_model: string | null;
     operator_offer: OperatorModel | null;
   }>(callback ? "complete" : "status", headers, undefined, callback);
+  currentOperatorOffer = result.operator_offer ?? null;
   return {
     session: result.connection ? { ...result.connection, session } : null,
     operatorModel: result.operator_offer,
@@ -414,6 +415,8 @@ export type OperatorModel = {
   max_prompt_usd_per_million: number;
   max_completion_usd_per_million: number;
 };
+
+let currentOperatorOffer: OperatorModel | null = null;
 
 function validOperatorModel(value: OperatorModel) {
   return (
@@ -558,12 +561,15 @@ export function sameModelFunding(left: ModelFunding, right: ModelFunding) {
   );
 }
 
-export function captureModelFunding(): ModelFunding {
+export function captureModelFunding(
+  operator: OperatorModel | null = currentOperatorOffer,
+): ModelFunding {
   const current = openRouterSession();
   return {
     browser: current
       ? { binding: current.binding, model: current.model }
       : null,
+    ...(!current && operator ? { operator: { ...operator } } : {}),
   };
 }
 
@@ -599,8 +605,14 @@ export function pendingPreparation(conversationId: string, revision: number) {
         throw new Error(
           "The original preparation inputs could not be verified.",
         );
-      const funding = record.startsWith("{")
-        ? { browser: (JSON.parse(record) as PendingCommand).browser }
+      const stored = record.startsWith("{")
+        ? (JSON.parse(record) as PendingCommand)
+        : null;
+      const funding = stored
+        ? {
+            browser: stored.browser,
+            ...(stored.operator ? { operator: stored.operator } : {}),
+          }
         : undefined;
       if (
         funding &&
@@ -722,7 +734,7 @@ export async function command<T = State>(
       );
     pending = {
       requestId: legacyRequestId ?? crypto.randomUUID(),
-      browser: usesModel ? (funding ?? captureModelFunding()).browser : null,
+      ...(usesModel ? (funding ?? captureModelFunding()) : { browser: null }),
       ...(legacyRequestId ? { legacyFollowup: true } : {}),
     };
     // Persist before dispatch. Storage failure leaves the action undispatched.
@@ -741,6 +753,8 @@ export async function command<T = State>(
         "The original OpenRouter connection is unavailable. Check the saved request before starting new work.",
       );
     headers = openRouterHeaders({ ...current, model: pending.browser.model });
+  } else if (usesModel && pending.operator) {
+    headers = operatorFundingHeaders(pending);
   } else if (
     /^\/api\/(conversations\/[^/]+\/draft|sessions\/[^/]+\/prepare)$/.test(path)
   ) {

@@ -129,12 +129,48 @@ export async function dispatchPlan(
     );
   // A completed request can be reconciled after a server/provider-session restart
   // without restoring credentials or dispatching a model task again.
-  const original = await fetch(
+  let original = await fetch(
     `/api/intake/plans/${encodeURIComponent(value.payload.request_id)}`,
     {
       headers: { "X-Workspace-Token": token() },
     },
   );
+  if (
+    original.status === 404 &&
+    (!value.funding || (!value.funding.browser && !value.funding.operator))
+  ) {
+    // The dedicated endpoint cannot admit work. Older servers reject this route.
+    original = await fetch("/api/intake/plans/reconcile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workspace-Token": token(),
+        "X-Intake-Store": value.store_id,
+      },
+      body: JSON.stringify(value.payload),
+    });
+    if (original.status === 409) {
+      const proof = await original.json();
+      if (
+        proof.intake_plan_not_admitted === true &&
+        proof.store_id === value.store_id &&
+        proof.request_id === value.payload.request_id &&
+        proof.brief_id === value.payload.brief_id &&
+        proof.brief_revision === value.payload.brief_revision
+      ) {
+        if (JSON.stringify(pendingPlan()) !== JSON.stringify(value))
+          throw new Error(
+            "The original planning recovery changed. Reload before continuing.",
+          );
+        sessionStorage.removeItem(key);
+        throw new PlanRejected(proof.error);
+      }
+      throw new Error(
+        proof.error ??
+          "Planning reconciliation is unconfirmed. Keep the original request.",
+      );
+    }
+  }
   let funding = value.funding;
   if (original.ok) {
     const saved = (await original.json()) as IntakePlanView;
