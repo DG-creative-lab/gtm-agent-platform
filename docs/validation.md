@@ -1,5 +1,25 @@
 # Validation and limits
 
+## Browser catalogue CI correction, 8 December 2026
+
+At `f0889e2e12f3a80f62682926bee647052dd07013`, the
+[PR #166 interface job](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/48159749812/job/147808867246)
+failed before browser execution: the smoke manifest still selected the former
+OpenRouter retry test title. The existing test now also changes the workspace
+default and verifies that retry retains the original model, tier, request ID
+and connection handle while provider credentials stay out of browser storage
+and the preparation request.
+
+The manifest now selects that current test. No test or coverage assertion was
+removed. Local `make interface-check` now runs the same catalogue verification
+as CI before browser execution, so a stale selected identity fails locally.
+The original catalogue command reproduced exit 1 before the correction. After
+it, discovery verified all 173 full and 28 smoke identities and the disjoint
+40/133 full partitions. `BROWSER_PORT=8884 BROWSER_SUITE=smoke make interface-check`
+passed build, TypeScript, formatting, catalogue verification and all 28 browser
+cases. All 12 `test_ci_tools` checks and `make arch-check` passed. These checks
+use authored offline fixtures and change no application or funding behavior.
+
 ## Older preparation intent recovery, 8 December 2026
 
 Review base: `e89b16240258aace8762054c36c65b719b3fecca`. Both reported

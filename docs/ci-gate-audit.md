@@ -46,9 +46,11 @@ skips. Backend/browser jobs have 20-minute limits; mutation jobs have 30 minutes
 ## Local verification and cost discipline
 
 `make test` and `make arch-check` remain the native gates. `make interface-check`
-runs the full browser portfolio by default; `BROWSER_SUITE=smoke` explicitly
-selects the critical contract. `make boundary-check` retains attributable offline
-recovery evidence for integrated recovery/architecture changes. `make journey-check`
+checks browser catalogue identities and both complete partition inventories before
+running the full browser portfolio by default; `BROWSER_SUITE=smoke` explicitly
+selects the critical contract. This preflight matches the CI coverage check, so
+renaming a selected test without updating the manifest fails locally as well.
+`make boundary-check` retains attributable offline recovery evidence for integrated recovery/architecture changes. `make journey-check`
 rehearses the offline product journey with its own browser/native oracles.
 Inspect command bodies before invoking remote conformance or packaging tools;
 none of these checks authorizes deployment or external effects.
