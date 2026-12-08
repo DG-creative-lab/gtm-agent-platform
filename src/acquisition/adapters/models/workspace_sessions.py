@@ -69,6 +69,7 @@ class WorkspaceSessions:
         self._gateway_factory = gateway_factory
         self._catalogue_source = catalogue_source
         self._browser = ContextVar("workspace_browser_model", default=None)
+        self._operator = ContextVar("workspace_operator_offer", default=None)
         self._connections = {}
         self._attempts = {}
         self._connection_lock = Lock()
@@ -251,11 +252,32 @@ class WorkspaceSessions:
     def _default_tier(self):
         return "Terra" if self.default_model == "openai/gpt-6.1-terra" else "Standard"
 
+    @contextmanager
+    def operator(self, offer):
+        token = self._operator.set((offer,))
+        try:
+            yield
+        finally:
+            self._operator.reset(token)
+
     def selected(self, max_calls):
         current = self._browser.get()
         if current is None:
-            return ModelConfig(self.default_model, max_calls=max_calls, force_tool_choice=True,
+            config = ModelConfig(self.default_model, max_calls=max_calls, force_tool_choice=True,
                                max_completion_usd_per_million=5 if self._default_tier() == "Terra" else 2)
+            consent = self._operator.get()
+            if consent is not None:
+                expected = {
+                    "model": config.model,
+                    "max_prompt_usd_per_million": 0 if config.model.endswith(":free") else config.max_prompt_usd_per_million,
+                    "max_completion_usd_per_million": 0 if config.model.endswith(":free") else config.max_completion_usd_per_million,
+                }
+                offer = consent[0]
+                if (type(offer) is not dict or offer != expected
+                        or any(type(offer.get(key)) not in (int, float) for key in
+                               ("max_prompt_usd_per_million", "max_completion_usd_per_million"))):
+                    raise ModelSelectionRejected("The operator model or rate limits changed. Reload and confirm the current offer.")
+            return config
         connection, model, tier = current
         if connection.scope is not None:
             if model != self.default_model or tier != self._default_tier():

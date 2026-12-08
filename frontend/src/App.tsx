@@ -34,7 +34,7 @@ import {
   partialDelivery,
   read,
 } from "./api";
-import type { Act, Session, State } from "./api";
+import type { Act, OperatorModel, Session, State } from "./api";
 import { Badge, Empty, Modal } from "./ui";
 import { AudienceView, CopyView } from "./CampaignViews";
 import ReviewPanel from "./ReviewPanel";
@@ -83,7 +83,9 @@ export default function App({
     "auto" | "recorded" | "synthetic"
   >("auto");
   const [modelSession, setModelSession] = useState(openRouterSession);
-  const [operatorModel, setOperatorModel] = useState<string | null>(null);
+  const [operatorModel, setOperatorModel] = useState<OperatorModel | null>(
+    null,
+  );
   const [showOpenRouter, setShowOpenRouter] = useState(!!providerReturn);
   const [checkingOpenRouter, setCheckingOpenRouter] = useState(true);
   const [openRouterError, setOpenRouterError] = useState("");

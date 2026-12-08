@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { modelOffer } from "./api";
-import type { ModelFunding } from "./api";
+import type { ModelFunding, OperatorModel } from "./api";
 import {
   dispatchEmail,
   generationStatus,
@@ -29,7 +29,7 @@ type Props = {
   storeId: string;
   sourceVersion: string;
   active: boolean;
-  operatorModel: string | null;
+  operatorModel: OperatorModel | null;
   enabled: boolean;
   disabled: boolean;
   onLock: (v: boolean) => void;
@@ -249,7 +249,7 @@ export default function IntakeEmail({
       setBusy(false);
     }
   }
-  if (!enabled && !pending && !storageError) return null;
+  if (!enabled && !pending && !storageError && !error) return null;
   return (
     <section aria-labelledby={id + "-heading"}>
       <h3 id={id + "-heading"}>Email preparation, review and export</h3>

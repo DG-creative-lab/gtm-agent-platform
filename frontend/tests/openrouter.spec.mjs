@@ -48,7 +48,15 @@ async function mockProvider(page) {
       model: defaultModel,
     };
     return route.fulfill({
-      json: { connection, operator_model: "vendor/operator" },
+      json: {
+        connection,
+        operator_model: "vendor/operator",
+        operator_offer: {
+          model: "vendor/operator",
+          max_prompt_usd_per_million: 1,
+          max_completion_usd_per_million: 2,
+        },
+      },
     });
   });
   await page.route("**/api/openrouter/status", (route) =>
@@ -56,6 +64,11 @@ async function mockProvider(page) {
       json: {
         connection: connection && { ...connection, model: defaultModel },
         operator_model: "vendor/operator",
+        operator_offer: {
+          model: "vendor/operator",
+          max_prompt_usd_per_million: 1,
+          max_completion_usd_per_million: 2,
+        },
       },
     }),
   );

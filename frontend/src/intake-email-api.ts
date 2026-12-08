@@ -4,6 +4,8 @@ import {
   captureModelFunding,
   savedModelFunding,
   validModelFunding,
+  sameModelFunding,
+  operatorFundingHeaders,
 } from "./api";
 import type { ModelFunding } from "./api";
 import { openRouterHeaders, openRouterSession } from "./openrouter-session";
@@ -150,23 +152,20 @@ function admittedFunding(status: GenerationStatus): ModelFunding {
 function generationHeaders(c: PendingEmail, status: GenerationStatus | null) {
   if (status?.status === "ready_to_publish") return {};
   // Older unadmitted commands have no recoverable funding authority. Never infer it from today's selector.
-  const funding = c.funding ?? (status ? admittedFunding(status) : null);
+  let funding = c.funding ?? (status ? admittedFunding(status) : null);
   if (!funding || !validModelFunding(funding))
     throw new EmailFundingUnavailable(
       "This original generation has no saved funding selection. Keep its recovery data or stop the original request before starting again.",
     );
   if (status) {
     const native = admittedFunding(status);
-    if (
-      funding.browser?.binding !== native.browser?.binding ||
-      funding.browser?.model?.id !== native.browser?.model?.id ||
-      funding.browser?.model?.tier !== native.browser?.model?.tier
-    )
+    if (!sameModelFunding(funding, native))
       throw new EmailFundingUnavailable(
         "The saved funding does not match the original generation admission. Keep its recovery data.",
       );
+    funding = native;
   }
-  if (!funding.browser) return {};
+  if (!funding.browser) return operatorFundingHeaders(funding);
   const current = openRouterSession();
   if (!current || current.binding !== funding.browser.binding)
     throw new EmailFundingUnavailable(

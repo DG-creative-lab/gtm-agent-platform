@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const project = fileURLToPath(new URL("../..", import.meta.url));
-async function isolated(run, seed = 0, planning = false) {
+async function isolated(
+  run,
+  seed = 0,
+  planning = false,
+  providerModel = "openai/gpt-6.1-terra",
+) {
   const root = await mkdtemp(join(tmpdir(), "acquisition-intake-ui-"));
   const script = `
 from acquisition.bootstrap import build_workspace
@@ -57,6 +62,7 @@ s.serve_forever()
           ...process.env,
           PYTHONPATH: "src:tests",
           OPENROUTER_API_KEY: "offline-tests-must-not-use-live-credentials",
+          ACQUISITION_OPENROUTER_MODEL: providerModel,
         },
         stdio: ["ignore", "pipe", "pipe"],
       },
@@ -92,7 +98,8 @@ s.serve_forever()
   }
   try {
     const url = await start(root, 0, seed);
-    const restart = async (directory) => {
+    const restart = async (directory, model) => {
+      if (model) providerModel = model;
       child.kill("SIGTERM");
       await exited;
       if (!directory) {
@@ -2924,6 +2931,96 @@ with sqlite3.connect(sys.argv[1]+'/conversations.sqlite') as db:
       { cwd: project, encoding: "utf8" },
     ),
   );
+}
+
+for (const operation of ["planning", "generation"]) {
+  test(`unadmitted operator-funded ${operation} rejects a changed default after restart`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root, restart) => {
+        const ids =
+          operation === "generation" ? seedGroundedIntake(root, "email") : null;
+        await enter(page, url);
+        const area = ids ? await selectEmailBrief(page, ids) : null;
+        if (!ids) await planningBrief(page, root);
+        const path =
+          operation === "generation"
+            ? "/api/intake/email-generations"
+            : "/api/intake/plans";
+        let first;
+        await page.route("**" + path, (route) => {
+          first = route.request().postDataJSON().request_id;
+          return route.abort("failed");
+        });
+        if (area) await queueGeneratedEmail(area);
+        else {
+          await page
+            .getByLabel(
+              "Allow up to two planning model calls for this saved brief",
+            )
+            .check();
+          await page
+            .getByRole("button", { name: "Prepare a plan", exact: true })
+            .click();
+        }
+        const retry = page.getByRole("button", {
+          name:
+            operation === "generation"
+              ? "Retry original email command"
+              : "Retry original planning request",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        const key =
+          operation === "generation"
+            ? "workspace-intake-email:v1"
+            : "workspace-intake-plan:v1";
+        const saved = await page.evaluate(
+          (key) => JSON.parse(sessionStorage.getItem(key)),
+          key,
+        );
+        const offer = {
+          model: "openai/gpt-oss-120b",
+          max_prompt_usd_per_million: 1,
+          max_completion_usd_per_million: 2,
+        };
+        expect(saved.funding).toEqual({ browser: null, operator: offer });
+        await restart(root, "openai/gpt-6.1-terra");
+        await page.unroute("**" + path);
+        let retried;
+        await page.route("**" + path, (route) => {
+          retried = route.request().postDataJSON().request_id;
+          expect(
+            JSON.parse(route.request().headers()["x-operator-model-offer"]),
+          ).toEqual(offer);
+          return route.continue();
+        });
+        await page.goto(url);
+        await page
+          .getByRole("button", { name: "Company & brief", exact: true })
+          .click();
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "operator model or rate limits changed",
+        );
+        expect(retried).toBe(first);
+        expect(
+          await page.evaluate((key) => sessionStorage.getItem(key), key),
+        ).toBeNull();
+        if (ids) {
+          expect(generationRecords(root).admissions).toHaveLength(0);
+          expect(generationRecords(root).calls).toBe(0);
+        } else {
+          expect(planSources(root)).toHaveLength(0);
+          expect(rows(root).model_calls).toHaveLength(0);
+        }
+      },
+      0,
+      operation === "generation" ? "generation" : true,
+      "openai/gpt-oss-120b",
+    );
+  });
 }
 
 test("unadmitted email generation keeps its original funding across account and model changes", async ({

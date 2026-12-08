@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { modelOffer } from "./api";
+import type { OperatorModel } from "./api";
 import type { BriefInput, IntakeSnapshot } from "./intake-api";
 import {
   briefReadiness,
@@ -23,7 +24,7 @@ type Props = {
   storeId: string;
   disabled: boolean;
   active: boolean;
-  operatorModel: string | null;
+  operatorModel: OperatorModel | null;
   onLock: (value: boolean) => void;
   onError: (value: string) => void;
   onNotice: (value: string) => void;

@@ -183,13 +183,24 @@ print(json.dumps([app.company('local-conversations',sys.argv[2],1),app.brief('lo
         company, brief = self.planning_brief()
         store = json.loads(self.request('/api/intake/store')[1])['store_id']
         command = {'request_id':'interpret','brief_id':brief['id'],'brief_revision':1,'allow_model':True}
-        status, body, _ = self.request('/api/intake/plans',command,{'X-Intake-Store':store})
+        self.server.workspace.models.default_model = 'openai/gpt-oss-120b'
+        offer={'model':'openai/gpt-oss-120b','max_prompt_usd_per_million':1,'max_completion_usd_per_million':2}
+        headers={'X-Intake-Store':store,'X-Operator-Model-Offer':json.dumps(offer)}
+        self.server.workspace.models.default_model = 'openai/gpt-6.1-terra'
+        status, body, _ = self.request('/api/intake/plans',command,headers)
+        self.assertEqual(status,409,body)
+        self.assertTrue(json.loads(body)['intake_plan_not_admitted'])
+        self.assertEqual(self.request('/api/intake/plans/interpret')[0],404)
+        self.assertEqual(model.requests,[])
+        self.server.workspace.models.default_model = offer['model']
+        status, body, _ = self.request('/api/intake/plans',command,headers)
         self.assertEqual(status,200,body)
         original = json.loads(body)
         self.assertEqual(original['plan']['status'],'succeeded',original)
         self.assertEqual(original['source']['company'],company)
         self.assertEqual(original['source']['brief'],brief)
         self.assertEqual(len(model.requests),1)
+        self.server.workspace.models.default_model = 'openai/gpt-6.1-terra'
         for path in ('/api/intake/plans/interpret','/api/intake/plans?brief_id='+brief['id'],
                      '/api/intake/briefs/'+brief['id']+'/readiness?revision=1'):
             self.assertEqual(self.request(path)[0],200)
@@ -219,7 +230,10 @@ print(json.dumps([app.company('local-conversations',sys.argv[2],1),app.brief('lo
         status, body, _ = self.request('/api/intake/plans',command,{'X-Intake-Store':store})
         self.assertEqual(status,409,body)
         self.assertTrue(json.loads(body)['intake_plan_not_admitted'])
-        status, body, _ = self.request('/api/intake/plans',command|{'request_id':'unsupported','brief_revision':2},{'X-Intake-Store':store})
+        offer={
+            'model':'openai/gpt-6.1-terra','max_prompt_usd_per_million':1,'max_completion_usd_per_million':5}
+        status, body, _ = self.request('/api/intake/plans',command|{'request_id':'unsupported','brief_revision':2},
+                                     {'X-Intake-Store':store,'X-Operator-Model-Offer':json.dumps(offer)})
         self.assertEqual(status,200,body)
         self.assertEqual(json.loads(body)['plan']['result']['outcome'],'unsupported')
         self.assertEqual(json.loads(body)['plan']['result']['requirements']['channels'],['video'])

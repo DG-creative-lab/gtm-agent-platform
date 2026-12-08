@@ -1,5 +1,21 @@
 # Validation and limits
 
+## Operator offer consent correction, 8 December 2026
+
+Queued intake planning and email generation now retain the displayed operator
+model and input/output price ceilings. New admission compares that offer with
+the server's current configuration before constructing a model gateway or
+writing an admission. A missing or changed offer rejects stale consent.
+
+The real loopback regression rejects a $2/M output offer after the default
+changes to Terra's $5/M ceiling, with no admission and no model calls. It also
+admits a queued request under the original offer, changes the default, and
+resumes that exact request using its original model and $2/M limit. Chromium
+regressions lose the first planning/generation POST, restart the same root with
+the new default, and verify that the saved offer is sent unchanged and rejected.
+Older admitted commands recover settings from their native admission. Older
+unadmitted commands with no saved operator offer cannot acquire current funding.
+
 ## Connect OpenRouter, issue #164, 8 December 2026
 
 | Invariant | Observable regression |

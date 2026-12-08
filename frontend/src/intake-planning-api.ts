@@ -1,4 +1,11 @@
-import { read, savedModelFunding, token, validModelFunding } from "./api";
+import {
+  read,
+  savedModelFunding,
+  token,
+  validModelFunding,
+  sameModelFunding,
+  operatorFundingHeaders,
+} from "./api";
 import type { ModelFunding, SavedModelFunding } from "./api";
 import { intakeStore } from "./intake-api";
 import { openRouterHeaders, openRouterSession } from "./openrouter-session";
@@ -148,12 +155,7 @@ export async function dispatchPlan(
       return saved;
     }
     const admitted = savedModelFunding(saved.source.model_config);
-    if (
-      funding &&
-      (admitted.browser?.binding !== funding.browser?.binding ||
-        admitted.browser?.model?.id !== funding.browser?.model?.id ||
-        admitted.browser?.model?.tier !== funding.browser?.model?.tier)
-    )
+    if (funding && !sameModelFunding(funding, admitted))
       throw new Error(
         "The original planning funding does not match its saved request.",
       );
@@ -167,7 +169,7 @@ export async function dispatchPlan(
     throw new Error(
       "The original planning request has no saved funding. Inspect its saved progress.",
     );
-  let headers = {};
+  let headers: Record<string, string>;
   if (funding.browser) {
     const current = openRouterSession();
     if (!current || current.binding !== funding.browser.binding)
@@ -175,7 +177,7 @@ export async function dispatchPlan(
         "The original OpenRouter connection is unavailable. Inspect the saved planning request.",
       );
     headers = openRouterHeaders({ ...current, model: funding.browser.model });
-  }
+  } else headers = operatorFundingHeaders(funding);
   const response = await fetch("/api/intake/plans", {
     method: "POST",
     headers: {

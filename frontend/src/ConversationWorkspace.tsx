@@ -21,7 +21,7 @@ import {
   read,
   replay,
 } from "./api";
-import type { ModelFunding, State } from "./api";
+import type { ModelFunding, OperatorModel, State } from "./api";
 import type { OpenRouterSession } from "./openrouter-session";
 import "./conversation.css";
 import ConversationActions, {
@@ -234,7 +234,7 @@ export default function ConversationWorkspace({
 }: {
   companyContext: boolean;
   modelSession: OpenRouterSession | null;
-  operatorModel: string | null;
+  operatorModel: OperatorModel | null;
   onModelSettings: () => void;
   onOpenCampaign: (state: State) => void;
   navigationTarget: HTMLElement | null;
@@ -1537,7 +1537,7 @@ export default function ConversationWorkspace({
                   <span className="composer-model">
                     {modelSession?.model
                       ? `Model ${modelSession.model.name} · Your OpenRouter account`
-                      : `Model ${operatorModel} · Workspace operator`}
+                      : `Model ${operatorModel?.model} · Workspace operator`}
                   </span>
                 ) : (
                   <button

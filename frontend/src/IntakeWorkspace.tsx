@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent, InputHTMLAttributes } from "react";
+import type { OperatorModel } from "./api";
 import {
   dispatchIntake,
   intakePage,
@@ -149,7 +150,7 @@ export default function IntakeWorkspace({
   operatorModel,
 }: {
   active: boolean;
-  operatorModel: string | null;
+  operatorModel: OperatorModel | null;
 }) {
   const [companies, setCompanies] = useState<IntakeSnapshot<CompanyInput>[]>(
     [],

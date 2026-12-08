@@ -323,10 +323,11 @@ export async function openRouterConnection(callback?: OpenRouterCallback) {
   const result = await providerRequest<{
     connection: OpenRouterSession | null;
     operator_model: string | null;
+    operator_offer: OperatorModel | null;
   }>(callback ? "complete" : "status", headers, undefined, callback);
   return {
     session: result.connection ? { ...result.connection, session } : null,
-    operatorModel: result.operator_model,
+    operatorModel: result.operator_offer,
   };
 }
 
@@ -405,7 +406,32 @@ export class ModelSelectionNotSavedError extends Error {}
 
 export type ModelFunding = {
   browser: Pick<OpenRouterSession, "binding" | "model"> | null;
+  operator?: OperatorModel;
 };
+
+export type OperatorModel = {
+  model: string;
+  max_prompt_usd_per_million: number;
+  max_completion_usd_per_million: number;
+};
+
+function validOperatorModel(value: OperatorModel) {
+  return (
+    !!value &&
+    Object.keys(value).sort().join() ===
+      "max_completion_usd_per_million,max_prompt_usd_per_million,model" &&
+    typeof value.model === "string" &&
+    value.model.length > 0 &&
+    value.model.length <= 160 &&
+    !/\s/.test(value.model) &&
+    [
+      value.max_prompt_usd_per_million,
+      value.max_completion_usd_per_million,
+    ].every(
+      (rate) => typeof rate === "number" && Number.isFinite(rate) && rate >= 0,
+    )
+  );
+}
 
 export const modelPriceTiers = {
   Free: [0, 0],
@@ -415,7 +441,13 @@ export const modelPriceTiers = {
 } as const;
 
 export function validModelFunding(value: ModelFunding): boolean {
-  if (!value || Object.keys(value).join() !== "browser") return false;
+  if (
+    !value ||
+    !["browser", "browser,operator"].includes(Object.keys(value).sort().join())
+  )
+    return false;
+  if (Object.hasOwn(value, "operator"))
+    return value.browser === null && validOperatorModel(value.operator!);
   if (value.browser === null) return true;
   const browser = value.browser;
   const model = browser?.model;
@@ -452,7 +484,20 @@ export function savedModelFunding(config: SavedModelFunding): ModelFunding {
     /\s/.test(config.model)
   )
     throw new Error("The original model is unavailable.");
-  if (config.browser_binding === undefined) return { browser: null };
+  if (config.browser_binding === undefined) {
+    const operator = {
+      model: config.model,
+      max_prompt_usd_per_million: config.model.endsWith(":free")
+        ? 0
+        : config.max_prompt_usd_per_million!,
+      max_completion_usd_per_million: config.model.endsWith(":free")
+        ? 0
+        : config.max_completion_usd_per_million!,
+    };
+    if (!validOperatorModel(operator))
+      throw new Error("The original operator model rates are unavailable.");
+    return { browser: null, operator };
+  }
   const tier = (
     Object.keys(modelPriceTiers) as (keyof typeof modelPriceTiers)[]
   ).find(
@@ -472,21 +517,45 @@ export function savedModelFunding(config: SavedModelFunding): ModelFunding {
   return funding;
 }
 
-export function modelOffer(operatorModel: string | null) {
+export function modelOffer(operatorModel: OperatorModel | null) {
   const funding = captureModelFunding();
+  if (!funding.browser && operatorModel) funding.operator = operatorModel;
   if (!validModelFunding(funding)) return null;
   const model = funding.browser?.model;
-  const name = model?.name ?? operatorModel;
+  const name = model?.name ?? operatorModel?.model;
   if (!name) return null;
   const payer = model ? "Your OpenRouter account" : "Workspace operator";
-  const [input, output] =
-    modelPriceTiers[
-      model?.id.endsWith(":free")
-        ? "Free"
-        : (model?.tier ??
-          (operatorModel === "openai/gpt-6.1-terra" ? "Terra" : "Standard"))
-    ];
+  const [input, output] = model
+    ? modelPriceTiers[model.id.endsWith(":free") ? "Free" : model.tier]
+    : [
+        operatorModel!.max_prompt_usd_per_million,
+        operatorModel!.max_completion_usd_per_million,
+      ];
   return { funding, name, payer, input, output };
+}
+
+export function operatorFundingHeaders(
+  funding: ModelFunding,
+): Record<string, string> {
+  if (!funding.operator)
+    throw new Error(
+      "This original request has no saved operator model offer. Inspect its saved progress before confirming new work.",
+    );
+  return { "X-Operator-Model-Offer": JSON.stringify(funding.operator) };
+}
+
+export function sameModelFunding(left: ModelFunding, right: ModelFunding) {
+  return (
+    left.browser?.binding === right.browser?.binding &&
+    left.browser?.model?.id === right.browser?.model?.id &&
+    left.browser?.model?.tier === right.browser?.model?.tier &&
+    (!left.operator ||
+      (left.operator.model === right.operator?.model &&
+        left.operator.max_prompt_usd_per_million ===
+          right.operator?.max_prompt_usd_per_million &&
+        left.operator.max_completion_usd_per_million ===
+          right.operator?.max_completion_usd_per_million))
+  );
 }
 
 export function captureModelFunding(): ModelFunding {

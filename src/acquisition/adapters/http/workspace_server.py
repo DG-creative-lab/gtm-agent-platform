@@ -49,7 +49,15 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _operator_model(models):
-        return {"operator_model": models.selected(2).model if models.legacy_available() else None}
+        if not models.legacy_available():
+            return {"operator_model": None, "operator_offer": None}
+        config = models.selected(2)
+        free = config.model.endswith(":free")
+        return {"operator_model": config.model, "operator_offer": {
+            "model": config.model,
+            "max_prompt_usd_per_million": 0 if free else config.max_prompt_usd_per_million,
+            "max_completion_usd_per_million": 0 if free else config.max_completion_usd_per_million,
+        }}
 
     def _send(self, code, body, content_type="application/json", filename=None):
         if isinstance(body, dict):
@@ -398,6 +406,13 @@ class Handler(BaseHTTPRequestHandler):
                 browser.enter_context(self.server.workspace.models.browser(
                     handle, tab, self.headers.get("X-OpenRouter-Model"), self.headers.get("X-OpenRouter-Tier"),
                     scope=self._model_scope()))
+            if path in {"/api/intake/plans", "/api/intake/email-generations", "/api/intake/email-generations/resume"}:
+                header = self.headers.get("X-Operator-Model-Offer")
+                if (len(self.headers.get_all("X-Operator-Model-Offer", [])) > 1
+                        or (header is not None and (handle is not None or tab is not None or len(header) > 2048))):
+                    raise ValueError("Use one exact model funding offer.")
+                offer = json.loads(header, object_pairs_hook=unique_pairs) if header is not None else None
+                browser.enter_context(self.server.workspace.models.operator(offer))
             if path in {'/api/intake/email-generations','/api/intake/email-generations/resume','/api/intake/email-generations/stop'}:
                 intake=self.server.workspace.intake
                 if (self.parsed_target.query or any(len(self.headers.get_all(name,[]))!=1 for name in

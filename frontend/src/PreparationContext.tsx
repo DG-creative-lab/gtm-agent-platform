@@ -1,4 +1,5 @@
 import IntakeEmail from "./IntakeEmail";
+import type { OperatorModel } from "./api";
 import IntakePreparation from "./IntakePreparation";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -21,7 +22,7 @@ type Props = {
   brief: IntakeSnapshot<BriefInput> | null;
   storeId: string;
   active: boolean;
-  operatorModel: string | null;
+  operatorModel: OperatorModel | null;
   disabled: boolean;
   sourceVersion: string;
   onLock: (value: boolean) => void;
