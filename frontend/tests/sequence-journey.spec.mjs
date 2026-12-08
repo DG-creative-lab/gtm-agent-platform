@@ -425,6 +425,67 @@ for (const legacyPending of [false, true])
         await page
           .getByRole("button", { name: "Retry saving message", exact: true })
           .click();
+        const resume = page.getByRole("button", {
+          name: "Resume preparation",
+          exact: true,
+        });
+        await expect(resume).toBeVisible();
+        await resume.click();
+        const confirmation = page.getByRole("region", {
+          name: "Confirm preparation funding",
+        });
+        await expect(confirmation).toBeVisible();
+        await expect(
+          confirmation.getByRole("button", {
+            name: "Confirm model and resume preparation",
+          }),
+        ).toBeDisabled();
+        expect(
+          await page.evaluate(async () => {
+            const id = localStorage.getItem("conversation-selected");
+            const response = await fetch(`/api/conversations/${id}`, {
+              headers: {
+                "X-Workspace-Token": document.querySelector(
+                  'meta[name="workspace-token"]',
+                ).content,
+              },
+            });
+            return (await response.json()).preparations.length;
+          }),
+        ).toBe(0);
+        await page.reload();
+        await page.route("**/preparations/reconcile", async (route) => {
+          const response = await route.fetch();
+          const proof = await response.json();
+          await route.fulfill({
+            response,
+            json: { ...proof, store_id: "wrong-store" },
+          });
+        });
+        await resume.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "preparation could not be verified",
+        );
+        await expect(confirmation).toBeHidden();
+        expect(
+          await page.evaluate(() =>
+            Object.keys(sessionStorage).some((key) =>
+              key.startsWith("conversation-preparation-intent:"),
+            ),
+          ),
+        ).toBe(true);
+        await page.unroute("**/preparations/reconcile");
+        await resume.click();
+        await expect(confirmation).toBeVisible();
+        await confirmation
+          .getByLabel("I confirm this model and funding for the saved brief.")
+          .check();
+        await confirmation
+          .getByRole("button", {
+            name: "Confirm model and resume preparation",
+            exact: true,
+          })
+          .click();
       } else {
         await page.getByLabel("Message Direct Acquisition").fill(text);
         await page

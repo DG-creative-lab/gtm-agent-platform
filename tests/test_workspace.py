@@ -775,7 +775,39 @@ class WorkspaceHttpTests(unittest.TestCase):
             self.assertTrue(json.loads(body)["model_selection_not_saved"])
         self.assertEqual(current.preparations.store.listing("local-conversations"),[])
         self.assertEqual(model.planner.requests,[])
+        reconcile = path + "/reconcile"
+        recovery = {key:value for key,value in command.items() if key != 'request_id'}
+        store_id = current.intake.store_identity()
+        proof_headers = {'X-Intake-Store':store_id}
+        with patch.object(current.models,'_legacy_gateway',side_effect=AssertionError('Reconciliation must not resolve a model gateway')):
+            code, body, _ = self.request(reconcile, recovery, proof_headers)
+            self.assertEqual(code,200,body)
+            proof=json.loads(body)
+            self.assertTrue(proof['preparation_not_admitted'])
+            self.assertEqual((proof['store_id'],proof['conversation_id'],proof['revision']), (store_id,cid,1))
+            self.assertIsNone(proof['conversation'])
+            code, body, _ = self.request(reconcile, recovery, {'X-Intake-Store':'other-store'})
+            self.assertEqual(code,409,body)
+            self.assertNotIn('preparation_not_admitted',json.loads(body))
+            code, body, _ = self.request(reconcile, recovery, proof_headers | headers)
+            self.assertEqual(code,400,body)
         current.models.default_model = offer["model"]
+        # The context row can commit before task admission. Recovery must keep it.
+        with patch.object(current.preparations,'_admit_plan',side_effect=OSError('Process interrupted after context commit')):
+            code, body, _ = self.request(path, command, headers)
+            self.assertEqual(code,500,body)
+        staged=current.preparations.store.for_revision('local-conversations',cid,1)
+        self.assertEqual(staged['status'],'admitting')
+        self.assertEqual(model.planner.requests,[])
+        with patch.object(current.models,'_legacy_gateway',side_effect=AssertionError('Reconciliation must remain provider-free')):
+            code, body, _ = self.request(reconcile,recovery,proof_headers)
+            self.assertEqual(code,200,body)
+            proof=json.loads(body)
+            self.assertFalse(proof['preparation_not_admitted'])
+            self.assertEqual(proof['conversation']['preparations'][0]['id'],staged['id'])
+            code, body, _ = self.request(reconcile,recovery | {'allow_model_copy':True},proof_headers)
+            self.assertEqual(code,409,body)
+            self.assertNotIn('preparation_not_admitted',json.loads(body))
         code, body, _ = self.request(path, command, headers)
         self.assertEqual(code,202,body)
         original = json.loads(body)["preparations"][0]
@@ -783,6 +815,7 @@ class WorkspaceHttpTests(unittest.TestCase):
         code, body, _ = self.request(path, command, headers)
         self.assertEqual(code,202,body)
         self.assertEqual(json.loads(body)["preparations"][0]["id"],original["id"])
+        current.advance_preparations()
         current.advance_preparations()
         self.assertEqual(len(model.planner.requests),1)
         self.assertEqual(model.planner.requests[0]["model"],offer["model"])

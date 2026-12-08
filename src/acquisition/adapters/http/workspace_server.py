@@ -284,6 +284,7 @@ class Handler(BaseHTTPRequestHandler):
                     return result
                 exact_json = (grounded_save or email_command or outcomes_request or oauth_command
                               or path == "/api/intake/plans/reconcile"
+                              or path.endswith("/preparations/reconcile")
                               or path.startswith('/api/intake/email-generations'))
                 data = json.loads(raw, object_pairs_hook=unique_pairs) if exact_json else json.loads(raw)
                 if not isinstance(data, dict):
@@ -463,6 +464,19 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Reconcile the exact original planning request.")
                 result = self.server.workspace.reconcile_intake_plan(**data)
                 return self._send(409 if result.get("intake_plan_not_admitted") else 200, result)
+            if len(parts) == 5 and parts[:2] == ['api', 'conversations'] and parts[3:] == ['preparations', 'reconcile']:
+                if (self.parsed_target.query or authorization is not None or handle is not None or tab is not None
+                        or any(self.headers.get(name) is not None for name in
+                               ('X-Operator-Model-Offer', 'X-OpenRouter-Model', 'X-OpenRouter-Tier'))
+                        or any(len(self.headers.get_all(name, [])) != 1 for name in
+                               ('Host', 'Origin', 'X-Workspace-Token', 'X-Intake-Store'))):
+                    raise ValueError('Reconcile preparation without model funding')
+                if self.headers['X-Intake-Store'] != self.server.workspace.intake.store_identity():
+                    raise Conflict('Restore the original workspace store before reconciling preparation')
+                if set(data) not in ({'expected_revision', 'fixture', 'allow_model_copy'},
+                                     {'expected_revision', 'fixture', 'allow_model_copy', 'use_audience_catalogue'}):
+                    raise ValueError('Reconcile the exact saved preparation permissions')
+                return self._send(200, self.server.workspace.reconcile_preparation(parts[2], **data))
             if path == "/api/openrouter/advance":
                 if handle is None or data:
                     raise ValueError("Use the connected OpenRouter browser session.")

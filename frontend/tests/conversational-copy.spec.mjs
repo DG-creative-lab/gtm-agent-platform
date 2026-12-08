@@ -122,9 +122,31 @@ server.serve_forever()
 async function backend(page, path, payload) {
   return page.evaluate(
     async ({ path, payload }) => {
+      const funding = {};
+      if (payload && path.endsWith("/copy-revisions")) {
+        const sessionKey = "workspace-openrouter-session";
+        const session =
+          sessionStorage.getItem(sessionKey) ?? crypto.randomUUID();
+        sessionStorage.setItem(sessionKey, session);
+        const status = await fetch("/api/openrouter/status", {
+          headers: {
+            "X-Workspace-Token": document.querySelector(
+              'meta[name="workspace-token"]',
+            ).content,
+            "X-OpenRouter-Session": session,
+          },
+        });
+        const current = await status.json();
+        if (!status.ok || !current.operator_offer)
+          throw new Error("The fixture needs a current operator offer");
+        funding["X-Operator-Model-Offer"] = JSON.stringify(
+          current.operator_offer,
+        );
+      }
       const response = await fetch(path, {
         method: payload ? "POST" : "GET",
         headers: {
+          ...funding,
           "X-Workspace-Token": document.querySelector(
             'meta[name="workspace-token"]',
           ).content,

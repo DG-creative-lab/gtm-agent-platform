@@ -1,5 +1,44 @@
 # Validation and limits
 
+## Older preparation intent recovery, 8 December 2026
+
+Review base: `e89b16240258aace8762054c36c65b719b3fecca`. Both reported
+browser failures reproduced before the patch: the saved-sequence preparation
+could not restore funding, and the manual copy-revision fixture was rejected
+before its stale-target assertion.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Missing browser funding cannot select today's model automatically | Resume first uses the funding-free preparation reconciliation route. Native absence shows a separate checkbox and the current model, payer and rate ceilings; confirmation rechecks absence before dispatch |
+| Partial admission retains its identity and frozen settings | The native regression interrupts after context commit, reconciles without a model gateway, then resumes the original model and $2/M output ceiling after a default change |
+| Recovery is bound to source, permissions and store | Native wrong-store/funding/permission requests fail; the saved-sequence browser case retains its intent after a mismatched store confirmation and survives reload |
+| A test setup uses the same funding contract as the UI | The manual copy-revision helper reads and sends the current operator offer, allowing the stale-target assertion to run while production validation remains installed |
+
+These checks use authored offline model responses. Recovery itself grants no
+inference, approval, export or delivery authority. Admitted work never adopts
+replacement funding through this flow.
+
+Verification on this patch:
+
+- Full backend discovery via `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`:
+  1,345 tests passed across the four standard partitions (298, 469, 312, 266).
+- `BROWSER_PORT=8882 BROWSER_SHARD=1 BROWSER_SHARDS=2 make interface-check`
+  and `BROWSER_PORT=8883 BROWSER_SHARD=2 BROWSER_SHARDS=2 pnpm --dir frontend test`:
+  all 173 Chromium cases passed (40 and 133), with no skips, retries or flaky cases.
+  The interface gate also passed TypeScript, the production client build and formatting.
+- `make arch-check`: 257 classified modules, zero exceptions.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/connect164-action-boundary`:
+  all five journeys passed, with no network attempts and historical artifact bytes unchanged.
+  The evaluated source fingerprint was
+  `2dacdc74f2bc06ac9436aba1c1b935fa2b34d1d7133ffba21c5cf2a2fb3d6607`;
+  source stayed stable during evaluation. The validation ledger is excluded from that fingerprint.
+- Four supplemental compiled-client probes preserved the original request identity
+  during explicit reconfirmation and rejected wrong-store, concurrent-command and
+  already-admitted funding replacement. None issued a planning POST.
+
+These results cover the local, single-worker workspace and authored model responses.
+They do not establish live provider behavior or hosted multi-worker recovery.
+
 ## Conversational offer validation, 8 December 2026
 
 Fresh conversational model commands now persist the operator offer alongside

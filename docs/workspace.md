@@ -86,6 +86,13 @@ The key stays in one process's memory until disconnect, expiry or server restart
 
 New connected work and operator-funded intake use the single server-configured model. Set `ACQUISITION_OPENROUTER_MODEL` before starting the workspace. The default is `openai/gpt-6.1-terra`, with routing ceilings of $1 per million input tokens and $5 per million output tokens. Intake shows the model, payer, rate ceilings and call limit at consent. Each admitted request freezes its model, limits and credential binding. A different connection cannot fund its continuation. Status, completed receipts and eligible publication can be recovered without calling OpenRouter. The existing dedicated local operator path still uses `OPENROUTER_API_KEY` or the ignored `.env.local` file and is identified as operator-funded. Historical configurations and the standalone legacy campaign profile retain their recorded models. Verified workspaces retain their execution pause.
 
+For an older saved preparation without a model offer, choose **Resume preparation**.
+The workspace checks whether that saved revision was admitted. Admitted work
+reopens with its frozen settings. If no preparation or plan was admitted, the
+workspace shows the current model, payer and rate ceilings and asks for a
+separate funding confirmation. This check makes no provider call. Unavailable
+or mismatched recovery keeps the saved intent for another read-only check.
+
 ### Credential continuity and hosted build order
 
 Current Acquisition connections and Commerce's explicit `until_expiry` connections both retain keys in one API process for a fixed maximum of one hour. Activity does not extend the deadline. Both preserve durable history separately from the key, and both lose keys on process restart. Acquisition access additionally requires the initiating tab's session value. A newly opened tab cannot restore the retained connection through authenticated account identity. Commerce already binds restoration to its Clerk login, tenant and human.

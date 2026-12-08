@@ -942,6 +942,29 @@ class Workspace(WorkspaceViews):
     def preparation_generation(self, organization, row):
         return self.preparation_host.preparation_generation(organization, row)
 
+    def reconcile_preparation(self, conversation_id, expected_revision, fixture, allow_model_copy, use_audience_catalogue=False):
+        identifier(conversation_id)
+        if (type(expected_revision) is not int or not 1 <= expected_revision <= 1_000_000
+                or any(type(value) is not bool for value in (fixture, allow_model_copy, use_audience_catalogue))
+                or (fixture and allow_model_copy)):
+            raise ValueError('Reconcile one exact saved preparation revision and its permissions')
+        with self.lock:
+            self._require_company_context(conversation_id)
+            source = self.preparation_source('local-conversations', conversation_id)
+            if source['revision'] != expected_revision:
+                raise Conflict('The saved brief changed. Inspect its current revision before preparing')
+            row = self.preparations.store.for_revision('local-conversations', conversation_id, expected_revision)
+            if row and (row['inputs']['fixture'] != fixture
+                        or row['inputs']['allow_model_copy'] != allow_model_copy
+                        or bool(row['inputs'].get('use_audience_catalogue')) != use_audience_catalogue):
+                raise Conflict('The admitted preparation has different saved permissions')
+            admitted = row is not None or any(plan['revision'] == expected_revision for plan in source['plans'])
+            return {'conversation_id': conversation_id, 'revision': expected_revision,
+                    'fixture': fixture, 'allow_model_copy': allow_model_copy,
+                    'use_audience_catalogue': use_audience_catalogue,
+                    'store_id': self.intake.store_identity(), 'preparation_not_admitted': not admitted,
+                    'conversation': self.conversation(conversation_id) if admitted else None}
+
     def start_preparation(self, conversation_id, request_id, expected_revision, fixture, allow_model_copy, use_audience_catalogue=False):
         self._require_company_context(conversation_id)
         self.preparations.admit("local-conversations", conversation_id, request_id, expected_revision, fixture, allow_model_copy, use_audience_catalogue)

@@ -632,6 +632,119 @@ export function pendingPreparation(conversationId: string, revision: number) {
   return matches[0];
 }
 
+export type PreparationInputs = {
+  expected_revision: number;
+  fixture: boolean;
+  allow_model_copy: boolean;
+  use_audience_catalogue?: boolean;
+};
+
+export async function reconcilePreparation<
+  T extends { id: string; revision: number },
+>(conversationId: string, inputs: PreparationInputs, funding?: ModelFunding) {
+  if (
+    funding &&
+    (!validModelFunding(funding) || (!funding.browser && !funding.operator))
+  )
+    throw new Error(
+      "Confirm a current model and funding before preparing this saved brief.",
+    );
+  const path = `/api/conversations/${conversationId}/preparations`;
+  const key = pendingKey(path, inputs);
+  const before = sessionStorage.getItem(key);
+  const remembered = pendingPreparation(
+    conversationId,
+    inputs.expected_revision,
+  );
+  if (
+    remembered &&
+    (remembered.fixture !== inputs.fixture ||
+      remembered.allow_model_copy !== inputs.allow_model_copy ||
+      !!remembered.use_audience_catalogue !== !!inputs.use_audience_catalogue)
+  )
+    throw new Error(
+      "The original preparation permissions changed. Keep its recovery data.",
+    );
+  const { store_id } = await read<{ store_id: string }>("/api/intake/store");
+  const response = await fetch(path + "/reconcile", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Workspace-Token": token(),
+      "X-Intake-Store": store_id,
+    },
+    body: JSON.stringify(inputs),
+  });
+  const result = (await response.json()) as {
+    store_id: string;
+    conversation_id: string;
+    revision: number;
+    fixture: boolean;
+    allow_model_copy: boolean;
+    use_audience_catalogue: boolean;
+    preparation_not_admitted: boolean;
+    conversation: T | null;
+    error?: string;
+  };
+  if (!response.ok)
+    throw new Error(
+      result.error ??
+        "Preparation reconciliation is unavailable. Keep its recovery data.",
+    );
+  if (
+    result.store_id !== store_id ||
+    result.conversation_id !== conversationId ||
+    result.revision !== inputs.expected_revision ||
+    result.fixture !== inputs.fixture ||
+    result.allow_model_copy !== inputs.allow_model_copy ||
+    result.use_audience_catalogue !== !!inputs.use_audience_catalogue ||
+    typeof result.preparation_not_admitted !== "boolean"
+  )
+    throw new Error(
+      "The original preparation could not be verified. Keep its recovery data.",
+    );
+  if (!result.preparation_not_admitted) {
+    if (
+      result.conversation?.id !== conversationId ||
+      result.conversation.revision !== inputs.expected_revision
+    )
+      throw new Error(
+        "The admitted preparation could not be verified. Keep its recovery data.",
+      );
+  } else {
+    if (result.conversation !== null)
+      throw new Error(
+        "Preparation admission is unconfirmed. Keep its recovery data.",
+      );
+    if (funding) {
+      if (sessionStorage.getItem(key) !== before)
+        throw new Error(
+          "The original preparation changed during recovery. Reload before continuing.",
+        );
+      if (before) {
+        const old = before.startsWith("{")
+          ? JSON.parse(before)
+          : { requestId: before, browser: null };
+        if (
+          typeof old.requestId !== "string" ||
+          !old.requestId ||
+          old.browser !== null ||
+          Object.hasOwn(old, "operator")
+        )
+          throw new Error(
+            "The original preparation already has saved funding. Keep its recovery data.",
+          );
+        // Only explicit reconfirmation after native absence may fund this original key.
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ requestId: old.requestId, ...funding }),
+        );
+      }
+    }
+  }
+  return result;
+}
+
 async function observePendingFollowup<T>(
   conversationPath: string,
   payload: Record<string, unknown>,
