@@ -1,12 +1,14 @@
 """Product-owned tester commands. Gateplane access never grants business approval.
 
-This deliberately exposes intake drafts and recorded outcomes only. Conversation,
-generation, campaign review, delivery and worker admission are separate integrations.
+Intake and recorded outcomes retain their existing surface. Preparation and
+synthetic email review/export require separate explicit composition. Model
+dispatch, delivery and conversation workers are not installed.
 """
 from typing import Protocol
 from collections.abc import Callable
 from dataclasses import dataclass
 import json
+import hashlib
 
 from acquisition.contracts import Conflict, NotFound, canonical
 from acquisition.application.workspace.intake import WorkspaceIntake
@@ -73,10 +75,28 @@ OPERATIONS = {
 }
 
 
+# Distinct grants never follow from intake access or a native actor role alone.
+PREPARATION_OPERATIONS = {
+    'contexts.preview': ('acquisition:preparation.read.v1', 'read', {'brief_id', 'brief_revision'}),
+    'contexts.history': ('acquisition:preparation.read.v1', 'read', {'brief_id'}),
+    'contexts.request': ('acquisition:preparation.read.v1', 'read', {'request_id'}),
+    'contexts.confirm': ('acquisition:preparation.write.v1', 'write', {'payload'}),
+    'emails.eligibility': ('acquisition:preparation.read.v1', 'read', {'context_request_id'}),
+    'emails.prepare': ('acquisition:preparation.write.v1', 'write', {'payload'}),
+    'emails.view': ('acquisition:preparation.read.v1', 'read', {'request_id'}),
+    'emails.decision': ('acquisition:email_review.write.v1', 'write', {'payload'}),
+    'emails.revoke': ('acquisition:email_review.write.v1', 'write', {'payload'}),
+    'emails.export': ('acquisition:email_export.write.v1', 'write', {'payload'}),
+    'emails.receipt': ('acquisition:preparation.read.v1', 'read', {'operation', 'request_id'}),
+    'emails.download': ('acquisition:email_export.read.v1', 'read', {'request_id', 'subject_id'}),
+}
+ALL_OPERATIONS = OPERATIONS | PREPARATION_OPERATIONS
+
+
 def operation_spec(operation, arguments):
-    if type(operation) is not str or operation not in OPERATIONS:
+    if type(operation) is not str or operation not in ALL_OPERATIONS:
         raise AccessDenied('This tester capability is not installed')
-    capability, effect, fields = OPERATIONS[operation]
+    capability, effect, fields = ALL_OPERATIONS[operation]
     if type(arguments) is not dict or set(arguments) != fields:
         raise ValueError('Use the exact tester command fields')
     if operation.startswith('outcomes.') and operation.rsplit('.', 1)[1] in {'preview', 'command', 'receipt'}:
@@ -89,14 +109,14 @@ class TesterAccess:
     def __init__(self, authority: TesterAuthority, applications: TesterApplications, *, operations=None):
         self.authority, self.applications = authority, applications
         self.operations = frozenset(OPERATIONS if operations is None else operations)
-        if not self.operations or not self.operations <= OPERATIONS.keys():
+        if not self.operations or not self.operations <= ALL_OPERATIONS.keys():
             raise ValueError('Select installed tester operations')
 
     def context(self, credential, operation):
         # This identifies a potential request scope, not execution permission.
         if type(operation) is not str or operation not in self.operations:
             raise AccessDenied('This tester capability is not installed')
-        principal = self.authority.context(credential, OPERATIONS[operation][0])
+        principal = self.authority.context(credential, ALL_OPERATIONS[operation][0])
         return {'scope_id': self.authority.scope_id(principal)}
 
     def execute(self, credential, operation, arguments, expected_scope):
@@ -129,6 +149,27 @@ def invoke_native(intake: WorkspaceIntake, outcomes: WorkspaceOutcomes, operatio
         if action == 'get':
             return intake.get(family, arguments['id'], arguments['revision'])
         return intake.save(family, arguments['payload'])
+    if family == 'contexts':
+        if action == 'preview':
+            return intake.preparation_preview(arguments['brief_id'], arguments['brief_revision'])
+        if action == 'history':
+            return intake.preparation_history(arguments['brief_id'])
+        if action == 'request':
+            return intake.preparation_request(arguments['request_id'])
+        return intake.confirm_preparation(arguments['payload'])
+    if family == 'emails':
+        if action == 'eligibility':
+            return intake.email_eligibility(arguments['context_request_id'])
+        if action == 'view':
+            return intake.email_view(arguments['request_id'])
+        if action == 'receipt':
+            return intake.email_receipt(arguments['operation'], arguments['request_id'])
+        if action == 'download':
+            content = intake.email_download(arguments['request_id'], arguments['subject_id'])
+            return {'store_id': intake.store_identity(), 'subject_id': arguments['subject_id'],
+                    'content_type': 'application/json', 'content': content.decode('utf-8'),
+                    'content_sha256': hashlib.sha256(content).hexdigest()}
+        return intake.email_command(action, arguments['payload'])
     if action == 'list':
         return outcomes.listing(**arguments)
     if action == 'view':

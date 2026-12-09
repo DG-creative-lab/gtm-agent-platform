@@ -76,8 +76,9 @@ The application boundary requires an explicit server-resolved organization and
 actor. It uses that scope for source review, preparation, generation, email
 review, export and download. The loopback composition alone selects its fixed
 operator or reviewer and supplies demo role initialization. A separately composed
-caller uses its own actor and native roles. The Gateplane tester transport still
-exposes only its installed command set.
+caller uses its own actor and native roles. The [Gateplane tester transport](tester-access.md#preparation-review-and-exact-export-opt-in-issue-70)
+can explicitly opt into fixed preparation, review and exact export with separate
+capabilities and provisioned native roles. Its model-dispatch surface remains closed.
 
 ## HTTP and browser recovery
 

@@ -40,6 +40,7 @@ def stamp(value):
 class Peer:
     def __init__(self):
         self.bindings, self.tokens, self.calls = {}, {}, []
+        self.capabilities = {}
         self.decisions, self.unavailable, self.denied = 0, False, False
         self.override, self.before_reply, self.bindings_by_key = None, None, {}
         peer = self
@@ -70,6 +71,7 @@ class Peer:
         token = body.get('actor_evidence', {}).get('subject_token')
         principal = self.tokens.get(token)
         if binding is None or principal is None:return 401, {}
+        if token in self.capabilities and body.get('capability') not in self.capabilities[token]:return 403, {}
         if principal['workspace_id'] != binding.workspace_id:return 403, {}
         if path == '/api/v2/access/workspace-context':
             assert set(body) == {'schema_version', 'actor_evidence', 'workspace_id', 'capability'}

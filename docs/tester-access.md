@@ -1,12 +1,15 @@
 # Gateplane tester access consumer
 
-Status: opt-in local/test integration, 29 November 2026. This is the first
-consumer slice under #70, not an activated hosted tester release. The existing
+Status: opt-in local/test integration, updated 9 December 2026. Preparation,
+review and export are a separate explicit opt-in under #70. This is not an
+activated hosted tester release. The existing
 loopback workspace, its token checks, root lock and local identities are unchanged.
 
 A permitted human can save and reopen company/brief drafts, register recorded
 email/postal campaign outcomes, preview/import reports, finalize eligible evidence
-and retrieve an exact inspected snapshot. Gateplane supplies current identity,
+and retrieve an exact inspected snapshot. The preparation opt-in additionally
+allows source review, fixed synthetic email preparation, native review and exact
+approved export. Gateplane supplies current identity,
 workspace eligibility and access decisions. Native intake and learning services
 retain ownership of validation, optimistic revision checks, preview confirmation,
 operator attestation, population coverage, maturity, immutable evidence and receipts.
@@ -32,7 +35,8 @@ It imports no Gateplane source into the installed product.
 | User company facts and requirements | User assertions, preserved as drafts | No fact-verification or campaign authority inferred from saving |
 | Recorded outcomes writer | Current Gateplane access intersected with existing native operator | No local role creation on login, registration or replay |
 | Learning result and source download | Existing learning service and exact snapshot identity | Coverage/maturity/provenance and native preview checks remain in place |
-| Review, generation, delivery and resumed work | Not installed in this consumer | Operation allowlist rejects them before native invocation |
+| Synthetic email preparation, review and export | Fresh Gateplane capability intersected with native source, role and approval rules | Installed only with `preparation_access=True`; exact native subject and current approval remain required |
+| Model dispatch, delivery and conversation workers | Not installed in this consumer | Operation allowlist rejects them before native invocation |
 
 The Gateplane principal ID is retained as the native actor. Its pinned issuer and
 workspace mapping are durable provenance. A client cannot submit organization,
@@ -55,7 +59,10 @@ store identity, enrolls the matching Gateplane application/control/attester and
 workspace relationships, then calls `bootstrap.provision_tester_access(path,
 binding)` explicitly. This never creates an operator role. Provision the finite
 tester principal's native operator role separately if recorded evidence writes
-are intended. Gateplane access and the native role must both remain valid.
+are intended. Preparation/export needs a native operator, and email decisions
+and revocation need a separately provisioned native reviewer. Login, replay and
+the preparation opt-in create no roles. Gateplane access and each native role
+must both remain valid.
 
 Startup calls `bootstrap.build_tester_access(path, binding, endpoint=...,
 control_credential=..., origin=..., environment=...)`. It opens only an existing
@@ -91,9 +98,10 @@ never migrate, import a local root, repair mappings or create roles. A non-null
 local path with remote settings is rejected. Each fresh instance must provide
 the same immutable workspace/store binding and current server credentials.
 
-Only the six `companies`/`briefs` operations are installed remotely. Recorded
-outcomes, model operations, preparation, approval, exports and queued work require
-their own integration evidence. The local SQLite consumer keeps its existing
+By default only the six `companies`/`briefs` operations are installed remotely.
+`preparation_access=True` adds the twelve preparation/review/export commands below
+using the same guarded database and explicit native roles. Recorded outcomes,
+model operations and queued work remain unavailable remotely. The local SQLite consumer keeps its existing
 recorded-outcomes operations. Neither composition offers browser cookie login.
 
 Remote writes repeat current authorization after native rows and the exact
@@ -151,8 +159,8 @@ Transport capacity does not enlarge those native evidence contracts.
 | `outcomes.preview` | `acquisition:outcomes.write.v1` | read |
 | `outcomes.command` | `acquisition:outcomes.write.v1` | write |
 
-These are explicit shared intake and recorded-evidence permissions. They confer
-no email or postal preparation/generation entitlement. Recorded outcomes
+These default grants confer no preparation or generation entitlement. The
+separate preparation opt-in requires the distinct capabilities below. Recorded outcomes
 permission covers the supported email/postal evidence in that workspace, not a
 channel-specific read filter. Do not grant it as a side effect of a single-channel
 subscription. Per-channel evidence filtering remains a separately scoped extension.
@@ -164,6 +172,51 @@ requires cohort ID, report ID and the displayed `snapshot_id`; successful output
 is the same exact JSON envelope as the inspected snapshot. Existing raw-source
 parsing, synthetic/recorded labels and historical/current comparison distinctions
 remain in the native workflow. There is no mutable path-based file download.
+
+## Preparation, review and exact export opt-in, issue #70
+
+Trusted composition may pass `preparation_access=True` to `build_tester_access`
+for either the existing local SQLite store or explicit remote store. The default
+is false. Existing consumers therefore keep their original operation allowlist.
+This flag selects installed product operations; it grants no user permission.
+The operator must separately configure the exact capabilities and read/write
+rules in Gateplane's current membership, installation, workspace and trusted
+policy configuration. Intake grants and platform-admin labels cannot supply them.
+
+| Additional operations | Required capability | Effect |
+| --- | --- | --- |
+| `contexts.preview/history/request`, `emails.eligibility/view/receipt` | `acquisition:preparation.read.v1` | read |
+| `contexts.confirm`, `emails.prepare` | `acquisition:preparation.write.v1` | write |
+| `emails.decision/revoke` | `acquisition:email_review.write.v1` | write |
+| `emails.export` | `acquisition:email_export.write.v1` | write |
+| `emails.download` | `acquisition:email_export.read.v1` | read |
+
+Use the existing context and command endpoints, freezing the original `scope_id`.
+`contexts.preview` takes `brief_id` and `brief_revision`; `contexts.history`
+takes `brief_id`; `contexts.request` takes `request_id`. Confirmation takes
+`payload` with the existing exact preparation-review fields. `emails.eligibility`
+takes `context_request_id`; `emails.view` takes the original preparation
+`request_id`. Preparation, decision, revocation and export each take `payload`
+with the existing exact email command fields. See [email preparation](intake-email-preparation.md).
+`emails.receipt` takes `operation` (`decision`, `revocation` or `export`) and
+`request_id`. It returns historical evidence without downloadable content.
+
+`emails.download` requires the original export `request_id` and exact displayed
+`subject_id`. It returns JSON with `store_id`, `subject_id`, `content_type`,
+`content` and `content_sha256`. `content` is the exact UTF-8 native export, including
+its final newline. Its hash matches the immutable export receipt. Each download
+rechecks current source, recipient eligibility, native operator/reviewer
+state and the exact unexpired, unrevoked approval; a cached receipt is insufficient.
+Fresh Gateplane permission is also required at dispatch, transaction completion
+and return. A later revocation can still race the last authority snapshot within
+the documented bounded window.
+
+The installed path uses visibly fictional contacts and fixed framing. It invokes
+no model gateway, creates no task or inference reservation and confers no delivery
+authority. The reviewed upstream human read/write profile explicitly excludes
+paid/provider dispatch. Model admission, connection ownership and credential
+lifetime therefore remain a subsequent contract slice, as agreed for this build.
+No login/BFF, React composition or hosted activation is added here.
 
 ## Decision use, commits and recovery
 
@@ -192,10 +245,12 @@ Unsupported schemas/obligations, substituted actor/scope/target/hashes, missing
 authority versions, expiry and unknown outcomes are unusable.
 
 Both mandatory product obligations are honored: the durable native resource
-binding is rechecked and only native draft/evidence commands with their existing
-confirmation rules are installed. Gateplane business-approval obligations cannot
-enable campaign approval through this router. Review and generation endpoints
-are absent, so no capability or actor label can trigger inference or sending.
+binding is rechecked and native confirmation rules remain installed. When the
+preparation opt-in is selected, write obligations additionally retain the native
+operator/reviewer roles, exact email subject and distinct export approval purpose.
+Gateplane approval cannot substitute for those product decisions. Model and
+delivery commands remain absent, so no capability or actor label can trigger
+inference or sending.
 
 Gateplane and SQLite do not share a transaction. A revocation committed after
 the last Gateplane authority snapshot can race a product commit within the
@@ -226,7 +281,11 @@ current Gateplane verification and the existing inspection/reconciliation gate.
 `test_tester_access` uses an independent protocol peer plus real SQLite and ASGI,
 two organizations, fresh-process reads, actor removal, exact replay/download,
 commit-time revocation/outage/expiry, retargeting, malformed responses and atomic
-migration interruption. This is not a live identity-provider proof.
+migration interruption. This is not a live identity-provider proof. The preparation corpus in
+`test_tester_preparation_access` adds two authored organizations, staged-write
+revocation, separate capabilities/native roles, historical receipt versus current
+approval, source edits, lost export acknowledgement, remote fresh-instance reads
+and a local fresh-process exact download. It proves zero model calls/tasks.
 
 `scripts/check_gateplane_consumer.py` separately runs the actual pinned Gateplane
 context/decision routes over HTTP, migrated disposable PostgreSQL and the native
@@ -240,6 +299,8 @@ product using Gateplane's existing verification environment:
   --output /tmp/gtm-gateplane-conformance.json
 ```
 
+That opt-in script covers the original intake profile, not the new preparation
+capabilities. A composed pinned-Gateplane preparation probe remains unexecuted.
 The script refuses another Gateplane commit or dirty checkout, creates its own
 temporary loopback database, and stops/removes it after the check. No production
 database, real credentials, cloud resource or paid provider is used. It is opt-in
