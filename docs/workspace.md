@@ -78,13 +78,48 @@ The interface follows the publication's Arial/Helvetica typography, warm paper a
 
 ## Optional model copy
 
-Open **Local reviewer** to connect your own OpenRouter API key, then choose a model next to the copy permission in chat. The key check reads the key's status from OpenRouter. The model picker shows a short list from the public catalog, ranked by popularity within each price tier. It requires text input and output, support for tools and forced tool choice, and at least 16,384 tokens of context. The displayed input and output rates are in USD per million tokens. The free tier uses zero-price routes. The lower-cost tier caps input at $0.25 and output at $0.50. The standard tier caps input at $1 and output at $2. Catalog eligibility describes advertised capabilities.
+Open **Local reviewer** and choose **Connect OpenRouter**. The browser returns to the same workspace tab after authorization. Settings show the connected account as payer, the verified credit limit, expiry and the default model. Fixed authored framing remains available without a connection.
 
-The guarded connection request passes the key to the OpenRouter adapter. The workspace keeps the adapter in server memory and gives the browser a random connection handle scoped to the tab. Browser session storage retains the handle, model selection and a one-way credential binding. The binding is derived from the key and a random tab value. The raw key stays out of browser storage, SQLite and backups. Removing or replacing the connection revokes its handle. Connections expire after five minutes without activity and on server restart. A request already in flight can finish.
+The loopback server uses OpenRouter OAuth with S256 PKCE. Each attempt expires after five minutes, binds the state and verifier to the server's local organization, workspace root, operator, origin and initiating tab session, and permits one code exchange. The callback page performs no exchange until the browser sends the guarded same-origin command. Acquisition accepts a new inference key with unused, non-resetting OpenRouter credit of at most $1 USD and an expiry within one hour. It rechecks the original ceiling and expiry before inference. Use an OpenRouter workspace funded with credits for acceptance testing. The displayed ceiling describes OpenRouter credits.
 
-When you send a chat message, the browser saves its funding source, model and selected price tier before saving the message. Preparation inherits that choice even when the message acknowledgement is lost. Each model command also keeps its request ID and funding through retries. Reconnecting the same key in the original tab can restore access to saved work. The catalog is checked for new admission and a move above the selected ceilings requires a new selection. A staged admission keeps its existing limits. A server-key worker or a different browser session cannot dispatch browser-bound work. Audience confirmation records the selection and leaves continuation to the executor holding the original connection. Confirmation to prepare an existing brief uses that plan's binding.
+The key stays in one process's memory until disconnect, expiry or server restart. Refreshing the original tab retains the connection while the process and grant remain live. Disconnect removes the Acquisition credential. OpenRouter key settings can revoke the provider key separately. Calls already sent to the provider can finish. Browser storage contains opaque tab and connection handles, a funding binding and public model metadata. SQLite and backups contain neither the OAuth key nor its verifier.
 
-New chat model requests use the selected model for planning, follow-up routing and explicitly permitted copy and revisions. A saved preparation and its copy generation keep the model selected at planning admission. An amendment confirmed from a routed proposal keeps that proposal's model. The existing reservation limits and separate copy permission still apply. The **Workspace default** in chat and **Generate with GPT-OSS-120B** in the standalone campaign form use the existing server-side configuration from `OPENROUTER_API_KEY` or the ignored `.env.local` file. Verified workspaces retain their execution pause.
+New connected work and operator-funded intake use the single server-configured model. Set `ACQUISITION_OPENROUTER_MODEL` before starting the workspace. The default is `openai/gpt-6.1-terra`, with routing ceilings of $1 per million input tokens and $5 per million output tokens. Intake shows the model, payer, rate ceilings and call limit at consent. Each admitted request freezes its model, limits and credential binding. A different connection cannot fund its continuation. Status, completed receipts and eligible publication can be recovered without calling OpenRouter. The existing dedicated local operator path still uses `OPENROUTER_API_KEY` or the ignored `.env.local` file and is identified as operator-funded. Historical configurations and the standalone legacy campaign profile retain their recorded models. Verified workspaces retain their execution pause.
+
+For an older saved preparation without a model offer, choose **Resume preparation**.
+The workspace checks whether that saved revision was admitted. Admitted work
+reopens with its frozen settings. If no preparation or plan was admitted, the
+workspace shows the current model, payer and rate ceilings and asks for a
+separate funding confirmation. This check makes no provider call. Unavailable
+or mismatched recovery keeps the saved intent for another read-only check.
+
+### Credential continuity and hosted build order
+
+Current Acquisition connections and Commerce's explicit `until_expiry` connections both retain keys in one API process for a fixed maximum of one hour. Activity does not extend the deadline. Both preserve durable history separately from the key, and both lose keys on process restart. Acquisition access additionally requires the initiating tab's session value. A newly opened tab cannot restore the retained connection through authenticated account identity. Commerce already binds restoration to its Clerk login, tenant and human.
+
+For the hosted pilot, implement restoration through Gateplane's current actor,
+workspace and login session, then bind the public connection handle to that
+scope. Status failures should disable generation and allow a read-only retry.
+Navigation and review pauses should retain a connection through its original
+expiry. Disconnect and session revocation should prevent new provider dispatch.
+This is planned hosted work.
+
+Restart continuity requires an additional credential store. A shared encrypted
+store can hold the provider key with its original connection ID, owner,
+fingerprint, verified ceiling and expiry. Keep the encryption key in deployment
+secret management. Enforce expiry and revocation on each use, and recover the
+original connection identity across process changes. Gateplane supplies current
+identity and eligibility. Acquisition owns credential use and funding policy.
+Choose this store with the actual Aion deployment topology before hosted
+activation. A single-process pilot can retain the current RAM policy if users
+are told they must reconnect after a restart.
+
+Commerce also implements explicit recovery authorization for certain saved
+paid-response checkpoints after the original key expires. Acquisition currently
+recovers completed results and stops unfinished generation. Adding replacement
+funding for an unfinished request requires a separate native recovery decision
+that preserves the original model, recorded costs and remaining allowance.
+Connecting a new key alone grants no such authority.
 
 No model inference occurs simply by opening the interface, inspecting a campaign, reviewing, suppressing, handing off or simulating outcomes. Live preparation checks product evidence against the real current date as well as the sandbox's existing domain checks. A missing key, expired evidence or failed workflow is reported. A saved incomplete campaign can resume preparation through its existing run and inference receipts. A scoped request lookup recovers an admitted run even if its metadata write was lost, preserving its frozen context when editorial/learning memory later changes; unknown paid outcomes are not automatically dispatched again.
 

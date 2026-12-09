@@ -1,7 +1,7 @@
 export type OpenRouterModel = {
   id: string;
   name: string;
-  tier: "Free" | "Lower cost" | "Standard";
+  tier: "Free" | "Lower cost" | "Standard" | "Terra";
   input: number;
   output: number;
 };
@@ -11,7 +11,28 @@ export type OpenRouterSession = {
   binding: string;
   session: string;
   model?: Pick<OpenRouterModel, "id" | "name" | "tier">;
+  source?: "oauth";
+  credit_limit_usd?: string;
+  expires_at?: string;
 };
+
+export type OpenRouterCallback = { state: string; code: string };
+
+export function takeOpenRouterCallback():
+  OpenRouterCallback | null | undefined {
+  if (window.location.pathname !== "/openrouter/callback") return undefined;
+  const query = new URLSearchParams(window.location.search);
+  window.history.replaceState(null, "", "/");
+  const [state] = query.getAll("state");
+  const [code] = query.getAll("code");
+  return state &&
+    code &&
+    query.getAll("state").length === 1 &&
+    query.getAll("code").length === 1 &&
+    !query.has("error")
+    ? { state, code }
+    : null;
+}
 
 const storageKey = "workspace-openrouter";
 const sessionIdKey = "workspace-openrouter-session";

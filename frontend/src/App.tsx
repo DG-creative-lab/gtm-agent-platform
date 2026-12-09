@@ -28,12 +28,13 @@ import {
   date,
   download,
   money,
+  openRouterConnection,
   OpenRouterDisconnected,
   openRouterRequest,
   partialDelivery,
   read,
 } from "./api";
-import type { Act, Session, State } from "./api";
+import type { Act, OperatorModel, Session, State } from "./api";
 import { Badge, Empty, Modal } from "./ui";
 import { AudienceView, CopyView } from "./CampaignViews";
 import ReviewPanel from "./ReviewPanel";
@@ -56,7 +57,14 @@ type Page =
   | "intake";
 type Tab = "audience" | "copy";
 
-export default function App() {
+export default function App({
+  providerReturn,
+}: {
+  providerReturn?: Promise<{
+    connection: Awaited<ReturnType<typeof openRouterConnection>> | null;
+    error: string;
+  }>;
+}) {
   const [sessions, setSessions] = useState<Session[]>([]),
     [selected, setSelected] = useState(
       () => localStorage.getItem("workspace-selected") ?? "",
@@ -75,7 +83,12 @@ export default function App() {
     "auto" | "recorded" | "synthetic"
   >("auto");
   const [modelSession, setModelSession] = useState(openRouterSession);
-  const [showOpenRouter, setShowOpenRouter] = useState(false);
+  const [operatorModel, setOperatorModel] = useState<OperatorModel | null>(
+    null,
+  );
+  const [showOpenRouter, setShowOpenRouter] = useState(!!providerReturn);
+  const [checkingOpenRouter, setCheckingOpenRouter] = useState(true);
+  const [openRouterError, setOpenRouterError] = useState("");
   const [parent, setParent] = useState<string | null>(null);
   const [conversationMount, setConversationMount] =
     useState<HTMLDivElement | null>(null);
@@ -88,7 +101,32 @@ export default function App() {
     setModelSession(value);
   };
   useEffect(() => {
-    if (!modelSession) return;
+    let active = true;
+    async function restoreConnection() {
+      try {
+        const returned = await providerReturn;
+        if (!active) return;
+        // A callback response can be lost after the key was installed.
+        const { session, operatorModel } =
+          returned?.connection ?? (await openRouterConnection());
+        if (!active) return;
+        setOperatorModel(operatorModel ?? null);
+        if (session || openRouterSession()?.source === "oauth")
+          updateModelSession(session);
+        if (!session && returned?.error) setOpenRouterError(returned.error);
+      } catch (error) {
+        if (active) setOpenRouterError((error as Error).message);
+      } finally {
+        if (active) setCheckingOpenRouter(false);
+      }
+    }
+    void restoreConnection();
+    return () => {
+      active = false;
+    };
+  }, [providerReturn]);
+  useEffect(() => {
+    if (!modelSession || checkingOpenRouter) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const advance = async () => {
@@ -112,7 +150,7 @@ export default function App() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [modelSession]);
+  }, [modelSession, checkingOpenRouter]);
   const loadList = useCallback(async () => {
     const epoch = ++listGeneration.current;
     const list = await read<{
@@ -441,17 +479,7 @@ export default function App() {
               <ConversationWorkspace
                 companyContext={companyContext}
                 modelSession={modelSession}
-                onModelSelected={(model) => {
-                  if (modelSession)
-                    updateModelSession({
-                      ...modelSession,
-                      model: {
-                        id: model.id,
-                        name: model.name,
-                        tier: model.tier,
-                      },
-                    });
-                }}
+                operatorModel={operatorModel}
                 onModelSettings={() => setShowOpenRouter(true)}
                 onCampaignsChanged={loadList}
                 navigationTarget={conversationMount}
@@ -474,7 +502,10 @@ export default function App() {
           </div>
           {page === "knowledge" && <KnowledgeView />}
           <div hidden={page !== "intake"}>
-            <IntakeWorkspace active={page === "intake"} />
+            <IntakeWorkspace
+              active={page === "intake"}
+              operatorModel={operatorModel}
+            />
           </div>
           {page === "learning" && (
             <div className="outcomes-page" aria-label="Learning source">
@@ -971,6 +1002,8 @@ export default function App() {
       {showOpenRouter && (
         <OpenRouterSettings
           session={modelSession}
+          checking={checkingOpenRouter}
+          returnError={openRouterError}
           onChange={updateModelSession}
           onClose={() => setShowOpenRouter(false)}
         />

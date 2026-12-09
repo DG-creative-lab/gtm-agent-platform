@@ -1,4 +1,12 @@
-import { read, token } from "./api";
+import {
+  read,
+  savedModelFunding,
+  token,
+  validModelFunding,
+  sameModelFunding,
+  operatorFundingHeaders,
+} from "./api";
+import type { ModelFunding, SavedModelFunding } from "./api";
 import { intakeStore } from "./intake-api";
 import { openRouterHeaders, openRouterSession } from "./openrouter-session";
 import type { BriefInput, CompanyInput, IntakeSnapshot } from "./intake-api";
@@ -22,7 +30,7 @@ export type IntakePlanView = {
     fingerprint: string;
     brief: IntakeSnapshot<BriefInput>;
     company: IntakeSnapshot<CompanyInput>;
-    model_config: { model: string };
+    model_config: SavedModelFunding;
   };
   plan: null | {
     status: string;
@@ -43,6 +51,7 @@ export type IntakePlanView = {
 };
 export type PendingPlan = {
   store_id: string;
+  funding?: ModelFunding;
   payload: {
     request_id: string;
     brief_id: string;
@@ -57,7 +66,10 @@ export function pendingPlan(): PendingPlan | null {
   try {
     const value = JSON.parse(raw);
     if (
-      Object.keys(value).sort().join() !== "payload,store_id" ||
+      !["payload,store_id", "funding,payload,store_id"].includes(
+        Object.keys(value).sort().join(),
+      ) ||
+      (value.funding !== undefined && !validModelFunding(value.funding)) ||
       typeof value.store_id !== "string" ||
       !value.store_id ||
       Object.keys(value.payload).sort().join() !==
@@ -82,6 +94,7 @@ export function pendingPlan(): PendingPlan | null {
 export function queuePlan(
   storeId: string,
   brief: IntakeSnapshot<BriefInput>,
+  funding: ModelFunding,
 ): PendingPlan {
   if (!storeId)
     throw new Error("Load the original workspace store before planning.");
@@ -91,6 +104,7 @@ export function queuePlan(
     );
   const value: PendingPlan = {
     store_id: storeId,
+    funding,
     payload: {
       request_id: crypto.randomUUID(),
       brief_id: brief.id,
@@ -115,12 +129,49 @@ export async function dispatchPlan(
     );
   // A completed request can be reconciled after a server/provider-session restart
   // without restoring credentials or dispatching a model task again.
-  const original = await fetch(
+  let original = await fetch(
     `/api/intake/plans/${encodeURIComponent(value.payload.request_id)}`,
     {
       headers: { "X-Workspace-Token": token() },
     },
   );
+  if (
+    original.status === 404 &&
+    (!value.funding || (!value.funding.browser && !value.funding.operator))
+  ) {
+    // The dedicated endpoint cannot admit work. Older servers reject this route.
+    original = await fetch("/api/intake/plans/reconcile", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Workspace-Token": token(),
+        "X-Intake-Store": value.store_id,
+      },
+      body: JSON.stringify(value.payload),
+    });
+    if (original.status === 409) {
+      const proof = await original.json();
+      if (
+        proof.intake_plan_not_admitted === true &&
+        proof.store_id === value.store_id &&
+        proof.request_id === value.payload.request_id &&
+        proof.brief_id === value.payload.brief_id &&
+        proof.brief_revision === value.payload.brief_revision
+      ) {
+        if (JSON.stringify(pendingPlan()) !== JSON.stringify(value))
+          throw new Error(
+            "The original planning recovery changed. Reload before continuing.",
+          );
+        sessionStorage.removeItem(key);
+        throw new PlanRejected(proof.error);
+      }
+      throw new Error(
+        proof.error ??
+          "Planning reconciliation is unconfirmed. Keep the original request.",
+      );
+    }
+  }
+  let funding = value.funding;
   if (original.ok) {
     const saved = (await original.json()) as IntakePlanView;
     if (
@@ -139,18 +190,37 @@ export async function dispatchPlan(
       sessionStorage.removeItem(key);
       return saved;
     }
+    const admitted = savedModelFunding(saved.source.model_config);
+    if (funding && !sameModelFunding(funding, admitted))
+      throw new Error(
+        "The original planning funding does not match its saved request.",
+      );
+    funding = admitted;
   } else if (original.status !== 404) {
     throw new Error(
       "The original planning progress is unavailable. Keep and resume the same request.",
     );
   }
+  if (!funding)
+    throw new Error(
+      "The original planning request has no saved funding. Inspect its saved progress.",
+    );
+  let headers: Record<string, string>;
+  if (funding.browser) {
+    const current = openRouterSession();
+    if (!current || current.binding !== funding.browser.binding)
+      throw new Error(
+        "The original OpenRouter connection is unavailable. Inspect the saved planning request.",
+      );
+    headers = openRouterHeaders({ ...current, model: funding.browser.model });
+  } else headers = operatorFundingHeaders(funding);
   const response = await fetch("/api/intake/plans", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Workspace-Token": token(),
       "X-Intake-Store": value.store_id,
-      ...openRouterHeaders(openRouterSession()),
+      ...headers,
     },
     body: JSON.stringify(value.payload),
   });
@@ -210,6 +280,7 @@ export function queuePlanResume(view: IntakePlanView): PendingPlan {
     throw new Error("Confirm the original planning request first.");
   const value: PendingPlan = {
     store_id: view.store_id,
+    funding: savedModelFunding(view.source.model_config),
     payload: {
       request_id: view.request_id,
       brief_id: view.source.brief_id,

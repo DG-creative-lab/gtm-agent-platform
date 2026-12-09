@@ -212,6 +212,24 @@ class Workspace(WorkspaceViews):
     def intake_plan(self, request_id):
         return self._conversation_app().intake_planning.view('local-conversations', request_id)
 
+    def reconcile_intake_plan(self, request_id, brief_id, brief_revision, allow_model):
+        identifier(request_id), identifier(brief_id)
+        if type(brief_revision) is not int or not 1 <= brief_revision <= 1_000_000 or allow_model is not True:
+            raise ValueError("Reconcile one exact saved brief revision.")
+        with self.lock:
+            native = self._conversation_app().intake_planning
+            store_id = self.intake.store_identity()
+            try:
+                source = native.store.request('local-conversations', request_id)
+            except NotFound:
+                return {"intake_plan_not_admitted": True, "store_id": store_id,
+                        "request_id": request_id, "brief_id": brief_id, "brief_revision": brief_revision,
+                        "error": "No planning admission was found. Review the current model offer and confirm a new planning request."}
+            if (source["actor"] != "local-operator" or source["brief_id"] != brief_id
+                    or source["brief_revision"] != brief_revision or source["store_id"] != store_id):
+                raise Conflict("The original planning request binds different source inputs.")
+            return native.view('local-conversations', request_id)
+
     def request_intake_plan(self, request_id, brief_id, brief_revision, allow_model):
         if allow_model is not True:
             raise ValueError('Explicit permission for at most two planning calls is required')
@@ -227,6 +245,8 @@ class Workspace(WorkspaceViews):
                     raise Conflict('Reconnect the original planning provider before resuming this request')
                 raise IntakePlanningRejected('Connect an OpenRouter model before requesting interpretation')
             config = ModelConfig(**old['model_config']) if old else None
+            if config is not None and not self.models.matches(old['model_config']):
+                raise Conflict('Continue this planning request with its original OpenRouter funding')
             app = self._conversation_app(with_model=True, model_config=config)
             run_id = app.intake_planning.request('local-conversations', 'local-operator', request_id, brief_id, brief_revision)
             app.worker.drain('local-conversations', run_id=run_id)
@@ -525,7 +545,7 @@ class Workspace(WorkspaceViews):
         if old is None:self._require_company_context(conversation_id)
         try:
             context=old['context'] if old else self.action_context(conversation_id,expected_revision)
-            if self.models.binding and old is None and type(content) is str:
+            if self.models.has_selection_context and old is None and type(content) is str:
                 shortcut = action_alias(content, typed=context['schema'] == 'routing-context/v3')
                 target = context.get('action_targets', {}).get('prepare_campaign', {}).get('target')
                 if shortcut is None or (shortcut == 'prepare_campaign' and target and target['mode'] == 'planning'):
@@ -921,6 +941,29 @@ class Workspace(WorkspaceViews):
 
     def preparation_generation(self, organization, row):
         return self.preparation_host.preparation_generation(organization, row)
+
+    def reconcile_preparation(self, conversation_id, expected_revision, fixture, allow_model_copy, use_audience_catalogue=False):
+        identifier(conversation_id)
+        if (type(expected_revision) is not int or not 1 <= expected_revision <= 1_000_000
+                or any(type(value) is not bool for value in (fixture, allow_model_copy, use_audience_catalogue))
+                or (fixture and allow_model_copy)):
+            raise ValueError('Reconcile one exact saved preparation revision and its permissions')
+        with self.lock:
+            self._require_company_context(conversation_id)
+            source = self.preparation_source('local-conversations', conversation_id)
+            if source['revision'] != expected_revision:
+                raise Conflict('The saved brief changed. Inspect its current revision before preparing')
+            row = self.preparations.store.for_revision('local-conversations', conversation_id, expected_revision)
+            if row and (row['inputs']['fixture'] != fixture
+                        or row['inputs']['allow_model_copy'] != allow_model_copy
+                        or bool(row['inputs'].get('use_audience_catalogue')) != use_audience_catalogue):
+                raise Conflict('The admitted preparation has different saved permissions')
+            admitted = row is not None or any(plan['revision'] == expected_revision for plan in source['plans'])
+            return {'conversation_id': conversation_id, 'revision': expected_revision,
+                    'fixture': fixture, 'allow_model_copy': allow_model_copy,
+                    'use_audience_catalogue': use_audience_catalogue,
+                    'store_id': self.intake.store_identity(), 'preparation_not_admitted': not admitted,
+                    'conversation': self.conversation(conversation_id) if admitted else None}
 
     def start_preparation(self, conversation_id, request_id, expected_revision, fixture, allow_model_copy, use_audience_catalogue=False):
         self._require_company_context(conversation_id)

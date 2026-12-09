@@ -31,7 +31,7 @@
   },
   {
     "file": "openrouter.spec.mjs",
-    "title": "browser retry keeps the original model and tier without storing or resending the raw key",
+    "title": "browser retry keeps its original model when the default changes",
     "protects": "Browser funding retry retains settings and avoids resending credentials"
   },
   {

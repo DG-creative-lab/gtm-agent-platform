@@ -32,6 +32,7 @@ BROWSER_SHARDS ?= 1
 interface-check:
 	pnpm --dir frontend run build
 	pnpm --dir frontend run format:check
+	pnpm --dir frontend exec node scripts/check-browser-suites.mjs
 	BROWSER_SHARD=$(BROWSER_SHARD) BROWSER_SHARDS=$(BROWSER_SHARDS) pnpm --dir frontend test
 
 .PHONY: boundary-check

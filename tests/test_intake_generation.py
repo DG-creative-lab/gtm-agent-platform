@@ -398,7 +398,11 @@ class IntakeGenerationHttpTests(unittest.TestCase):
         command={'request_id':'generated','context_request_id':'email-review','preview_id':p['id'],'allow_model_generation':True,
             'evidence':{'reference_ids':[r['id'] for r in p['references']],'checked_on':p['checked_on'],'review_days':1,
                 'note':'Reviewed exact wording and sources.','confirmed_official_sources':True,'confirmed_exact_wording':True}}
-        h={'X-Intake-Store':p['store_id']};gateway=OfflineGateway()
+        models = self.server.workspace.models
+        models.default_model = 'openai/gpt-oss-120b'
+        offer = {'model': models.default_model, 'max_prompt_usd_per_million': 1,
+                 'max_completion_usd_per_million': 2}
+        h={'X-Intake-Store':p['store_id'], 'X-Operator-Model-Offer':json.dumps(offer)};gateway=OfflineGateway()
         with patch.object(self.server.workspace.models,'_legacy_gateway',return_value=gateway):
             for path in ('/api/intake/email-generations','/api/intake/email-generations/resume','/api/intake/email-generations/stop'):
                 self.assertEqual(self.request(path,headers=h|{'Origin':self.base})[0],404)
@@ -412,8 +416,28 @@ class IntakeGenerationHttpTests(unittest.TestCase):
             code,body,_=self.request('/api/intake/email-generations',malformed,h)
             self.assertEqual(code,409,body);self.assertTrue(json.loads(body)['email_not_saved'])
             self.assertEqual(gateway.requests,[])
-            code,body,_=self.request('/api/intake/email-generations',command,h)
+            models.default_model = 'openai/gpt-6.1-terra'
+            for header in ({'X-Intake-Store':p['store_id']}, h):
+                code,body,_=self.request('/api/intake/email-generations',command,header)
+                self.assertEqual(code,409,body)
+                self.assertTrue(json.loads(body)['email_not_saved'])
+                self.assertEqual(self.request('/api/intake/email-generations/generated')[0],404)
+            self.assertEqual(gateway.requests,[])
+            models.default_model = offer['model']
+            from acquisition.workflows.intake_generation import IntakeEmailGeneration
+            with patch.object(IntakeEmailGeneration,'resume',autospec=True,
+                              side_effect=lambda app,organization,actor,key:app.request(organization,actor,key)):
+                code,body,_=self.request('/api/intake/email-generations',command,h)
+            self.assertEqual(code,200,body);self.assertEqual(json.loads(body)['status'],'queued')
+            self.assertEqual(gateway.requests,[])
+            models.default_model = 'openai/gpt-6.1-terra'
+            code,body,_=self.request('/api/intake/email-generations/resume',{'request_id':'generated'},h)
             self.assertEqual(code,200,body);self.assertEqual(json.loads(body)['status'],'completed')
+            self.assertEqual(json.loads(body)['model_config']['max_completion_usd_per_million'],2)
+            for request in gateway.requests:
+                self.assertEqual(request['model'],offer['model'])
+                self.assertEqual(request['provider']['max_price']['completion'],2)
+        models.default_model = 'openai/gpt-6.1-terra'
         with patch.object(self.server.workspace.models,'_legacy_gateway',side_effect=AssertionError('Completed requests never activate a provider')):
             for path,payload in (('/api/intake/email-generations/generated',None),('/api/intake/email-generations',command),('/api/intake/email-generations/resume',{'request_id':'generated'})):
                 code,body,_=self.request(path,payload,h);self.assertEqual(code,200,body)

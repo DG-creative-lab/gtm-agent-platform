@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowUpRight,
@@ -17,13 +17,14 @@ import {
   MessageNotSavedError,
   ModelSelectionNotSavedError,
   money,
+  modelOffer,
   pendingPreparation,
+  reconcilePreparation,
   read,
   replay,
 } from "./api";
-import type { ModelFunding, State } from "./api";
-import { ModelPicker } from "./OpenRouterSettings";
-import type { OpenRouterModel, OpenRouterSession } from "./openrouter-session";
+import type { ModelFunding, OperatorModel, State } from "./api";
+import type { OpenRouterSession } from "./openrouter-session";
 import "./conversation.css";
 import ConversationActions, {
   type AudienceCandidate,
@@ -225,7 +226,7 @@ const example =
 export default function ConversationWorkspace({
   companyContext,
   modelSession,
-  onModelSelected,
+  operatorModel,
   onModelSettings,
   onOpenCampaign,
   navigationTarget,
@@ -235,7 +236,7 @@ export default function ConversationWorkspace({
 }: {
   companyContext: boolean;
   modelSession: OpenRouterSession | null;
-  onModelSelected: (model: OpenRouterModel) => void;
+  operatorModel: OperatorModel | null;
   onModelSettings: () => void;
   onOpenCampaign: (state: State) => void;
   navigationTarget: HTMLElement | null;
@@ -287,6 +288,15 @@ export default function ConversationWorkspace({
   );
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const recoveryConsentId = useId();
+  const [reconfirmation, setReconfirmation] =
+    useState<PreparationIntent | null>(null);
+  const [reconfirmationConsent, setReconfirmationConsent] = useState("");
+  const recoveryOffer = modelOffer(operatorModel);
+  const recoveryConsentKey = JSON.stringify({
+    intent: reconfirmation,
+    offer: recoveryOffer,
+  });
   const [reviewing, setReviewing] = useState(
     () => localStorage.getItem("conversation-review-session") ?? "",
   );
@@ -441,6 +451,54 @@ export default function ConversationWorkspace({
     };
   }, [selected, preparing, active]);
 
+  const preparationInputs = (intent: PreparationIntent) => ({
+    expected_revision: intent.expected_revision,
+    fixture: intent.fixture,
+    allow_model_copy: intent.allow_model_copy,
+    ...(intent.use_audience_catalogue ? { use_audience_catalogue: true } : {}),
+  });
+  const inspectPreparation = async (
+    intent: PreparationIntent,
+    funding?: ModelFunding,
+  ) => {
+    const stamp = epoch.current;
+    const result = await reconcilePreparation<Conversation>(
+      intent.conversationId,
+      preparationInputs(intent),
+      funding,
+    );
+    if (stamp !== epoch.current) return false;
+    if (!result.preparation_not_admitted) {
+      updatePreparationIntent(intent, false);
+      setReconfirmation(null);
+      accept(result.conversation!);
+      return false;
+    }
+    return true;
+  };
+  const confirmPreparationFunding = async () => {
+    if (
+      !reconfirmation ||
+      !recoveryOffer ||
+      reconfirmationConsent !== recoveryConsentKey ||
+      busy
+    )
+      return;
+    const intent = reconfirmation;
+    const funding = recoveryOffer.funding;
+    setBusy("Confirming the saved preparation");
+    setError("");
+    try {
+      if (await inspectPreparation(intent, funding)) {
+        setReconfirmation(null);
+        await continuePreparation({ ...intent, funding });
+      }
+    } catch (error) {
+      setError((error as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
   const continuePreparation = async (intent: PreparationIntent) => {
     updatePreparationIntent(intent, true);
     let value: Conversation;
@@ -455,7 +513,7 @@ export default function ConversationWorkspace({
             ? { use_audience_catalogue: true }
             : {}),
         },
-        intent.funding,
+        intent.fixture ? undefined : (intent.funding ?? null),
       );
     } catch (error) {
       if (error instanceof ModelSelectionNotSavedError)
@@ -514,7 +572,7 @@ export default function ConversationWorkspace({
     setBusy("Saving your request");
     const funding =
       !pendingMessage || resendLegacyFollowup
-        ? captureModelFunding()
+        ? captureModelFunding(operatorModel)
         : pendingMessage.funding;
     let current = conversation;
     try {
@@ -691,7 +749,7 @@ export default function ConversationWorkspace({
       setBusy("Starting campaign preparation");
       if (!intent.funding)
         throw new Error(
-          "Your message was saved. Choose a model and resume preparation to confirm funding.",
+          "Your message was saved. Check OpenRouter settings and confirm funding before resuming preparation.",
         );
       await continuePreparation(intent);
       await list();
@@ -746,10 +804,21 @@ export default function ConversationWorkspace({
     setBusy("Resuming the request");
     try {
       if (preparationIntent) {
-        await continuePreparation({
-          ...preparationIntent,
-          funding: preparationIntent.funding ?? captureModelFunding(),
-        });
+        const remembered = pendingPreparation(
+          conversation.id,
+          conversation.revision,
+        );
+        const funding = preparationIntent.funding ?? remembered?.funding;
+        if (
+          !preparationIntent.fixture &&
+          !funding?.browser &&
+          !funding?.operator
+        ) {
+          if (await inspectPreparation(preparationIntent)) {
+            setReconfirmation(preparationIntent);
+            setReconfirmationConsent("");
+          }
+        } else await continuePreparation({ ...preparationIntent, funding });
         return;
       }
       const plan = conversation.current_plan;
@@ -1445,6 +1514,59 @@ export default function ConversationWorkspace({
               </button>
             ) : null}
           </div>
+          {reconfirmation &&
+            conversation?.id === reconfirmation.conversationId &&
+            conversation.revision === reconfirmation.expected_revision && (
+              <section
+                className="intake-recovery"
+                aria-label="Confirm preparation funding"
+              >
+                <h3>Confirm funding for the saved brief</h3>
+                <p role="status">
+                  No preparation was admitted for this revision. Your original
+                  source and copy permission are kept.
+                </p>
+                {recoveryOffer ? (
+                  <>
+                    <p id={recoveryConsentId + "-terms"}>
+                      Model {recoveryOffer.name}. {recoveryOffer.payer} pays up
+                      to ${recoveryOffer.input} per million input tokens and $
+                      {recoveryOffer.output} per million output tokens.
+                    </p>
+                    <label
+                      className="conversation-consent"
+                      htmlFor={recoveryConsentId}
+                    >
+                      <input
+                        id={recoveryConsentId}
+                        aria-describedby={recoveryConsentId + "-terms"}
+                        type="checkbox"
+                        disabled={!!busy}
+                        checked={reconfirmationConsent === recoveryConsentKey}
+                        onChange={(event) =>
+                          setReconfirmationConsent(
+                            event.target.checked ? recoveryConsentKey : "",
+                          )
+                        }
+                      />
+                      I confirm this model and funding for the saved brief.
+                    </label>
+                    <button
+                      type="button"
+                      className="button primary"
+                      disabled={
+                        !!busy || reconfirmationConsent !== recoveryConsentKey
+                      }
+                      onClick={() => void confirmPreparationFunding()}
+                    >
+                      Confirm model and resume preparation
+                    </button>
+                  </>
+                ) : (
+                  <p>Connect OpenRouter in settings to confirm funding.</p>
+                )}
+              </section>
+            )}
           <form
             className="conversation-compose"
             onSubmit={(event) => {
@@ -1534,11 +1656,21 @@ export default function ConversationWorkspace({
                   />
                   Allow model copy for this request
                 </label>
-                <ModelPicker
-                  session={modelSession}
-                  onSelect={onModelSelected}
-                  onSettings={onModelSettings}
-                />
+                {modelSession?.model || operatorModel ? (
+                  <span className="composer-model">
+                    {modelSession?.model
+                      ? `Model ${modelSession.model.name} · Your OpenRouter account`
+                      : `Model ${operatorModel?.model} · Workspace operator`}
+                  </span>
+                ) : (
+                  <button
+                    className="button secondary composer-model"
+                    type="button"
+                    onClick={onModelSettings}
+                  >
+                    Connect OpenRouter
+                  </button>
+                )}
               </section>
             )}
             {pendingMessage?.canResendLegacyFollowup && (

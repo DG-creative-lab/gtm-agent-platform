@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import type { FormEvent, InputHTMLAttributes } from "react";
+import type { OperatorModel } from "./api";
 import {
   dispatchIntake,
   intakePage,
@@ -144,7 +145,13 @@ function Field({
   );
 }
 
-export default function IntakeWorkspace({ active }: { active: boolean }) {
+export default function IntakeWorkspace({
+  active,
+  operatorModel,
+}: {
+  active: boolean;
+  operatorModel: OperatorModel | null;
+}) {
   const [companies, setCompanies] = useState<IntakeSnapshot<CompanyInput>[]>(
     [],
   );
@@ -989,6 +996,7 @@ export default function IntakeWorkspace({ active }: { active: boolean }) {
           brief={briefBase}
           storeId={storeId}
           active={active}
+          operatorModel={operatorModel}
           disabled={
             busy ||
             !!pending ||
@@ -1006,6 +1014,7 @@ export default function IntakeWorkspace({ active }: { active: boolean }) {
           brief={briefBase}
           storeId={storeId}
           active={active}
+          operatorModel={operatorModel}
           sourceVersion={`${companyBase?.id ?? ""}:${companyBase?.revision ?? ""}`}
           disabled={
             busy ||

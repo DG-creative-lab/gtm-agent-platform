@@ -455,6 +455,42 @@ class WorkspaceHttpTests(unittest.TestCase):
             self.assertEqual(expired["binding"], connection["binding"])
             self.assertEqual(self.request(advance, {}, handle | {"X-OpenRouter-Handle": expired["handle"]})[0], 409)
 
+    def test_oauth_callback_requires_a_guarded_post_from_the_original_browser(self):
+        from urllib.parse import parse_qs, urlsplit
+        from acquisition.adapters.models.openrouter_oauth import CreditGrant
+        from decimal import Decimal
+        from time import time
+
+        endpoint = "/api/openrouter/"
+        tab = {"X-OpenRouter-Session": str(uuid4())}
+        models = self.server.workspace.models
+        with (patch.object(models._oauth, "exchange", return_value="fixture-secret") as exchange,
+              patch.object(models._oauth, "grant", return_value=CreditGrant(Decimal("1"), time() + 30))):
+            self.assertEqual(self.request(endpoint + "begin", {}, tab | {"Origin": "https://foreign.invalid"})[0], 403)
+            code, body, _ = self.request(endpoint + "begin", {}, tab)
+            self.assertEqual(code, 200)
+            query = parse_qs(urlsplit(json.loads(body)["authorization_url"]).query)
+            self.assertEqual(query["callback_url"], [self.base + "/openrouter/callback"])
+            state = query["state"][0]
+            code, body, headers = self.request(f"/openrouter/callback?state={state}&code=fixture-code")
+            self.assertEqual(code, 200)
+            self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+            self.assertNotIn(b"fixture-code", body)
+            payload = {"state": state, "code": "fixture-code"}
+            self.assertEqual(self.request(endpoint + "complete", payload, tab | {"X-Workspace-Token": "wrong"})[0], 403)
+            self.assertEqual(self.request(endpoint + "complete", payload, {"X-OpenRouter-Session": str(uuid4())})[0], 409)
+            exchange.assert_not_called()
+            code, body, _ = self.request(endpoint + "complete", payload, tab)
+            self.assertEqual(code, 200)
+            self.assertNotIn(b"fixture-secret", body)
+            result = json.loads(body)
+            handle = {"X-OpenRouter-Handle": result["connection"]["handle"]}
+            self.assertEqual(json.loads(self.request(endpoint + "status", headers=tab)[1]), result)
+            self.assertEqual(self.request(endpoint + "disconnect-oauth", {}, tab | handle)[0], 200)
+            self.assertIsNone(json.loads(self.request(endpoint + "status", headers=tab)[1])["connection"])
+            self.assertEqual(self.request(endpoint + "advance", {}, tab | handle)[0], 409)
+            exchange.assert_called_once()
+
     def test_shutdown_holds_root_lock_until_browser_inference_commits(self):
         entered, release, closed = threading.Event(), threading.Event(), threading.Event()
         workspace = self.server.workspace
@@ -661,7 +697,9 @@ class WorkspaceHttpTests(unittest.TestCase):
             self.assertEqual(self.request(path)[0], 200)
             self.assertEqual(model.requests, [])
             self.assertEqual(self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1, "approve": True})[0], 400)
-            status, body, _ = self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1})
+            offer={"model":"openai/gpt-oss-120b","max_prompt_usd_per_million":1,"max_completion_usd_per_million":2}
+            status, body, _ = self.request(path + "/plan", {"request_id": "plan", "expected_revision": 1},
+                                            {"X-Operator-Model-Offer":json.dumps(offer)})
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)["current_plan"]["result"]["budget_pence"], 60000)
             self.assertEqual(len(model.requests), 1)
@@ -717,6 +755,77 @@ class WorkspaceHttpTests(unittest.TestCase):
         self.assertEqual(self.request(path, payload | {"request_id": "another-key"})[0], 409)
         self.assertEqual(len(self.server.workspace.preparations.store.listing("local-conversations")), 1)
         self.assertEqual(self.server.workspace.listing()["sessions"], [])
+
+    def test_retained_conversation_preparation_checks_offer_and_replays_its_original_model(self):
+        workspace = self.server.workspace
+        cid = workspace.create_conversation("retained", "Retained legacy conversation")["id"]
+        workspace.message_conversation(cid, "brief", 0, "Prepare a £600 UK contractor campaign.")
+        self.server.preparation_stop.set()
+        self.server.preparation_worker.join(5)
+        model = CombinedModel()
+        current = _build_workspace(workspace.root, real_clock=lambda:self.now, gateway_factory=lambda:model)
+        self.server.workspace = self.server._http.workspace = current
+        path = "/api/conversations/" + cid + "/preparations"
+        command = {"request_id":"original", "expected_revision":1, "fixture":False, "allow_model_copy":False}
+        offer = {"model":"openai/gpt-oss-120b", "max_prompt_usd_per_million":1, "max_completion_usd_per_million":2}
+        headers = {"X-Operator-Model-Offer":json.dumps(offer)}
+        for funding in ({}, headers):
+            code, body, _ = self.request(path, command, funding)
+            self.assertEqual(code,409,body)
+            self.assertTrue(json.loads(body)["model_selection_not_saved"])
+        self.assertEqual(current.preparations.store.listing("local-conversations"),[])
+        self.assertEqual(model.planner.requests,[])
+        reconcile = path + "/reconcile"
+        recovery = {key:value for key,value in command.items() if key != 'request_id'}
+        store_id = current.intake.store_identity()
+        proof_headers = {'X-Intake-Store':store_id}
+        with patch.object(current.models,'_legacy_gateway',side_effect=AssertionError('Reconciliation must not resolve a model gateway')):
+            code, body, _ = self.request(reconcile, recovery, proof_headers)
+            self.assertEqual(code,200,body)
+            proof=json.loads(body)
+            self.assertTrue(proof['preparation_not_admitted'])
+            self.assertEqual((proof['store_id'],proof['conversation_id'],proof['revision']), (store_id,cid,1))
+            self.assertIsNone(proof['conversation'])
+            code, body, _ = self.request(reconcile, recovery, {'X-Intake-Store':'other-store'})
+            self.assertEqual(code,409,body)
+            self.assertNotIn('preparation_not_admitted',json.loads(body))
+            code, body, _ = self.request(reconcile, recovery, proof_headers | headers)
+            self.assertEqual(code,400,body)
+        current.models.default_model = offer["model"]
+        # The context row can commit before task admission. Recovery must keep it.
+        with patch.object(current.preparations,'_admit_plan',side_effect=OSError('Process interrupted after context commit')):
+            code, body, _ = self.request(path, command, headers)
+            self.assertEqual(code,500,body)
+        staged=current.preparations.store.for_revision('local-conversations',cid,1)
+        self.assertEqual(staged['status'],'admitting')
+        self.assertEqual(model.planner.requests,[])
+        with patch.object(current.models,'_legacy_gateway',side_effect=AssertionError('Reconciliation must remain provider-free')):
+            code, body, _ = self.request(reconcile,recovery,proof_headers)
+            self.assertEqual(code,200,body)
+            proof=json.loads(body)
+            self.assertFalse(proof['preparation_not_admitted'])
+            self.assertEqual(proof['conversation']['preparations'][0]['id'],staged['id'])
+            code, body, _ = self.request(reconcile,recovery | {'allow_model_copy':True},proof_headers)
+            self.assertEqual(code,409,body)
+            self.assertNotIn('preparation_not_admitted',json.loads(body))
+        code, body, _ = self.request(path, command, headers)
+        self.assertEqual(code,202,body)
+        original = json.loads(body)["preparations"][0]
+        current.models.default_model = "openai/gpt-6.1-terra"
+        code, body, _ = self.request(path, command, headers)
+        self.assertEqual(code,202,body)
+        self.assertEqual(json.loads(body)["preparations"][0]["id"],original["id"])
+        current.advance_preparations()
+        current.advance_preparations()
+        self.assertEqual(len(model.planner.requests),1)
+        self.assertEqual(model.planner.requests[0]["model"],offer["model"])
+        self.assertEqual(model.planner.requests[0]["provider"]["max_price"]["completion"],2)
+        action = {"request_id":"new-route", "expected_revision":1,
+                  "content":"Could you unpack this campaign for me?", "allow_model_copy":False}
+        code, body, _ = self.request("/api/conversations/" + cid + "/actions", action, headers)
+        self.assertEqual(code,409,body)
+        self.assertTrue(json.loads(body)["action_not_saved"])
+        self.assertEqual(current._conversation_app().actions.store.listing("local-conversations",cid),[])
 
     def test_copy_revision_route_preserves_transport_and_consent_boundaries(self):
         state = self.server.workspace.create("revision-fixture", "fixture")

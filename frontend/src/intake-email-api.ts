@@ -1,4 +1,12 @@
-import { read, token, captureModelFunding } from "./api";
+import {
+  read,
+  token,
+  captureModelFunding,
+  savedModelFunding,
+  validModelFunding,
+  sameModelFunding,
+  operatorFundingHeaders,
+} from "./api";
 import type { ModelFunding } from "./api";
 import { openRouterHeaders, openRouterSession } from "./openrouter-session";
 import { intakeStore } from "./intake-api";
@@ -132,87 +140,36 @@ export type GenerationStatus = {
   calls: { status: string; error: string | null }[];
 };
 export class EmailFundingUnavailable extends Error {}
-const tiers = {
-  Free: [0, 0],
-  "Lower cost": [0.25, 0.5],
-  Standard: [1, 2],
-} as const;
-function validFunding(value: ModelFunding): boolean {
-  if (!value || Object.keys(value).join() !== "browser") return false;
-  const browser = value.browser;
-  if (browser === null) return true;
-  const model = browser?.model;
-  return (
-    !!browser &&
-    Object.keys(browser).sort().join() === "binding,model" &&
-    typeof browser.binding === "string" &&
-    /^[a-f0-9]{64}$/.test(browser.binding) &&
-    !!model &&
-    Object.keys(model).sort().join() === "id,name,tier" &&
-    typeof model.id === "string" &&
-    model.id.length > 0 &&
-    model.id.length <= 160 &&
-    !/\s/.test(model.id) &&
-    typeof model.name === "string" &&
-    model.name.length > 0 &&
-    model.name.length <= 512 &&
-    Object.hasOwn(tiers, model.tier)
-  );
-}
 function admittedFunding(status: GenerationStatus): ModelFunding {
-  const config = status.model_config;
-  if (
-    !config ||
-    typeof config.model !== "string" ||
-    !config.model ||
-    config.model.length > 160 ||
-    /\s/.test(config.model)
-  )
-    throw new EmailFundingUnavailable(
-      "The original generation model settings are unavailable. Keep its recovery data.",
-    );
-  if (config.browser_binding === undefined) return { browser: null };
-  const tier = (Object.keys(tiers) as (keyof typeof tiers)[]).find(
-    (t) =>
-      tiers[t][0] === config.max_prompt_usd_per_million &&
-      tiers[t][1] === config.max_completion_usd_per_million,
-  );
-  const funding: ModelFunding = {
-    browser: {
-      binding: config.browser_binding,
-      model: { id: config.model, name: config.model, tier: tier! },
-    },
-  };
-  if (!validFunding(funding))
+  try {
+    return savedModelFunding(status.model_config);
+  } catch {
     throw new EmailFundingUnavailable(
       "The original generation funding cannot be restored. Keep its request and inspect its saved model settings.",
     );
-  return funding;
+  }
 }
 function generationHeaders(c: PendingEmail, status: GenerationStatus | null) {
   if (status?.status === "ready_to_publish") return {};
   // Older unadmitted commands have no recoverable funding authority. Never infer it from today's selector.
-  const funding = c.funding ?? (status ? admittedFunding(status) : null);
-  if (!funding || !validFunding(funding))
+  let funding = c.funding ?? (status ? admittedFunding(status) : null);
+  if (!funding || !validModelFunding(funding))
     throw new EmailFundingUnavailable(
       "This original generation has no saved funding selection. Keep its recovery data or stop the original request before starting again.",
     );
   if (status) {
     const native = admittedFunding(status);
-    if (
-      funding.browser?.binding !== native.browser?.binding ||
-      funding.browser?.model?.id !== native.browser?.model?.id ||
-      funding.browser?.model?.tier !== native.browser?.model?.tier
-    )
+    if (!sameModelFunding(funding, native))
       throw new EmailFundingUnavailable(
         "The saved funding does not match the original generation admission. Keep its recovery data.",
       );
+    funding = native;
   }
-  if (!funding.browser) return {};
+  if (!funding.browser) return operatorFundingHeaders(funding);
   const current = openRouterSession();
   if (!current || current.binding !== funding.browser.binding)
     throw new EmailFundingUnavailable(
-      "Reconnect the original OpenRouter key in this tab before retrying this generation.",
+      "The original OpenRouter connection is unavailable. Review or stop the saved generation.",
     );
   return openRouterHeaders({ ...current, model: funding.browser.model });
 }
@@ -271,7 +228,7 @@ export function pendingEmail(): PendingEmail | null {
             ]
           : []),
       ].includes(Object.keys(v).sort().join()) ||
-      (Object.hasOwn(v, "funding") && !validFunding(v.funding)) ||
+      (Object.hasOwn(v, "funding") && !validModelFunding(v.funding)) ||
       !Object.hasOwn(fields, op) ||
       Object.keys(p).sort().join() !== [...fields[op]].sort().join() ||
       ![
@@ -347,9 +304,9 @@ export function queueEmail(command: PendingEmail) {
     command.operation === "generate"
       ? { ...command, funding: command.funding ?? captureModelFunding() }
       : command;
-  if (queued.operation === "generate" && !validFunding(queued.funding!))
+  if (queued.operation === "generate" && !validModelFunding(queued.funding!))
     throw new EmailFundingUnavailable(
-      "Choose an OpenRouter model and tier before queuing generation.",
+      "Confirm the current model and its funding before queuing generation.",
     );
   sessionStorage.setItem(key, JSON.stringify(queued));
   const restored = pendingEmail();

@@ -1,5 +1,134 @@
 # Validation and limits
 
+## Browser catalogue CI correction, 8 December 2026
+
+At `f0889e2e12f3a80f62682926bee647052dd07013`, the
+[PR #166 interface job](https://github.com/DG-creative-lab/gtm-agent-platform/actions/runs/48159749812/job/147808867246)
+failed before browser execution: the smoke manifest still selected the former
+OpenRouter retry test title. The existing test now also changes the workspace
+default and verifies that retry retains the original model, tier, request ID
+and connection handle while provider credentials stay out of browser storage
+and the preparation request.
+
+The manifest now selects that current test. No test or coverage assertion was
+removed. Local `make interface-check` now runs the same catalogue verification
+as CI before browser execution, so a stale selected identity fails locally.
+The original catalogue command reproduced exit 1 before the correction. After
+it, discovery verified all 173 full and 28 smoke identities and the disjoint
+40/133 full partitions. `BROWSER_PORT=8884 BROWSER_SUITE=smoke make interface-check`
+passed build, TypeScript, formatting, catalogue verification and all 28 browser
+cases. All 12 `test_ci_tools` checks and `make arch-check` passed. These checks
+use authored offline fixtures and change no application or funding behavior.
+
+## Older preparation intent recovery, 8 December 2026
+
+Review base: `e89b16240258aace8762054c36c65b719b3fecca`. Both reported
+browser failures reproduced before the patch: the saved-sequence preparation
+could not restore funding, and the manual copy-revision fixture was rejected
+before its stale-target assertion.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Missing browser funding cannot select today's model automatically | Resume first uses the funding-free preparation reconciliation route. Native absence shows a separate checkbox and the current model, payer and rate ceilings; confirmation rechecks absence before dispatch |
+| Partial admission retains its identity and frozen settings | The native regression interrupts after context commit, reconciles without a model gateway, then resumes the original model and $2/M output ceiling after a default change |
+| Recovery is bound to source, permissions and store | Native wrong-store/funding/permission requests fail; the saved-sequence browser case retains its intent after a mismatched store confirmation and survives reload |
+| A test setup uses the same funding contract as the UI | The manual copy-revision helper reads and sends the current operator offer, allowing the stale-target assertion to run while production validation remains installed |
+
+These checks use authored offline model responses. Recovery itself grants no
+inference, approval, export or delivery authority. Admitted work never adopts
+replacement funding through this flow.
+
+Verification on this patch:
+
+- Full backend discovery via `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`:
+  1,345 tests passed across the four standard partitions (298, 469, 312, 266).
+- `BROWSER_PORT=8882 BROWSER_SHARD=1 BROWSER_SHARDS=2 make interface-check`
+  and `BROWSER_PORT=8883 BROWSER_SHARD=2 BROWSER_SHARDS=2 pnpm --dir frontend test`:
+  all 173 Chromium cases passed (40 and 133), with no skips, retries or flaky cases.
+  The interface gate also passed TypeScript, the production client build and formatting.
+- `make arch-check`: 257 classified modules, zero exceptions.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/connect164-action-boundary`:
+  all five journeys passed, with no network attempts and historical artifact bytes unchanged.
+  The evaluated source fingerprint was
+  `2dacdc74f2bc06ac9436aba1c1b935fa2b34d1d7133ffba21c5cf2a2fb3d6607`;
+  source stayed stable during evaluation. The validation ledger is excluded from that fingerprint.
+- Four supplemental compiled-client probes preserved the original request identity
+  during explicit reconfirmation and rejected wrong-store, concurrent-command and
+  already-admitted funding replacement. None issued a planning POST.
+
+These results cover the local, single-worker workspace and authored model responses.
+They do not establish live provider behavior or hosted multi-worker recovery.
+
+## Conversational offer validation, 8 December 2026
+
+Fresh conversational model commands now persist the operator offer alongside
+the original request ID, including the command recovered from an older
+preparation-intent slot. The loopback model routes apply the same offer context
+as intake. A retained legacy conversation reopened in the current workspace
+rejects a stale GPT-OSS offer before creating a preparation or making a model
+call. An admitted preparation replays and dispatches its original model and
+price ceiling after the default changes.
+
+## Older pending planning recovery, 8 December 2026
+
+Older records with missing funding or only `browser: null` use a dedicated
+provider-free reconciliation route after the original lookup returns 404.
+Only a matching original-store, request and brief confirmation can clear the
+pending browser record. An existing source returns its original saved view,
+including partial admissions, without inference. Unknown, mismatched and
+unavailable responses retain recovery data. New planning requires a separate
+request and fresh model consent. Native uniqueness still prevents competing
+request keys from planning the same brief revision twice.
+
+Verification exercised 1,345 backend cases across four shards. Two credential
+lookup compatibility failures in the first attempt were corrected. The affected
+76-case admission/follow-up slice and 25 final HTTP/credential checks passed,
+along with the targeted partial-admission reconciliation check. All 55 intake
+and OpenRouter browser cases and all 27 critical browser cases passed.
+Architecture, frontend build, formatting and diff checks passed. Provider
+responses in these checks are authored fixtures.
+
+## Operator offer consent correction, 8 December 2026
+
+Queued intake planning and email generation now retain the displayed operator
+model and input/output price ceilings. New admission compares that offer with
+the server's current configuration before constructing a model gateway or
+writing an admission. A missing or changed offer rejects stale consent.
+
+The real loopback regression rejects a $2/M output offer after the default
+changes to Terra's $5/M ceiling, with no admission and no model calls. It also
+admits a queued request under the original offer, changes the default, and
+resumes that exact request using its original model and $2/M limit. Chromium
+regressions lose the first planning/generation POST, restart the same root with
+the new default, and verify that the saved offer is sent unchanged and rejected.
+Older admitted commands recover settings from their native admission. Older
+unadmitted commands with no saved operator offer cannot acquire current funding.
+
+## Connect OpenRouter, issue #164, 8 December 2026
+
+| Invariant | Observable regression |
+| --- | --- |
+| Only the initiating browser session can complete authorization | A different actor, organization, workspace, loopback origin or tab causes zero provider exchanges. Callback navigation alone performs no exchange. PKCE and state are single use. |
+| The issuer grant stays bounded | Uncapped, resetting, depleted, pre-used or overlong grants cannot install a connection. Changed grant metadata blocks dispatch. |
+| Connection lifetime is process-local | Refresh restores the original handle in the same session. Disconnect and expiry fence further dispatch. A fresh process restores no key. |
+| New defaults affect new admission only | A different configured model rejects stale consent for new work. An admitted request retains its original model and rate limits. A new authorization cannot take over the original funding. |
+| Recovery is independent of present funding | Completed planning and generation reconcile from saved receipts. The browser preserves pending funding before the first dispatch. Fixed framing stays available without a provider. |
+| Workspace startup keeps its read-only boundary | Connection status uses the guarded read route. The offline starter makes no mutation while it waits for the workspace contract. |
+| Terra uses explicit model-specific rate limits | A new Terra request emits $1/M input and $5/M output ceilings. Legacy model configurations retain their lower ceilings, and frozen Terra requests keep their original configuration after a default change. |
+
+The adapter and real loopback tests use authored OpenRouter API responses. The
+browser scenarios exercise return navigation, public connection metadata,
+disconnect, default changes and original-request recovery. Hosted issuer
+acceptance and evaluation of the final model are separate from this evidence.
+
+The Terra update exercised 1,344 backend cases across four shards. Eleven
+legacy-recovery failures in that attempt were corrected by retaining the explicit
+legacy profile. Both affected conversation modules then passed all 80 cases.
+The 82-case revision/preparation slice and ten final model/composition checks
+also passed. The final interface check passed its build, formatting and 27
+critical browser cases, with seven additional OAuth browser cases passing.
+Architecture and diff checks passed. These checks use authored provider fixtures.
+
 ## Issue #131 browser recovery corrections, 7 December 2026
 
 Review base: `df5cf33edd521e89c33c813384160c5298d2cc43`. Both reported

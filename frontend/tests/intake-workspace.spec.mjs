@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const project = fileURLToPath(new URL("../..", import.meta.url));
-async function isolated(run, seed = 0, planning = false) {
+async function isolated(
+  run,
+  seed = 0,
+  planning = false,
+  providerModel = "openai/gpt-6.1-terra",
+) {
   const root = await mkdtemp(join(tmpdir(), "acquisition-intake-ui-"));
   const script = `
 from acquisition.bootstrap import build_workspace
@@ -57,6 +62,7 @@ s.serve_forever()
           ...process.env,
           PYTHONPATH: "src:tests",
           OPENROUTER_API_KEY: "offline-tests-must-not-use-live-credentials",
+          ACQUISITION_OPENROUTER_MODEL: providerModel,
         },
         stdio: ["ignore", "pipe", "pipe"],
       },
@@ -92,7 +98,8 @@ s.serve_forever()
   }
   try {
     const url = await start(root, 0, seed);
-    const restart = async (directory) => {
+    const restart = async (directory, model) => {
+      if (model) providerModel = model;
       child.kill("SIGTERM");
       await exited;
       if (!directory) {
@@ -1091,6 +1098,179 @@ test("intake interpretation recovers a lost reply across different-root and orig
     true,
   );
 });
+
+test("an unadmitted intake plan keeps its funding when another connection becomes active", async ({
+  page,
+}) => {
+  await isolated(
+    async (url, root) => {
+      await enter(page, url);
+      const original = await connectGenerationFunding(
+        page,
+        "offline-original-" + "a".repeat(40),
+        "offline/original",
+        "Lower cost",
+      );
+      await planningBrief(page, root);
+      let posts = 0;
+      await page.route("**/api/intake/plans", (route) => {
+        posts++;
+        expect(route.request().headers()["x-openrouter-handle"]).toBe(
+          original.handle,
+        );
+        return route.abort();
+      });
+      await page
+        .getByLabel("Allow up to two planning model calls for this saved brief")
+        .check();
+      await page
+        .getByRole("button", { name: "Prepare a plan", exact: true })
+        .click();
+      const retry = page.getByRole("button", {
+        name: "Retry original planning request",
+        exact: true,
+      });
+      await expect(retry).toBeEnabled();
+      const pending = await page.evaluate(() =>
+        sessionStorage.getItem("workspace-intake-plan:v1"),
+      );
+      expect(JSON.parse(pending).funding.browser.binding).toBe(
+        original.binding,
+      );
+      await connectGenerationFunding(
+        page,
+        "offline-replacement-" + "b".repeat(40),
+        "offline/replacement",
+        "Standard",
+      );
+      await retry.click();
+      await expect(page.getByRole("alert")).toContainText(
+        "The original OpenRouter connection is unavailable",
+      );
+      expect(posts).toBe(1);
+      expect(planSources(root)).toHaveLength(0);
+      expect(
+        await page.evaluate(() =>
+          sessionStorage.getItem("workspace-intake-plan:v1"),
+        ),
+      ).toBe(pending);
+      await expect(
+        page.getByRole("button", { name: "Save company draft", exact: true }),
+      ).toBeEnabled();
+    },
+    0,
+    "generation-funded",
+  );
+});
+
+for (const shape of ["missing", "operator"]) {
+  test(`older unadmitted planning recovery clears only after confirmed absence, ${shape}`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root) => {
+        await enter(page, url);
+        await planningBrief(page, root);
+        const briefId = rows(root).intake_brief_revisions[0][1];
+        await page.evaluate(
+          async ({ briefId, shape }) => {
+            const response = await fetch("/api/intake/store", {
+              headers: {
+                "X-Workspace-Token": document.querySelector(
+                  'meta[name="workspace-token"]',
+                ).content,
+              },
+            });
+            const { store_id } = await response.json();
+            sessionStorage.setItem(
+              "workspace-intake-plan:v1",
+              JSON.stringify({
+                store_id,
+                ...(shape === "operator" ? { funding: { browser: null } } : {}),
+                payload: {
+                  request_id: "older-unadmitted",
+                  brief_id: briefId,
+                  brief_revision: 1,
+                  allow_model: true,
+                },
+              }),
+            );
+          },
+          { briefId, shape },
+        );
+        await page.reload();
+        await page
+          .getByRole("button", { name: "Company & brief", exact: true })
+          .click();
+        const retry = page.getByRole("button", {
+          name: "Retry original planning request",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        const original = await page.evaluate(() =>
+          sessionStorage.getItem("workspace-intake-plan:v1"),
+        );
+        await page.route("**/api/intake/plans/reconcile", (route) =>
+          route.fulfill({
+            status: 409,
+            json: {
+              intake_plan_not_admitted: true,
+              store_id: "different-store",
+              request_id: "older-unadmitted",
+              brief_id: briefId,
+              brief_revision: 1,
+            },
+          }),
+        );
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "Planning reconciliation is unconfirmed",
+        );
+        expect(
+          await page.evaluate(() =>
+            sessionStorage.getItem("workspace-intake-plan:v1"),
+          ),
+        ).toBe(original);
+        expect(planSources(root)).toHaveLength(0);
+        expect(rows(root).model_calls).toHaveLength(0);
+        await page.unroute("**/api/intake/plans/reconcile");
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "No planning admission was found",
+        );
+        await expect(retry).toHaveCount(0);
+        expect(
+          await page.evaluate(() =>
+            sessionStorage.getItem("workspace-intake-plan:v1"),
+          ),
+        ).toBeNull();
+        expect(planSources(root)).toHaveLength(0);
+        expect(rows(root).model_calls).toHaveLength(0);
+        await page
+          .getByLabel("Saved company drafts", { exact: true })
+          .selectOption(rows(root).intake_company_revisions[0][1]);
+        await page
+          .getByLabel("Saved campaign briefs", { exact: true })
+          .selectOption(briefId);
+        await page
+          .getByLabel(
+            "Allow up to two planning model calls for this saved brief",
+          )
+          .check();
+        await page
+          .getByRole("button", { name: "Prepare a plan", exact: true })
+          .click();
+        await expect(
+          page.getByRole("heading", { name: "Proposed approach", exact: true }),
+        ).toBeVisible();
+        expect(planSources(root)).toHaveLength(1);
+        expect(planSources(root)[0].request_id).not.toBe("older-unadmitted");
+      },
+      0,
+      true,
+    );
+  });
+}
 
 test("intake interpretation preserves unsupported requirements and partial briefs without model calls", async ({
   page,
@@ -2860,6 +3040,96 @@ with sqlite3.connect(sys.argv[1]+'/conversations.sqlite') as db:
       { cwd: project, encoding: "utf8" },
     ),
   );
+}
+
+for (const operation of ["planning", "generation"]) {
+  test(`unadmitted operator-funded ${operation} rejects a changed default after restart`, async ({
+    page,
+  }) => {
+    await isolated(
+      async (url, root, restart) => {
+        const ids =
+          operation === "generation" ? seedGroundedIntake(root, "email") : null;
+        await enter(page, url);
+        const area = ids ? await selectEmailBrief(page, ids) : null;
+        if (!ids) await planningBrief(page, root);
+        const path =
+          operation === "generation"
+            ? "/api/intake/email-generations"
+            : "/api/intake/plans";
+        let first;
+        await page.route("**" + path, (route) => {
+          first = route.request().postDataJSON().request_id;
+          return route.abort("failed");
+        });
+        if (area) await queueGeneratedEmail(area);
+        else {
+          await page
+            .getByLabel(
+              "Allow up to two planning model calls for this saved brief",
+            )
+            .check();
+          await page
+            .getByRole("button", { name: "Prepare a plan", exact: true })
+            .click();
+        }
+        const retry = page.getByRole("button", {
+          name:
+            operation === "generation"
+              ? "Retry original email command"
+              : "Retry original planning request",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        const key =
+          operation === "generation"
+            ? "workspace-intake-email:v1"
+            : "workspace-intake-plan:v1";
+        const saved = await page.evaluate(
+          (key) => JSON.parse(sessionStorage.getItem(key)),
+          key,
+        );
+        const offer = {
+          model: "openai/gpt-oss-120b",
+          max_prompt_usd_per_million: 1,
+          max_completion_usd_per_million: 2,
+        };
+        expect(saved.funding).toEqual({ browser: null, operator: offer });
+        await restart(root, "openai/gpt-6.1-terra");
+        await page.unroute("**" + path);
+        let retried;
+        await page.route("**" + path, (route) => {
+          retried = route.request().postDataJSON().request_id;
+          expect(
+            JSON.parse(route.request().headers()["x-operator-model-offer"]),
+          ).toEqual(offer);
+          return route.continue();
+        });
+        await page.goto(url);
+        await page
+          .getByRole("button", { name: "Company & brief", exact: true })
+          .click();
+        await retry.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "operator model or rate limits changed",
+        );
+        expect(retried).toBe(first);
+        expect(
+          await page.evaluate((key) => sessionStorage.getItem(key), key),
+        ).toBeNull();
+        if (ids) {
+          expect(generationRecords(root).admissions).toHaveLength(0);
+          expect(generationRecords(root).calls).toBe(0);
+        } else {
+          expect(planSources(root)).toHaveLength(0);
+          expect(rows(root).model_calls).toHaveLength(0);
+        }
+      },
+      0,
+      operation === "generation" ? "generation" : true,
+      "openai/gpt-oss-120b",
+    );
+  });
 }
 
 test("unadmitted email generation keeps its original funding across account and model changes", async ({

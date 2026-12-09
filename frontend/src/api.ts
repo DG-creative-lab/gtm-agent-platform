@@ -1,5 +1,12 @@
-import { openRouterHeaders, openRouterSession } from "./openrouter-session";
-import type { OpenRouterSession } from "./openrouter-session";
+import {
+  openRouterHeaders,
+  openRouterSession,
+  openRouterSessionId,
+} from "./openrouter-session";
+import type {
+  OpenRouterCallback,
+  OpenRouterSession,
+} from "./openrouter-session";
 import { monitoringCommand } from "./monitoring-session";
 
 export type ValidationReport = {
@@ -268,19 +275,27 @@ function modelCommand(path: string, payload: Record<string, unknown>) {
 
 export class OpenRouterDisconnected extends Error {}
 
-async function providerPost<T>(
-  action: "check" | "advance" | "disconnect",
+async function providerRequest<T>(
+  action:
+    | "begin"
+    | "complete"
+    | "status"
+    | "advance"
+    | "disconnect"
+    | "disconnect-oauth",
   headers: Record<string, string>,
   signal?: AbortSignal,
+  data: Record<string, string> = {},
 ) {
+  const status = action === "status";
   const response = await fetch(`/api/openrouter/${action}`, {
-    method: "POST",
+    method: status ? "GET" : "POST",
     headers: {
-      "Content-Type": "application/json",
+      ...(!status ? { "Content-Type": "application/json" } : {}),
       "X-Workspace-Token": token(),
       ...headers,
     },
-    body: "{}",
+    body: status ? undefined : JSON.stringify(data),
     signal,
   });
   const result = await response.json();
@@ -292,23 +307,28 @@ async function providerPost<T>(
   return result as T;
 }
 
-export async function connectOpenRouter(
-  key: string,
-  tab: string,
-  previous: OpenRouterSession | null,
-): Promise<OpenRouterSession> {
-  const connection = await providerPost<
-    Pick<OpenRouterSession, "handle" | "binding">
-  >("check", {
-    ...(previous ? { "X-OpenRouter-Handle": previous.handle } : {}),
-    "X-OpenRouter-Session": tab,
-    Authorization: "Bearer " + key,
+export async function beginOpenRouter() {
+  const result = await providerRequest<{ authorization_url: string }>("begin", {
+    "X-OpenRouter-Session": openRouterSessionId(),
   });
+  const url = new URL(result.authorization_url);
+  if (url.origin !== "https://openrouter.ai" || url.pathname !== "/auth")
+    throw new Error("OpenRouter authorization is unavailable.");
+  return url.href;
+}
+
+export async function openRouterConnection(callback?: OpenRouterCallback) {
+  const session = openRouterSessionId();
+  const headers = { "X-OpenRouter-Session": session };
+  const result = await providerRequest<{
+    connection: OpenRouterSession | null;
+    operator_model: string | null;
+    operator_offer: OperatorModel | null;
+  }>(callback ? "complete" : "status", headers, undefined, callback);
+  currentOperatorOffer = result.operator_offer ?? null;
   return {
-    ...connection,
-    session: tab,
-    model:
-      previous?.binding === connection.binding ? previous?.model : undefined,
+    session: result.connection ? { ...result.connection, session } : null,
+    operatorModel: result.operator_offer,
   };
 }
 
@@ -317,8 +337,10 @@ export function openRouterRequest(
   session: OpenRouterSession,
   signal?: AbortSignal,
 ) {
-  return providerPost<{ ok: true }>(
-    action,
+  return providerRequest<{ ok: true }>(
+    action === "disconnect" && session.source === "oauth"
+      ? "disconnect-oauth"
+      : action,
     openRouterHeaders({ ...session, model: undefined }),
     signal,
   );
@@ -385,14 +407,169 @@ export class ModelSelectionNotSavedError extends Error {}
 
 export type ModelFunding = {
   browser: Pick<OpenRouterSession, "binding" | "model"> | null;
+  operator?: OperatorModel;
 };
 
-export function captureModelFunding(): ModelFunding {
+export type OperatorModel = {
+  model: string;
+  max_prompt_usd_per_million: number;
+  max_completion_usd_per_million: number;
+};
+
+let currentOperatorOffer: OperatorModel | null = null;
+
+function validOperatorModel(value: OperatorModel) {
+  return (
+    !!value &&
+    Object.keys(value).sort().join() ===
+      "max_completion_usd_per_million,max_prompt_usd_per_million,model" &&
+    typeof value.model === "string" &&
+    value.model.length > 0 &&
+    value.model.length <= 160 &&
+    !/\s/.test(value.model) &&
+    [
+      value.max_prompt_usd_per_million,
+      value.max_completion_usd_per_million,
+    ].every(
+      (rate) => typeof rate === "number" && Number.isFinite(rate) && rate >= 0,
+    )
+  );
+}
+
+export const modelPriceTiers = {
+  Free: [0, 0],
+  "Lower cost": [0.25, 0.5],
+  Standard: [1, 2],
+  Terra: [1, 5],
+} as const;
+
+export function validModelFunding(value: ModelFunding): boolean {
+  if (
+    !value ||
+    !["browser", "browser,operator"].includes(Object.keys(value).sort().join())
+  )
+    return false;
+  if (Object.hasOwn(value, "operator"))
+    return value.browser === null && validOperatorModel(value.operator!);
+  if (value.browser === null) return true;
+  const browser = value.browser;
+  const model = browser?.model;
+  return (
+    !!browser &&
+    Object.keys(browser).sort().join() === "binding,model" &&
+    typeof browser.binding === "string" &&
+    /^[a-f0-9]{64}$/.test(browser.binding) &&
+    !!model &&
+    Object.keys(model).sort().join() === "id,name,tier" &&
+    typeof model.id === "string" &&
+    model.id.length > 0 &&
+    model.id.length <= 160 &&
+    !/\s/.test(model.id) &&
+    typeof model.name === "string" &&
+    model.name.length > 0 &&
+    model.name.length <= 512 &&
+    Object.hasOwn(modelPriceTiers, model.tier)
+  );
+}
+
+export type SavedModelFunding = {
+  model: string;
+  browser_binding?: string;
+  max_prompt_usd_per_million?: number;
+  max_completion_usd_per_million?: number;
+};
+
+export function savedModelFunding(config: SavedModelFunding): ModelFunding {
+  if (
+    typeof config?.model !== "string" ||
+    !config.model ||
+    config.model.length > 160 ||
+    /\s/.test(config.model)
+  )
+    throw new Error("The original model is unavailable.");
+  if (config.browser_binding === undefined) {
+    const operator = {
+      model: config.model,
+      max_prompt_usd_per_million: config.model.endsWith(":free")
+        ? 0
+        : config.max_prompt_usd_per_million!,
+      max_completion_usd_per_million: config.model.endsWith(":free")
+        ? 0
+        : config.max_completion_usd_per_million!,
+    };
+    if (!validOperatorModel(operator))
+      throw new Error("The original operator model rates are unavailable.");
+    return { browser: null, operator };
+  }
+  const tier = (
+    Object.keys(modelPriceTiers) as (keyof typeof modelPriceTiers)[]
+  ).find(
+    (tier) =>
+      modelPriceTiers[tier][0] === config.max_prompt_usd_per_million &&
+      modelPriceTiers[tier][1] === config.max_completion_usd_per_million,
+  );
+  if (!tier) throw new Error("The original model rate limits are unavailable.");
+  const funding = {
+    browser: {
+      binding: config.browser_binding,
+      model: { id: config.model, name: config.model, tier },
+    },
+  };
+  if (!validModelFunding(funding))
+    throw new Error("The original model funding is unavailable.");
+  return funding;
+}
+
+export function modelOffer(operatorModel: OperatorModel | null) {
+  const funding = captureModelFunding();
+  if (!funding.browser && operatorModel) funding.operator = operatorModel;
+  if (!validModelFunding(funding)) return null;
+  const model = funding.browser?.model;
+  const name = model?.name ?? operatorModel?.model;
+  if (!name) return null;
+  const payer = model ? "Your OpenRouter account" : "Workspace operator";
+  const [input, output] = model
+    ? modelPriceTiers[model.id.endsWith(":free") ? "Free" : model.tier]
+    : [
+        operatorModel!.max_prompt_usd_per_million,
+        operatorModel!.max_completion_usd_per_million,
+      ];
+  return { funding, name, payer, input, output };
+}
+
+export function operatorFundingHeaders(
+  funding: ModelFunding,
+): Record<string, string> {
+  if (!funding.operator)
+    throw new Error(
+      "This original request has no saved operator model offer. Inspect its saved progress before confirming new work.",
+    );
+  return { "X-Operator-Model-Offer": JSON.stringify(funding.operator) };
+}
+
+export function sameModelFunding(left: ModelFunding, right: ModelFunding) {
+  return (
+    left.browser?.binding === right.browser?.binding &&
+    left.browser?.model?.id === right.browser?.model?.id &&
+    left.browser?.model?.tier === right.browser?.model?.tier &&
+    (!left.operator ||
+      (left.operator.model === right.operator?.model &&
+        left.operator.max_prompt_usd_per_million ===
+          right.operator?.max_prompt_usd_per_million &&
+        left.operator.max_completion_usd_per_million ===
+          right.operator?.max_completion_usd_per_million))
+  );
+}
+
+export function captureModelFunding(
+  operator: OperatorModel | null = currentOperatorOffer,
+): ModelFunding {
   const current = openRouterSession();
   return {
     browser: current
       ? { binding: current.binding, model: current.model }
       : null,
+    ...(!current && operator ? { operator: { ...operator } } : {}),
   };
 }
 
@@ -428,8 +605,14 @@ export function pendingPreparation(conversationId: string, revision: number) {
         throw new Error(
           "The original preparation inputs could not be verified.",
         );
-      const funding = record.startsWith("{")
-        ? { browser: (JSON.parse(record) as PendingCommand).browser }
+      const stored = record.startsWith("{")
+        ? (JSON.parse(record) as PendingCommand)
+        : null;
+      const funding = stored
+        ? {
+            browser: stored.browser,
+            ...(stored.operator ? { operator: stored.operator } : {}),
+          }
         : undefined;
       if (
         funding &&
@@ -447,6 +630,119 @@ export function pendingPreparation(conversationId: string, revision: number) {
       "More than one preparation is pending for this brief. Inspect the saved conversation before retrying.",
     );
   return matches[0];
+}
+
+export type PreparationInputs = {
+  expected_revision: number;
+  fixture: boolean;
+  allow_model_copy: boolean;
+  use_audience_catalogue?: boolean;
+};
+
+export async function reconcilePreparation<
+  T extends { id: string; revision: number },
+>(conversationId: string, inputs: PreparationInputs, funding?: ModelFunding) {
+  if (
+    funding &&
+    (!validModelFunding(funding) || (!funding.browser && !funding.operator))
+  )
+    throw new Error(
+      "Confirm a current model and funding before preparing this saved brief.",
+    );
+  const path = `/api/conversations/${conversationId}/preparations`;
+  const key = pendingKey(path, inputs);
+  const before = sessionStorage.getItem(key);
+  const remembered = pendingPreparation(
+    conversationId,
+    inputs.expected_revision,
+  );
+  if (
+    remembered &&
+    (remembered.fixture !== inputs.fixture ||
+      remembered.allow_model_copy !== inputs.allow_model_copy ||
+      !!remembered.use_audience_catalogue !== !!inputs.use_audience_catalogue)
+  )
+    throw new Error(
+      "The original preparation permissions changed. Keep its recovery data.",
+    );
+  const { store_id } = await read<{ store_id: string }>("/api/intake/store");
+  const response = await fetch(path + "/reconcile", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Workspace-Token": token(),
+      "X-Intake-Store": store_id,
+    },
+    body: JSON.stringify(inputs),
+  });
+  const result = (await response.json()) as {
+    store_id: string;
+    conversation_id: string;
+    revision: number;
+    fixture: boolean;
+    allow_model_copy: boolean;
+    use_audience_catalogue: boolean;
+    preparation_not_admitted: boolean;
+    conversation: T | null;
+    error?: string;
+  };
+  if (!response.ok)
+    throw new Error(
+      result.error ??
+        "Preparation reconciliation is unavailable. Keep its recovery data.",
+    );
+  if (
+    result.store_id !== store_id ||
+    result.conversation_id !== conversationId ||
+    result.revision !== inputs.expected_revision ||
+    result.fixture !== inputs.fixture ||
+    result.allow_model_copy !== inputs.allow_model_copy ||
+    result.use_audience_catalogue !== !!inputs.use_audience_catalogue ||
+    typeof result.preparation_not_admitted !== "boolean"
+  )
+    throw new Error(
+      "The original preparation could not be verified. Keep its recovery data.",
+    );
+  if (!result.preparation_not_admitted) {
+    if (
+      result.conversation?.id !== conversationId ||
+      result.conversation.revision !== inputs.expected_revision
+    )
+      throw new Error(
+        "The admitted preparation could not be verified. Keep its recovery data.",
+      );
+  } else {
+    if (result.conversation !== null)
+      throw new Error(
+        "Preparation admission is unconfirmed. Keep its recovery data.",
+      );
+    if (funding) {
+      if (sessionStorage.getItem(key) !== before)
+        throw new Error(
+          "The original preparation changed during recovery. Reload before continuing.",
+        );
+      if (before) {
+        const old = before.startsWith("{")
+          ? JSON.parse(before)
+          : { requestId: before, browser: null };
+        if (
+          typeof old.requestId !== "string" ||
+          !old.requestId ||
+          old.browser !== null ||
+          Object.hasOwn(old, "operator")
+        )
+          throw new Error(
+            "The original preparation already has saved funding. Keep its recovery data.",
+          );
+        // Only explicit reconfirmation after native absence may fund this original key.
+        sessionStorage.setItem(
+          key,
+          JSON.stringify({ requestId: old.requestId, ...funding }),
+        );
+      }
+    }
+  }
+  return result;
 }
 
 async function observePendingFollowup<T>(
@@ -551,7 +847,7 @@ export async function command<T = State>(
       );
     pending = {
       requestId: legacyRequestId ?? crypto.randomUUID(),
-      browser: usesModel ? (funding ?? captureModelFunding()).browser : null,
+      ...(usesModel ? (funding ?? captureModelFunding()) : { browser: null }),
       ...(legacyRequestId ? { legacyFollowup: true } : {}),
     };
     // Persist before dispatch. Storage failure leaves the action undispatched.
@@ -567,9 +863,11 @@ export async function command<T = State>(
   if (pending.browser) {
     if (!current || current.binding !== pending.browser.binding)
       throw new Error(
-        "Reconnect the original OpenRouter key in this tab before retrying this request.",
+        "The original OpenRouter connection is unavailable. Check the saved request before starting new work.",
       );
     headers = openRouterHeaders({ ...current, model: pending.browser.model });
+  } else if (usesModel && pending.operator) {
+    headers = operatorFundingHeaders(pending);
   } else if (
     /^\/api\/(conversations\/[^/]+\/draft|sessions\/[^/]+\/prepare)$/.test(path)
   ) {
@@ -602,7 +900,7 @@ export async function command<T = State>(
   if (!response.ok && result.model_selection_not_saved === true) {
     sessionStorage.removeItem(key);
     throw new ModelSelectionNotSavedError(
-      result.error ?? "Choose an available OpenRouter model in the composer.",
+      result.error ?? "Check the current model in OpenRouter settings.",
     );
   }
   if (

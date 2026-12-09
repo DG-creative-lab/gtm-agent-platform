@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { modelOffer } from "./api";
+import type { OperatorModel } from "./api";
 import type { BriefInput, IntakeSnapshot } from "./intake-api";
 import {
   briefReadiness,
@@ -22,6 +24,7 @@ type Props = {
   storeId: string;
   disabled: boolean;
   active: boolean;
+  operatorModel: OperatorModel | null;
   onLock: (value: boolean) => void;
   onError: (value: string) => void;
   onNotice: (value: string) => void;
@@ -31,6 +34,7 @@ export default function IntakePlanning({
   storeId,
   disabled,
   active,
+  operatorModel,
   onLock,
   onError,
   onNotice,
@@ -40,7 +44,9 @@ export default function IntakePlanning({
   const [busy, setBusy] = useState(false);
   const [consentFor, setConsentFor] = useState("");
   const selectionKey = `${storeId}:${brief?.id ?? ""}:${brief?.revision ?? ""}`;
-  const consent = consentFor === selectionKey;
+  const offer = modelOffer(operatorModel);
+  const consentKey = JSON.stringify({ selectionKey, offer });
+  const consent = consentFor === consentKey;
   const [loadedFor, setLoadedFor] = useState("");
   const [rows, setRows] = useState<IntakePlanView[]>([]);
   const [view, setView] = useState<IntakePlanView | null>(null);
@@ -57,8 +63,10 @@ export default function IntakePlanning({
     }
   }, [onError]);
   useEffect(() => {
-    onLock(busy || !!pending || !!storageError);
-  }, [busy, pending, storageError, onLock]);
+    // The saved command has its own exact brief and funding. Awaiting recovery
+    // does not require holding the separate deterministic preparation flow.
+    onLock(busy || !!storageError);
+  }, [busy, storageError, onLock]);
   useEffect(() => {
     setLoadedFor("");
     setRows([]);
@@ -113,6 +121,8 @@ export default function IntakePlanning({
     event.preventDefault();
     if (
       !brief ||
+      !offer ||
+      !consent ||
       disabled ||
       busy ||
       pending ||
@@ -121,7 +131,7 @@ export default function IntakePlanning({
     )
       return;
     try {
-      const command = queuePlan(storeId, brief);
+      const command = queuePlan(storeId, brief, offer.funding);
       setPending(command);
       await send(command);
     } catch (error) {
@@ -214,6 +224,7 @@ export default function IntakePlanning({
             <fieldset
               disabled={
                 disabled ||
+                !offer ||
                 busy ||
                 !!pending ||
                 !!storageError ||
@@ -229,7 +240,7 @@ export default function IntakePlanning({
                   required
                   checked={consent}
                   onChange={(event) =>
-                    setConsentFor(event.target.checked ? selectionKey : "")
+                    setConsentFor(event.target.checked ? consentKey : "")
                   }
                 />
                 <label htmlFor="intake-plan-consent">
@@ -237,9 +248,11 @@ export default function IntakePlanning({
                 </label>
               </div>
               <p className="intake-help">
-                Uses your connected model and its existing price limits. Saving
-                alone makes no calls. Missing or unsupported requirements may be
-                explained without inference.
+                {offer
+                  ? `Model ${offer.name}. ${offer.payer} pays up to $${offer.input} per million input tokens and $${offer.output} per million output tokens. Up to 1,600 output tokens per request.`
+                  : "Connect OpenRouter in settings to prepare a plan."}{" "}
+                Saving alone makes no calls. Missing or unsupported requirements
+                may be explained without inference.
               </p>
               <button className="button primary" type="submit">
                 Prepare a plan
