@@ -147,6 +147,40 @@ class TesterWorkspaceTests(unittest.TestCase):
             self.assertEqual(self.call(path=path,method='GET')[0],404)
         self.assertEqual(self.rows(),[])
 
+    def test_committed_conflicting_request_never_claims_non_admission(self):
+        self.assertEqual(self.command()[0],200)
+        before=self.rows()
+        status,value=self.command(arguments={'payload':{'request_id':'save','id':None,
+            'expected_revision':0,'draft':{'company_name':'Changed inputs'}}})
+        self.assertEqual(status,409,value)
+        self.assertNotIn('intake_not_saved',value)
+        self.assertEqual(self.rows(),before)
+        self.assertTrue(self.command()[1]['replayed'])
+
+    def test_stale_context_refusal_proves_absence_then_accepts_a_fresh_review(self):
+        self.app, peer, *_ = fixture(self.root, 'https://tester.example.test', seed=True)
+        self.addCleanup(peer.close)
+        ids=json.loads((self.root/'seed.json').read_text())
+        def preview():
+            status,value=self.command('contexts.preview',{'brief_id':ids['brief'],'brief_revision':1})
+            self.assertEqual(status,200,value)
+            return value
+        def payload(value,key):
+            return {'request_id':key,'brief_id':ids['brief'],'brief_revision':1,'preview_id':value['id'],
+                'expected_context_revision':value['context_revision'],'selected_claim_ids':[value['claims'][0]['id']],
+                'include_description':False,'include_cta':True,'review_days':7,'review_note':'Exact source review.',
+                'issues':[],'confirmed':True}
+        old=preview()
+        self.assertEqual(self.command('contexts.confirm',{'payload':payload(old,'winner')})[0],200)
+        status,value=self.command('contexts.confirm',{'payload':payload(old,'stale')})
+        self.assertEqual(status,409,value)
+        self.assertTrue(value['context_not_saved'])
+        self.assertEqual(value['store_id'],self.session['store_id'])
+        with self.db.connect() as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM preparation_contexts').fetchone()[0],2)
+            self.assertIsNone(connection.execute("SELECT 1 FROM preparation_contexts WHERE request_id='stale'").fetchone())
+        self.assertEqual(self.command('contexts.confirm',{'payload':payload(preview(),'fresh')})[0],200)
+
 
 class RemoteBrowserWorkspaceTests(unittest.TestCase):
     def setUp(self):

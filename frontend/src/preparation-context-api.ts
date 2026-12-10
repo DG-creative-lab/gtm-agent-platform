@@ -227,7 +227,7 @@ export async function dispatchContext(
   const value = await response.json();
   if (!response.ok) {
     if (
-      response.status === 409 &&
+      [400, 404, 409].includes(response.status) &&
       value.context_not_saved === true &&
       value.store_id === command.store_id
     ) {

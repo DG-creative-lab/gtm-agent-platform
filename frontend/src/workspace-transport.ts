@@ -180,8 +180,12 @@ export async function workspaceFetch(
       {
         ...value,
         error:
-          errors[response.status] ??
-          "This request could not be confirmed. Keep its original recovery data.",
+          value.intake_not_saved === true ||
+          value.context_not_saved === true ||
+          value.email_not_saved === true
+            ? "This request was not saved. Reload the exact source and review it before trying again."
+            : (errors[response.status] ??
+              "This request could not be confirmed. Keep its original recovery data."),
       },
       { status: response.status },
     );

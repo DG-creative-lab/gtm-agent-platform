@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 from mimetypes import guess_type
 
-from acquisition.application import AccessWindow, AccessDenied, AccessUnavailable, InvalidCredential
+from acquisition.application import AccessWindow, AccessDenied, AccessUnavailable, InvalidCredential, TesterCommandRejected
 from acquisition.contracts import Conflict, NotFound
 
 
@@ -89,6 +89,9 @@ class TesterASGI:
             body = parse_request(b''.join(parts))
             result = await to_thread(self.dispatch, scope['path'], headers, body)
             status = 200
+        except TesterCommandRejected as error:
+            status = 404 if isinstance(error.cause, NotFound) else 409 if isinstance(error.cause, Conflict) else 400
+            result = {'error': 'native_request_not_saved', error.flag: True, 'store_id': error.store_id}
         except InvalidCredential:
             status, result = 401, {'error': 'invalid_credential', 'recovery': 'reconcile_original_request'}
         except AccessDenied:

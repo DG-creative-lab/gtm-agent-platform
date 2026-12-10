@@ -456,3 +456,86 @@ async function selectBriefWithBatch(page, ids) {
   ).toBeVisible();
   return area;
 }
+
+test("tester stale source review clears only its proven non-commit and allows fresh confirmation", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root, ids) => {
+    await cookie(context, url);
+    await page.goto(url);
+    await selectBrief(page, ids);
+    let won = false;
+    await page.route("**/api/tester/commands", async (route) => {
+      const command = route.request().postDataJSON();
+      if (command.operation === "contexts.confirm" && !won) {
+        won = true;
+        const winner = structuredClone(command);
+        winner.arguments.payload.request_id = "competing-review";
+        expect(
+          (await route.fetch({ postData: JSON.stringify(winner) })).status(),
+        ).toBe(200);
+      }
+      await route.continue();
+    });
+    async function confirm() {
+      await page.getByLabel("Include claim 1", { exact: true }).check();
+      await page
+        .getByLabel("Include the saved call to action", { exact: true })
+        .check();
+      await page
+        .getByLabel("Input review note (required)", { exact: true })
+        .fill("Review exact current source after concurrent confirmation.");
+      await page
+        .getByLabel(
+          "I reviewed these exact selected inputs. This does not verify claims or approve a campaign.",
+          { exact: true },
+        )
+        .check();
+      await page
+        .getByRole("button", {
+          name: "Save reviewed preparation context",
+          exact: true,
+        })
+        .click();
+    }
+    await confirm();
+    await expect(page.getByRole("alert")).toContainText("was not saved");
+    await expect(
+      page.getByRole("button", {
+        name: "Retry original preparation review",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("tester:workspace-preparation-review:v1"),
+      ),
+    ).toBeNull();
+    await page
+      .getByRole("button", {
+        name: "Reload preparation sources and history",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("region", {
+        name: "Review preparation context",
+        exact: true,
+      }),
+    ).toContainText("Context version 2");
+    await expect(
+      page.getByRole("button", {
+        name: "Save reviewed preparation context",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    await confirm();
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Original preparation review confirmed" }),
+    ).toBeVisible();
+    expect(counts(root).model_calls).toBe(0);
+  });
+});

@@ -372,7 +372,12 @@ workspace scope before dispatch, alongside existing store, payload and original
 request identities. They cannot be automatically retried in a different account
 or organization, including when the physical store ID is the same. Reopening the
 original account reconciles the original native command. Denied, unavailable or
-uncertain results retain recovery data. Download bytes must match the exact
+uncertain results retain recovery data. A native validation refusal clears pending
+state only when the scoped native receipt is verified absent and fresh access
+still allows that classification. Existing conflicting receipts and unknown
+commits never receive a `not_saved` flag. Rejected source reviews require an
+explicit source reload and fresh confirmation before a new request. Download
+bytes must match the exact
 subject, original store and server SHA-256. A new explicit download can create a
 new export audit command; replaying an original export command cannot duplicate
 its effect. Checks of workspace access preserve unsaved form state.

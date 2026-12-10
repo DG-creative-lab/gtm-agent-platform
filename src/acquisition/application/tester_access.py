@@ -29,6 +29,13 @@ class InvalidCredential(AccessDenied):
     pass
 
 
+class TesterCommandRejected(Exception):
+    """A native validation refusal with a currently verified absent receipt."""
+    def __init__(self, cause, flag, store_id):
+        super().__init__('The native request was not saved')
+        self.cause, self.flag, self.store_id = cause, flag, store_id
+
+
 @dataclass(frozen=True)
 class AccessWindow:
     """One fresh decision's bounds, never a saved authorization receipt."""
