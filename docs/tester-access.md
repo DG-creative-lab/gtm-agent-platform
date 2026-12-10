@@ -208,8 +208,15 @@ its final newline. Its hash matches the immutable export receipt. Each download
 rechecks current source, recipient eligibility, native operator/reviewer
 state and the exact unexpired, unrevoked approval; a cached receipt is insufficient.
 Fresh Gateplane permission is also required at dispatch, transaction completion
-and return. A later revocation can still race the last authority snapshot within
-the documented bounded window.
+and return. Export and download resolve the exact native approval inside their
+original transaction and freeze its remaining wall-clock and monotonic lifetime
+before the remote decision. The commit guard uses the earlier of that original
+native deadline and the fresh Gateplane window, including Hrana's final SQL-clock
+check. A delayed allow cannot extend approval. The same bound survives the final
+response check, so expired approval cannot release download content. Historical
+receipt inspection remains a separate read and does not acquire that authority.
+A later revocation can still race the last authority snapshot within the
+documented bounded window.
 
 The installed path uses visibly fictional contacts and fixed framing. It invokes
 no model gateway, creates no task or inference reservation and confers no delivery

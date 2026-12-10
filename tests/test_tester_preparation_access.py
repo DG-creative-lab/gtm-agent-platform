@@ -8,6 +8,7 @@ import copy
 import hashlib
 import json
 from dataclasses import asdict
+from contextlib import contextmanager
 import os
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from acquisition.adapters.sqlite.intake_email import SqliteIntakeEmails
 from acquisition.adapters.sqlite.preparation_context import SqlitePreparationContexts
 from acquisition.adapters.sqlite.reviews import SqliteReviews
 from acquisition.bootstrap import build_tester_access
+from acquisition.application import AccessCheck, AccessWindow, AccessUnavailable
 import test_tester_access as local
 import test_remote_tester_access as remote
 
@@ -88,11 +90,11 @@ class PreparationJourney:
         self.assertEqual(view['batch'], result['batch'])
         return source, view
 
-    def approve(self, view, label='a'):
-        return self.checked('emails.decision', {'payload': {'request_id': 'approve',
+    def approve(self, view, label='a', *, key='approve', ttl=3600):
+        return self.checked('emails.decision', {'payload': {'request_id': key,
             'preparation_request_id': 'email', 'subject_id': view['subject']['id'],
             'decision': 'approve', 'reason': 'Reviewed the exact complete synthetic batch.',
-            'ttl_seconds': 3600}}, label, token='reviewer-' + label)
+            'ttl_seconds': ttl}}, label, token='reviewer-' + label)
 
     def export(self, view, approval, label='a'):
         command = {'request_id': 'export', 'preparation_request_id': 'email',
@@ -125,6 +127,99 @@ class PreparationJourney:
         self.assertEqual(self.counts()['model_calls'], 0)
         self.assertEqual(self.counts()['runs'], 0)
         return source, view, approval, command, receipt, download
+
+
+    @contextmanager
+    def delayed_commit(self, seconds):
+        native = self.apps['a'].application.applications
+        observed = []
+        if hasattr(self, 'wire'):
+            original = native.database.send
+            def delay(payload):
+                if any(step['stmt']['sql'] == 'COMMIT' for request in payload['requests']
+                        for step in request.get('batch', {}).get('steps', [])):
+                    observed.append(True)
+                    time.sleep(seconds)
+                return original(payload)
+            with patch.object(native.database, 'send', delay):
+                yield observed
+        else:
+            original = native.guard_commit
+            def delay(connection, window):
+                original(connection, window)
+                observed.append(True)
+                time.sleep(seconds)
+            with patch.object(native, 'guard_commit', delay):
+                yield observed
+
+    def expiry_case(self, view, operation, key):
+        approval = self.approve(view, key='approve-' + key + '-' + operation.rsplit('.', 1)[1], ttl=1)
+        if operation == 'emails.download':
+            self.export(view, approval)
+            return {'request_id': 'export', 'subject_id': view['subject']['id']}
+        return {'payload': {'request_id': key, 'preparation_request_id': 'email',
+            'subject_id': view['subject']['id'], 'approval_id': approval['value']['id']}}
+
+    def assert_expired_result(self, operation, arguments, status, failure, before):
+        self.assertIn(status, (409, 503), failure)
+        self.assertNotIn('content', failure)
+        self.assertEqual(failure['recovery'], 'reconcile_original_request')
+        self.assertEqual(self.counts(), before)
+        if operation == 'emails.export':
+            self.assertEqual(self.call('emails.receipt', {'operation': 'export',
+                'request_id': arguments['payload']['request_id']})[0], 404)
+        else:
+            historical = self.checked('emails.receipt', {'operation': 'export', 'request_id': 'export'})
+            self.assertEqual(historical['observation'], 'historical_receipt')
+            self.assertNotIn('content', historical['value'])
+
+    def test_native_approval_expiry_survives_a_delayed_allowed_commit_decision(self):
+        self.provision_roles()
+        _, view = self.prepare()
+        for operation in ('emails.export', 'emails.download'):
+            with self.subTest(operation=operation):
+                arguments = self.expiry_case(view, operation, 'late-export')
+                before = self.counts()
+                commit_decision = self.peer.decisions + 2
+                delays = []
+                def delay(path, count):
+                    if path.endswith('/decisions') and count == commit_decision:
+                        delays.append(True)
+                        time.sleep(1.35)
+                self.peer.before_reply = delay
+                status, failure = self.call(operation, arguments)
+                self.peer.before_reply = None
+                self.assertEqual(delays, [True])
+                self.assert_expired_result(operation, arguments, status, failure, before)
+
+    def test_native_approval_deadline_reaches_the_actual_commit_guard(self):
+        self.provision_roles()
+        _, view = self.prepare()
+        for operation in ('emails.export', 'emails.download'):
+            with self.subTest(operation=operation):
+                arguments = self.expiry_case(view, operation, 'delayed-commit-export')
+                before = self.counts()
+                with self.delayed_commit(1.35) as observed:
+                    status, failure = self.call(operation, arguments)
+                self.assertEqual(observed, [True])
+                self.assert_expired_result(operation, arguments, status, failure, before)
+
+    def test_native_approval_expiry_withholds_content_after_a_delayed_final_allow(self):
+        self.provision_roles()
+        _, view = self.prepare()
+        arguments = self.expiry_case(view, 'emails.download', 'late-return')
+        before = self.counts()
+        return_decision = self.peer.decisions + 3
+        delays = []
+        def delay(path, count):
+            if path.endswith('/decisions') and count == return_decision:
+                delays.append(True)
+                time.sleep(1.35)
+        self.peer.before_reply = delay
+        status, failure = self.call('emails.download', arguments)
+        self.peer.before_reply = None
+        self.assertEqual(delays, [True])
+        self.assert_expired_result('emails.download', arguments, status, failure, before)
 
 
 class TesterPreparationTests(PreparationJourney, unittest.TestCase):
@@ -357,3 +452,21 @@ class RemotePreparationTests(PreparationJourney, unittest.TestCase):
                 'decision': 'approve', 'reason': 'Exact remote review.', 'ttl_seconds': 60}}, token='reviewer-a')
         self.assertEqual(status, 403)
         self.assertEqual(self.counts(), before)
+
+
+class NativeDeadlineTests(unittest.TestCase):
+    def test_clock_rollback_or_later_restriction_cannot_renew_native_time(self):
+        clocks = [1000.0, 10.0]
+        calls = []
+        def authorize():
+            calls.append(True)
+            return AccessWindow(1005.0, 15.0, lambda: clocks[0], lambda: clocks[1])
+        check = AccessCheck(authorize, lambda: clocks[0], lambda: clocks[1])
+        check.restrict(1001.0)
+        clocks[:] = [999.0, 10.5]
+        check.restrict(1002.0)
+        check()()
+        clocks[:] = [999.5, 11.01]
+        with self.assertRaises(AccessUnavailable):
+            check()
+        self.assertEqual(calls, [True])

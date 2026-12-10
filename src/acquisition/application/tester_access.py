@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import json
 import hashlib
+import math
+import time
 
 from acquisition.contracts import Conflict, NotFound, canonical
 from acquisition.application.workspace.intake import WorkspaceIntake
@@ -46,6 +48,38 @@ class AccessWindow:
         return min(self.expires_at, self.clock() + self.deadline - self.monotonic())
 
 
+class AccessCheck:
+    """One request's fresh authority, narrowed by immutable native deadlines."""
+    def __init__(self, authorize, clock, monotonic):
+        self.authorize, self.clock, self.monotonic = authorize, clock, monotonic
+        self.native_window = None
+
+    def restrict(self, expires_at):
+        if type(expires_at) not in (int, float) or not math.isfinite(expires_at):
+            raise AccessUnavailable('The native authority deadline is unavailable')
+        # Freeze before the remote decision. A later reply or clock rollback
+        # cannot recreate time that the original approval did not grant.
+        now, tick = self.clock(), self.monotonic()
+        expires, deadline = expires_at, tick + expires_at - now
+        if self.native_window is not None:
+            expires = min(expires, self.native_window.expires_at)
+            deadline = min(deadline, self.native_window.deadline)
+        window = AccessWindow(expires, deadline, self.clock, self.monotonic)
+        window()
+        self.native_window = window
+
+    def __call__(self):
+        if self.native_window is not None:
+            self.native_window()
+        current = self.authorize()
+        if self.native_window is not None:
+            self.native_window()
+            current = AccessWindow(min(current.expires_at, self.native_window.expires_at),
+                min(current.deadline, self.native_window.deadline), current.clock, current.monotonic)
+        current()
+        return current
+
+
 class TesterAuthority(Protocol):
     def context(self, credential: str, capability: str) -> dict: ...
     def scope_id(self, principal: dict) -> str: ...
@@ -54,7 +88,7 @@ class TesterAuthority(Protocol):
 
 
 class TesterApplications(Protocol):
-    def invoke(self, principal: dict, check, operation: str, arguments: dict) -> dict: ...
+    def invoke(self, principal: dict, check: AccessCheck, operation: str, arguments: dict) -> dict: ...
 
 
 # Exact, bounded capabilities. A role label or platform admin is never a bypass.
@@ -106,8 +140,10 @@ def operation_spec(operation, arguments):
 
 
 class TesterAccess:
-    def __init__(self, authority: TesterAuthority, applications: TesterApplications, *, operations=None):
+    def __init__(self, authority: TesterAuthority, applications: TesterApplications, *, operations=None,
+                 clock=time.time, monotonic=time.monotonic):
         self.authority, self.applications = authority, applications
+        self.clock, self.monotonic = clock, monotonic
         self.operations = frozenset(OPERATIONS if operations is None else operations)
         if not self.operations or not self.operations <= ALL_OPERATIONS.keys():
             raise ValueError('Select installed tester operations')
@@ -129,9 +165,8 @@ class TesterAccess:
         if type(expected_scope) is not str or expected_scope != self.authority.scope_id(principal):
             raise Conflict('Recover this request in its original workspace and actor scope')
 
-        def check():
-            return self.authority.authorize(credential, principal, operation, arguments, effect)
-
+        check = AccessCheck(lambda: self.authority.authorize(credential, principal, operation, arguments, effect),
+                            self.clock, self.monotonic)
         check()()
         result = self.applications.invoke(principal, check, operation, arguments)
         # Historical receipts and downloads need fresh permission too. If this

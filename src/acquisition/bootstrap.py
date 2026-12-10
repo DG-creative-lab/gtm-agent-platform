@@ -463,7 +463,7 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
         None if remote_storage is not None else lambda db: build_outcomes(None, clock, _database=db, local_operator=False),
         **options)
     return TesterASGI(TesterAccess(GateplaneAuthority(binding, http, clock=clock, monotonic=monotonic), native,
-                                   operations=operations),
+                                   operations=operations, clock=clock, monotonic=monotonic),
                       origin=origin, environment=environment)
 
 

@@ -1,5 +1,48 @@
 # Validation and limits
 
+## Native approval expiry through tester commit, 10 December 2026
+
+Review base: `80a75eaa0a99562431efba654d1fd2c10fa05470`, branch
+`feature/70-preparation-authority`. The reported one-second approval plus a
+1.35-second allowed Gateplane response reproduced four assertion failures:
+export committed and download returned content after expiry on both SQLite and
+loopback Hrana. The former guard checked only the Gateplane lifetime.
+
+Native email authorization now supplies the exact approval expiry within the
+original transaction. A request-local access check freezes its remaining wall
+and monotonic bounds before the Gateplane call and intersects every subsequent
+allow with that original native lifetime. SQLite's actual COMMIT authorizer and
+Hrana's SQL-clock commit guard receive that narrower window. The final return
+check retains it as well. Receipt identities, stored bytes and read-only
+historical inspection are unchanged; no schema or data migration is introduced.
+
+The focused corpus covers ten delayed interleavings: two effects (export and
+download), two storage adapters and two commit positions (allowed decision and
+actual COMMIT), plus delayed final download returns on both adapters. Failed
+exports retain no new receipt; failed downloads return no content and preserve
+the existing historical receipt. Ordinary exact exports and one-second approvals
+that complete before expiry remain supported. A separate clock-rollback probe
+shows that another restriction cannot renew the original monotonic allowance.
+All 52 local/remote authority checks passed before the full verification gates.
+These are authored offline peers and disposable databases, not hosted acceptance.
+
+Final verification on the unchanged evaluated source:
+
+- Full discovery via `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`: all
+  1,363 tests passed (314, 462, 319, 268).
+- `BROWSER_PORT=8891 BROWSER_SUITE=smoke make interface-check`: TypeScript,
+  production build, formatting, catalogue verification and all 28 critical
+  Chromium cases passed, with no skips or flaky cases. Full browser execution
+  was not repeated for this backend-only change; all 173 identities remain
+  covered by the catalogue and its disjoint full partitions.
+- `make arch-check`: 257 modules, zero temporary exceptions.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/preparation70-expiry-boundary`:
+  all five integrated journeys passed, zero network attempts and unchanged
+  historical artifacts. Evaluated source remained stable with fingerprint
+  `17a5107c67307b12050005e92f567fe61e833c536071c8d76b462fa94ca02623`.
+- `git diff --check` passed. No live issuer/model call, deployment, outbound
+  delivery or customer-data operation was performed.
+
 ## Preparation access boundary, issue #70, 9 December 2026
 
 Base: `125f89a2b8044f111b3907bdcd649672e5e5d619`, merged PR #166 with
