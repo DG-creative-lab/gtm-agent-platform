@@ -1,5 +1,105 @@
 # Validation and limits
 
+## Native approval expiry through tester commit, 10 December 2026
+
+Review base: `80a75eaa0a99562431efba654d1fd2c10fa05470`, branch
+`feature/70-preparation-authority`. The reported one-second approval plus a
+1.35-second allowed Gateplane response reproduced four assertion failures:
+export committed and download returned content after expiry on both SQLite and
+loopback Hrana. The former guard checked only the Gateplane lifetime.
+
+Native email authorization now supplies the exact approval expiry within the
+original transaction. A request-local access check freezes its remaining wall
+and monotonic bounds before the Gateplane call and intersects every subsequent
+allow with that original native lifetime. SQLite's actual COMMIT authorizer and
+Hrana's SQL-clock commit guard receive that narrower window. The final return
+check retains it as well. Receipt identities, stored bytes and read-only
+historical inspection are unchanged; no schema or data migration is introduced.
+
+The focused corpus covers ten delayed interleavings: two effects (export and
+download), two storage adapters and two commit positions (allowed decision and
+actual COMMIT), plus delayed final download returns on both adapters. Failed
+exports retain no new receipt; failed downloads return no content and preserve
+the existing historical receipt. Ordinary exact exports and one-second approvals
+that complete before expiry remain supported. A separate clock-rollback probe
+shows that another restriction cannot renew the original monotonic allowance.
+All 52 local/remote authority checks passed before the full verification gates.
+These are authored offline peers and disposable databases, not hosted acceptance.
+
+Final verification on the unchanged evaluated source:
+
+- Full discovery via `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`: all
+  1,363 tests passed (314, 462, 319, 268).
+- `BROWSER_PORT=8891 BROWSER_SUITE=smoke make interface-check`: TypeScript,
+  production build, formatting, catalogue verification and all 28 critical
+  Chromium cases passed, with no skips or flaky cases. Full browser execution
+  was not repeated for this backend-only change; all 173 identities remain
+  covered by the catalogue and its disjoint full partitions.
+- `make arch-check`: 257 modules, zero temporary exceptions.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/preparation70-expiry-boundary`:
+  all five integrated journeys passed, zero network attempts and unchanged
+  historical artifacts. Evaluated source remained stable with fingerprint
+  `17a5107c67307b12050005e92f567fe61e833c536071c8d76b462fa94ca02623`.
+- `git diff --check` passed. No live issuer/model call, deployment, outbound
+  delivery or customer-data operation was performed.
+
+## Preparation access boundary, issue #70, 9 December 2026
+
+Base: `125f89a2b8044f111b3907bdcd649672e5e5d619`, merged PR #166 with
+successful main CI. Branch: `feature/70-preparation-authority`, initially zero
+ahead/behind the accepted base. The original dirty checkout remains untouched.
+The agreed build is preparation/review/export first, keeping model dispatch
+closed because the pinned upstream read/write profile excludes paid effects.
+
+Confirmed authority owners are the current Gateplane decision profile and native
+workspace mapping, native source revisions, explicit operator/reviewer roles,
+exact synthetic email approval and transactional export. A browser scope ID,
+Gateplane allow or historical receipt supplies none of those other authorities.
+The only new effect is invoking twelve existing native commands through a
+separate opt-in, using the existing journals and guarded local/remote transactions.
+No schema, provider journal, login, UI or automatic role provisioning is added.
+
+| Modeled invariant | Observable falsification in the new corpus |
+| --- | --- |
+| Existing consumers retain their old permissions | Default composition rejects preparation before contacting the authority peer; explicit opt-in still rejects model, sending and conversation-worker operations |
+| Native data remains organization-scoped | Two authored organizations reuse command names but produce different subjects/bytes; a foreign subject cannot download the other export |
+| Current capability and native role both matter | Intake-only capability cannot review, native operator alone cannot approve, and preparation-read cannot download; deleted roles are not recreated |
+| Native source and approval remain current | Changed company assertions and revoked approval block a previously valid exact download; historical receipt lookup grants no download authority |
+| Authority is checked after native staging | Context, preparation, decision and export rows are observed inside the transaction and rolled back when the later decision denies; remote review staging also rolls back |
+| Private results require current return permission | Denial or authority outage after the initial decision withholds the batch and returns no private content |
+| Recovery retains original identity and bytes | Fresh local Python process and fresh remote composition reconstruct the exact export; lost remote COMMIT acknowledgement reconciles one original receipt without duplicate approval/export |
+| Preparation adds no inference or delivery effect | Native model-call and run counts remain zero throughout both complete synthetic journeys; no model/connection command is installed |
+
+The corpus uses real SQLite and a loopback Hrana adapter with an independently
+authored Gateplane protocol peer. It is product-boundary conformance evidence,
+not a live issuer, hosted login, managed-database or paid-model proof. The existing
+pinned-service checker exercises only the earlier intake profile; the newly
+configured preparation capabilities have not been exercised against that service.
+Read/write authority retains its documented five-second residual race.
+
+Final verification on the unchanged evaluated patch:
+
+- Full native discovery through `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`:
+  1,356 cases passed in the four standard partitions (299, 441, 338, 278).
+  The new 11-case preparation corpus also passed its focused run.
+- `BROWSER_PORT=8890 BROWSER_SUITE=smoke make interface-check`: TypeScript,
+  production build, formatting, full/smoke catalogue integrity and all 28 critical
+  Chromium cases passed, with no skips or flaky cases. Full browser execution was
+  not repeated because this patch changes no frontend or loopback HTTP route;
+  the catalogue still covers all 173 identities and both complete partitions.
+- `make arch-check`: 257 modules, zero temporary exceptions.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/preparation70-boundary`: all five
+  existing integrated recovery journeys passed, zero network attempts, historical
+  bytes unchanged and source stable. The source fingerprint is
+  `02ed4df568578f0d79c0360c7dfa7757858698a5b800234d6345c3746f2b8e46`.
+- Four isolated semantic mutations were detected by assertions with zero harness
+  errors: missing commit authorization, downgraded download capability, ignored
+  native revocation and substituted displayed subject. This is four selected
+  boundary probes, not the complete repository mutation audit. Product source
+  was not modified by those probes.
+- `git diff --check` passed. No schema/data migration, provider call, account
+  connection, deployment, outbound delivery or live hosted acceptance was performed.
+
 ## Browser catalogue CI correction, 8 December 2026
 
 At `f0889e2e12f3a80f62682926bee647052dd07013`, the

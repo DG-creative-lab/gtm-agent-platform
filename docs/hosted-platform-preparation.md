@@ -6,7 +6,7 @@ Current scope, 5 December 2026: save company and campaign context, prepare permi
 
 Reuse Company & brief intake, explicit interpretation, reviewed preparation context and synthetic email review/export. Reuse the existing remote libSQL adapter, request-bound serverless preparation stages, model reservations and original-receipt recovery. See [intake](intake.md), [email preparation](intake-email-preparation.md), [remote storage](remote-storage.md) and [serverless preparation](serverless-preparation.md).
 
-The [Gateplane consumer](tester-access.md) provides opt-in local/test intake and recorded-outcomes commands with immutable store mappings and fresh commit-time decisions. Its local/test remote intake composition supports scoped company/brief commands across fresh instances with a guarded commit. It does not provide hosted login, React composition, model admission or queued-work authority. A loopback root lock is not distributed coordination.
+The [Gateplane consumer](tester-access.md) provides opt-in local/test intake and recorded-outcomes commands with immutable store mappings and fresh commit-time decisions. Its local/test remote intake composition supports scoped company/brief commands across fresh instances with a guarded commit. A separate `preparation_access=True` opt-in adds fixed synthetic email preparation, native review and exact approved export under distinct capabilities. It does not provide hosted login, React composition, model admission or queued-work authority. A loopback root lock is not distributed coordination.
 
 ## Remaining acceptance
 

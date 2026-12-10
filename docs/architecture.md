@@ -35,7 +35,9 @@ flowchart LR
 The browser and CLI are entry points to the same application rules. A single local server serializes worker execution and holds a per-root POSIX file lock. Revisioned message appends and read-only progress use their own SQLite transactions so they can proceed during inference. The supported worker topology is one active worker. Selected concurrent database tests establish specific transaction invariants, not general multi-node readiness.
 
 The separately composed [Gateplane tester consumer](tester-access.md) adds a
-local/test ASGI command boundary for intake drafts and recorded outcomes.
+local/test ASGI command boundary for intake drafts and recorded outcomes, with a
+separate preparation/review/exact-export opt-in. New capabilities intersect with
+existing native roles and approval; no model dispatch is installed.
 `application/tester_access.py` depends on narrow authority/application ports;
 bootstrap injects the Gateplane HTTP and native SQLite adapters. An immutable
 schema-29 mapping binds Gateplane workspace scope to the native organization and

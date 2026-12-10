@@ -427,13 +427,15 @@ def provision_tester_access(path, binding, *, remote_storage=None):
 
 
 def build_tester_access(path, binding, *, endpoint, control_credential, origin, environment,
-                        clock=time.time, monotonic=time.monotonic, remote_storage=None):
+                        clock=time.time, monotonic=time.monotonic, remote_storage=None, preparation_access=False):
     """Explicit local/test consumer composition. No local authority or login fallback.
 
     The operator supplies an existing migrated store and immutable Gateplane
     mapping. Native outcome operator roles must already have been provisioned.
     """
-    from acquisition.application import TesterAccess
+    from acquisition.application import TesterAccess, OPERATIONS, PREPARATION_OPERATIONS
+    if type(preparation_access) is not bool:
+        raise ValueError("Select preparation access explicitly")
     from acquisition.adapters.gateplane import GateplaneAuthority, GateplaneHTTP
     from acquisition.adapters.sqlite.tester_access import TesterNativeApplications, verify_binding, validate_schema
     from acquisition.adapters.http.tester_access import TesterASGI
@@ -447,19 +449,21 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
             raise ValueError('Provision the exact live tester workspace store before activation')
         validate_schema(connection)
         verify_binding(connection, binding)
-    options, operations = {}, None
+    options, operations = {}, tuple(OPERATIONS)
     if remote_storage is not None:
         from acquisition.adapters.turso.tester_access import guard_remote_commit
         options['guard_commit'] = guard_remote_commit
-        # Only intake has remote/current-authority acceptance in this slice.
+        # Recorded outcomes remain local. Preparation is a separate explicit opt-in.
         operations = ('companies.list', 'companies.get', 'companies.save',
                       'briefs.list', 'briefs.get', 'briefs.save')
+    if preparation_access:
+        operations += tuple(PREPARATION_OPERATIONS)
     native = TesterNativeApplications(database, binding,
         lambda db: build_intake(None, clock, _database=db),
         None if remote_storage is not None else lambda db: build_outcomes(None, clock, _database=db, local_operator=False),
         **options)
     return TesterASGI(TesterAccess(GateplaneAuthority(binding, http, clock=clock, monotonic=monotonic), native,
-                                   operations=operations),
+                                   operations=operations, clock=clock, monotonic=monotonic),
                       origin=origin, environment=environment)
 
 

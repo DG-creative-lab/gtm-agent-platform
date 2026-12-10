@@ -4,7 +4,7 @@ import sqlite3
 
 from acquisition.application import AccessDenied, AccessUnavailable, invoke_native
 from acquisition.application.workspace import WorkspaceIntake, WorkspaceOutcomes
-from acquisition.contracts import Conflict, canonical
+from acquisition.contracts import Conflict, NotFound, canonical
 
 
 SCHEMA = """
@@ -75,6 +75,7 @@ class TesterDatabase:
     def __init__(self, database, binding, check, guard_commit=guard_sqlite_commit):
         self.database, self.binding, self.check = database, binding, check
         self.guard_commit = guard_commit
+        self.native_deadline = None
 
     @property
     def inspection_only(self):
@@ -96,7 +97,10 @@ class TesterDatabase:
             yield connection
             self.verify(connection)
             # Native domain validation, audit and receipt have run within this
-            # transaction. Revocation/outage here rolls all of them back.
+            # transaction. Freeze the native bound before the remote call so
+            # its latency cannot extend business approval through COMMIT.
+            if self.native_deadline is not None:
+                self.check.restrict(self.native_deadline(connection))
             require_current = self.check()
             self.guard_commit(connection, require_current)
 
@@ -115,6 +119,28 @@ class TesterNativeApplications:
         database = TesterDatabase(self.database, self.binding, check, self.guard_commit)
         actor = principal['actor']['principal_id']
         intake = WorkspaceIntake(self.intake_factory(database), organization=self.binding.organization, actor=actor)
+        if operation in {'emails.export', 'emails.download'}:
+            database.native_deadline = lambda connection: self.email_deadline(intake, operation, arguments, connection)
         outcomes = (WorkspaceOutcomes(self.outcomes_factory(database), organization=self.binding.organization, actor=actor)
                     if operation.startswith('outcomes.') else None)
         return invoke_native(intake, outcomes, operation, arguments)
+
+    @staticmethod
+    def email_deadline(intake, operation, arguments, connection):
+        # Reuse native approval validation within its original transaction.
+        # Gateplane does not attest this deadline or replace business approval.
+        store = intake.intake.email_reviews.store
+        if operation == 'emails.export':
+            inputs = arguments['payload']
+            request = inputs['preparation_request_id']
+            subject = inputs['subject_id']
+        else:
+            receipt = store.read_command(connection, intake.organization, intake.actor, 'export', arguments['request_id'])
+            if receipt is None:
+                raise NotFound('Email export receipt unavailable')
+            inputs = receipt['inputs']
+            request = inputs['request_id']
+            subject = arguments['subject_id']
+        _, _, approval = store.authorize(connection, intake.organization, request,
+                                         subject, inputs['approval_id'])
+        return approval['expires_at']
