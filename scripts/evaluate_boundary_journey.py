@@ -21,7 +21,7 @@ from scripts.evaluation_evidence import source_state
 
 PREFIXES = ('src', 'tests', 'config', 'scripts', 'frontend/src', 'frontend/tests', 'frontend/scripts',
             'frontend/public', 'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/playwright.config.ts',
-            'frontend/tsconfig.json', 'frontend/vite.config.ts', 'frontend/index.html', '.github',
+            'frontend/tsconfig.json', 'frontend/vite.config.ts', 'frontend/index.html', 'frontend/tester.html', '.github',
             'Makefile', '.gitignore', 'AGENTS.md', 'README.md', 'docs/architecture.md', 'docs/workspace.md', 'docs/user-guide.md')
 CASES = ('compatibility-model-journey', 'verified-commit-rebuild-replay', 'uncertain-restart', 'profile-replay', 'engagement-replay')
 COUNTS = {'input': 100, 'excluded': 24, 'eligible_unselected': 0, 'holdout': 6, 'mailed': 70}

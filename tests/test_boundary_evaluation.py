@@ -70,6 +70,9 @@ class BoundaryEvidenceTests(unittest.TestCase):
             self.assertTrue(evaluation.grade(changed))
 
     def test_source_or_historical_drift_invalidates_otherwise_passing_cases(self):
+        # The separate tester entry is an executable input, even without a built dist.
+        attributed = evaluation.source_state(evaluation.ROOT, evaluation.PREFIXES)
+        self.assertIn("frontend/tester.html", attributed["files"])
         for source_drift,history_drift in ((False,False),(True,False),(False,True)):
             with self.subTest(source=source_drift,history=history_drift), tempfile.TemporaryDirectory() as folder:
                 directory=Path(folder);before={'head_commit':'commit','files_sha256':'original','worktree_dirty':False,'files':{}}

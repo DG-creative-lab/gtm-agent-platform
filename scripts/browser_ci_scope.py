@@ -24,7 +24,8 @@ BROWSER_FILES = frozenset({
     'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
     'tests/test_external_outcomes.py', 'tests/test_intake_planning.py',
     'tests/prepared_workspace_fixture.py',
-    'tests/browser_workspace.py',
+    'tests/browser_workspace.py', 'tests/tester_browser_fixture.py',
+    'tests/test_tester_access.py',
 })
 FAST_PREFIXES = (
     'tests/', 'scripts/',

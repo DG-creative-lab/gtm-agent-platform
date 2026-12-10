@@ -92,7 +92,8 @@ class CIToolTests(unittest.TestCase):
             'tests/test_copy_revisions.py', 'tests/test_model_copy.py',
             'tests/test_external_outcomes.py', 'tests/test_intake_planning.py',
             'tests/prepared_workspace_fixture.py',
-            'tests/browser_workspace.py',
+            'tests/browser_workspace.py', 'tests/tester_browser_fixture.py',
+            'tests/test_tester_access.py',
         )
         for path in browser_changes + (
             'frontend/src/App.tsx', 'frontend/src/brand/tokens.css', 'frontend/public/logo.svg',
@@ -124,6 +125,8 @@ class CIToolTests(unittest.TestCase):
             (['frontend/package.json', 'frontend/pnpm-lock.yaml'], False, True, 'full'),
             (['tests/test_reviews.py'], True, True, 'smoke'),
             (['tests/browser_workspace.py'], True, True, 'full'),
+            (['tests/tester_browser_fixture.py'], True, True, 'full'),
+            (['tests/test_tester_access.py'], True, True, 'full'),
             (['scripts/run_backend_shard.py'], True, True, 'full'),
             (['src/acquisition/adapters/sqlite/database.py'], True, True, 'smoke'),
             (['src/acquisition/adapters/sqlite/retired_advertising.py', 'src/acquisition/bootstrap.py'], True, True, 'smoke'),
@@ -168,7 +171,8 @@ class CIToolTests(unittest.TestCase):
                 self.assertEqual(json.loads(selected['backend_shards']), [1, 2, 3, 4])
                 self.assertEqual(json.loads(selected['browser_shards']), [1])
                 for wider in ('frontend/src/App.tsx', 'frontend/tests/new.spec.mjs',
-                              'tests/browser_workspace.py', 'config/editorial-v3.json',
+                              'tests/browser_workspace.py', 'tests/tester_browser_fixture.py',
+                              'tests/test_tester_access.py', 'config/editorial-v3.json',
                               'pyproject.toml', 'new-build-input.toml'):
                     with self.subTest(wider=wider):
                         self.assertEqual(select_checks('pull_request', [], [path, wider])['suite'], 'full')

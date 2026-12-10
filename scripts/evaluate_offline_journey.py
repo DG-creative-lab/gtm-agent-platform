@@ -23,7 +23,7 @@ from scripts.evaluation_evidence import source_state
 
 PREFIXES = ("src", "tests", "config", "scripts", "frontend/src", "frontend/tests", "frontend/scripts", "frontend/public",
             "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/playwright.config.ts",
-            "frontend/tsconfig.json", "frontend/vite.config.ts", "frontend/index.html")
+            "frontend/tsconfig.json", "frontend/vite.config.ts", "frontend/index.html", "frontend/tester.html")
 BROWSER_CHECKS = ("incomplete-and-corrected-brief", "exact-review-and-money", "exact-exports",
                   "lost-schedule-response-and-reload", "cadence-pause-and-resume", "process-restart-after-import",
                   "mature-learning-counted-once", "independent-followup-needs-fresh-approval")

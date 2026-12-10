@@ -1,3 +1,4 @@
+import { workspaceFetch } from "./workspace-transport";
 import {
   openRouterHeaders,
   openRouterSession,
@@ -288,7 +289,7 @@ async function providerRequest<T>(
   data: Record<string, string> = {},
 ) {
   const status = action === "status";
-  const response = await fetch(`/api/openrouter/${action}`, {
+  const response = await workspaceFetch(`/api/openrouter/${action}`, {
     method: status ? "GET" : "POST",
     headers: {
       ...(!status ? { "Content-Type": "application/json" } : {}),
@@ -347,7 +348,7 @@ export function openRouterRequest(
 }
 
 export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, {
+  const response = await workspaceFetch(path, {
     headers: { "X-Workspace-Token": token() },
     signal,
   });
@@ -666,7 +667,7 @@ export async function reconcilePreparation<
       "The original preparation permissions changed. Keep its recovery data.",
     );
   const { store_id } = await read<{ store_id: string }>("/api/intake/store");
-  const response = await fetch(path + "/reconcile", {
+  const response = await workspaceFetch(path + "/reconcile", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -874,7 +875,7 @@ export async function command<T = State>(
     // These operations use settings bound by the server to existing work.
     headers = openRouterHeaders(openRouterSession());
   }
-  const response = await fetch(path, {
+  const response = await workspaceFetch(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -953,7 +954,7 @@ export async function replay<T>(
   payload: Record<string, unknown>,
   requestId: string,
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await workspaceFetch(path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -972,7 +973,7 @@ export async function replay<T>(
   return result;
 }
 export async function download(id: string, kind: string, subjectId: string) {
-  const response = await fetch(
+  const response = await workspaceFetch(
     `/api/sessions/${id}/artifacts/${kind}?subject_id=${encodeURIComponent(subjectId)}`,
     {
       headers: { "X-Workspace-Token": token() },

@@ -148,14 +148,14 @@ class TesterAccess:
         if not self.operations or not self.operations <= ALL_OPERATIONS.keys():
             raise ValueError('Select installed tester operations')
 
-    def context(self, credential, operation):
+    def context(self, credential, operation, *, describe=False):
         # This identifies a potential request scope, not execution permission.
         if type(operation) is not str or operation not in self.operations:
             raise AccessDenied('This tester capability is not installed')
         principal = self.authority.context(credential, ALL_OPERATIONS[operation][0])
-        return {'scope_id': self.authority.scope_id(principal)}
+        return {'scope_id': self.authority.scope_id(principal), **({'actor': principal['actor']['principal_id']} if describe else {})}
 
-    def execute(self, credential, operation, arguments, expected_scope):
+    def execute(self, credential, operation, arguments, expected_scope, *, request_guard=None):
         if type(operation) is not str or operation not in self.operations:
             raise AccessDenied('This tester capability is not installed')
         # Freeze caller-owned inputs before either remote admission or SQL.
@@ -165,8 +165,20 @@ class TesterAccess:
         if type(expected_scope) is not str or expected_scope != self.authority.scope_id(principal):
             raise Conflict('Recover this request in its original workspace and actor scope')
 
-        check = AccessCheck(lambda: self.authority.authorize(credential, principal, operation, arguments, effect),
-                            self.clock, self.monotonic)
+        def authorize():
+            before = request_guard() if request_guard is not None else None
+            if before is not None:
+                before()
+            window = self.authority.authorize(credential, principal, operation, arguments, effect)
+            if request_guard is not None:
+                after = request_guard()
+                before()
+                after()
+                window = AccessWindow(min(window.expires_at, before.expires_at, after.expires_at),
+                    min(window.deadline, before.deadline, after.deadline), self.clock, self.monotonic)
+            return window
+
+        check = AccessCheck(authorize, self.clock, self.monotonic)
         check()()
         result = self.applications.invoke(principal, check, operation, arguments)
         # Historical receipts and downloads need fresh permission too. If this
@@ -183,7 +195,7 @@ def invoke_native(intake: WorkspaceIntake, outcomes: WorkspaceOutcomes, operatio
             return intake.listing(family, **arguments)
         if action == 'get':
             return intake.get(family, arguments['id'], arguments['revision'])
-        return intake.save(family, arguments['payload'])
+        return {**intake.save(family, arguments['payload']), 'store_id': intake.store_identity()}
     if family == 'contexts':
         if action == 'preview':
             return intake.preparation_preview(arguments['brief_id'], arguments['brief_revision'])

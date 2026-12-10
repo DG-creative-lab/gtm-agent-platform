@@ -1,3 +1,4 @@
+import { testerWorkspace } from "./workspace-transport";
 import IntakeEmail from "./IntakeEmail";
 import type { OperatorModel } from "./api";
 import IntakePreparation from "./IntakePreparation";
@@ -542,21 +543,23 @@ export default function PreparationContext({
       >
         Reload preparation sources and history
       </button>
-      <IntakePreparation
-        contextRequest={view?.request_id ?? ""}
-        storeId={storeId}
-        sourceVersion={selectionKey}
-        active={active}
-        disabled={
-          disabled || busy || !!pending || !!storageError || emailLocked
-        }
-        onLock={setGroundedLocked}
-        enabled={
-          !view?.context.requirements.channels.some(
-            (channel) => channel.toLowerCase() === "email",
-          )
-        }
-      />
+      {!testerWorkspace() && (
+        <IntakePreparation
+          contextRequest={view?.request_id ?? ""}
+          storeId={storeId}
+          sourceVersion={selectionKey}
+          active={active}
+          disabled={
+            disabled || busy || !!pending || !!storageError || emailLocked
+          }
+          onLock={setGroundedLocked}
+          enabled={
+            !view?.context.requirements.channels.some(
+              (channel) => channel.toLowerCase() === "email",
+            )
+          }
+        />
+      )}
       <IntakeEmail
         contextRequest={view?.request_id ?? ""}
         storeId={storeId}

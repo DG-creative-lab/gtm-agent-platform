@@ -1,3 +1,4 @@
+import { testerWorkspace } from "./workspace-transport";
 import { useEffect, useId, useRef, useState } from "react";
 import { modelOffer } from "./api";
 import type { ModelFunding, OperatorModel } from "./api";
@@ -63,7 +64,7 @@ export default function IntakeEmail({
   const current = useRef(selection);
   current.current = selection;
   const [mode, setMode] = useState("fixed");
-  const offer = modelOffer(operatorModel);
+  const offer = testerWorkspace() ? null : modelOffer(operatorModel);
   const inputConsent = JSON.stringify({
     preview: preview?.id,
     note,
@@ -100,7 +101,7 @@ export default function IntakeEmail({
           );
         setPreview(p);
         const loads: Promise<void>[] = [];
-        if (p.original_generation_request_id) {
+        if (p.original_generation_request_id && !testerWorkspace()) {
           loads.push(
             generationStatus(
               p.original_generation_request_id,
@@ -256,8 +257,10 @@ export default function IntakeEmail({
       <p>
         Use your selected company facts in a synthetic email batch. One to six
         fictional contacts have explicit demonstration permissions. They are not
-        matched to your requested audience. Choose fixed framing or explicitly
-        allow bounded model generation. Neither option sends email.
+        matched to your requested audience.{" "}
+        {testerWorkspace()
+          ? "This workspace uses fixed authored framing without model calls. It does not send email."
+          : "Choose fixed framing or explicitly allow bounded model generation. Neither option sends email."}
       </p>
       {(error || storageError) && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -279,6 +282,14 @@ export default function IntakeEmail({
             Retry original email command
           </button>
         </div>
+      )}
+      {testerWorkspace() && preview?.original_generation_request_id && (
+        <p role="status">
+          A saved model request belongs to this source:{" "}
+          {preview.original_generation_request_id}. Model continuation is
+          unavailable here. Keep the original request for authorized recovery.
+          An existing fixed batch can still be reviewed and exported.
+        </p>
       )}
       {generation && (
         <div role="status">
@@ -337,6 +348,7 @@ export default function IntakeEmail({
       {preview &&
         !view &&
         !preview.original_email_request_id &&
+        (!testerWorkspace() || !preview.original_generation_request_id) &&
         preview.blockers.length === 0 && (
           <form
             method="post"
@@ -386,18 +398,21 @@ export default function IntakeEmail({
                 />
                 Fixed authored framing, no model requests
               </label>
-              <label>
-                <input
-                  type="radio"
-                  name="framing"
-                  value="model"
-                  checked={mode === "model"}
-                  disabled={!offer}
-                  onChange={() => setMode("model")}
-                />
-                Generate framing with the connected model, at most two requests
-              </label>
-              {!offer && (
+              {!testerWorkspace() && (
+                <label>
+                  <input
+                    type="radio"
+                    name="framing"
+                    value="model"
+                    checked={mode === "model"}
+                    disabled={!offer}
+                    onChange={() => setMode("model")}
+                  />
+                  Generate framing with the connected model, at most two
+                  requests
+                </label>
+              )}
+              {!testerWorkspace() && !offer && (
                 <p>Connect OpenRouter in settings to generate framing.</p>
               )}
               <p>{preview.selected_inputs.description}</p>

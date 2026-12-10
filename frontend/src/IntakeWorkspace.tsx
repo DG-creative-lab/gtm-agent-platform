@@ -1,3 +1,4 @@
+import { testerWorkspace } from "./workspace-transport";
 import {
   createContext,
   useContext,
@@ -424,8 +425,10 @@ export default function IntakeWorkspace({
         </div>
         <p className="intake-boundary">
           User-supplied drafts. Facts are unverified and campaign readiness has
-          not been assessed. Saved briefs can be interpreted as planning
-          proposals. Campaign copy generation remains separate.
+          not been assessed.{" "}
+          {testerWorkspace()
+            ? "This workspace supports reviewed synthetic email preparation and export. Planning and model generation are unavailable."
+            : "Saved briefs can be interpreted as planning proposals. Campaign copy generation remains separate."}
         </p>
         {storageError && (
           <div role="alert" className="message error">
@@ -992,24 +995,26 @@ export default function IntakeWorkspace({
             </button>
           </form>
         </section>
-        <IntakePlanning
-          brief={briefBase}
-          storeId={storeId}
-          active={active}
-          operatorModel={operatorModel}
-          disabled={
-            busy ||
-            !!pending ||
-            !!storageError ||
-            !loaded ||
-            companyDirty ||
-            briefDirty ||
-            contextLocked
-          }
-          onLock={setPlanningLocked}
-          onError={setError}
-          onNotice={setNotice}
-        />
+        {!testerWorkspace() && (
+          <IntakePlanning
+            brief={briefBase}
+            storeId={storeId}
+            active={active}
+            operatorModel={operatorModel}
+            disabled={
+              busy ||
+              !!pending ||
+              !!storageError ||
+              !loaded ||
+              companyDirty ||
+              briefDirty ||
+              contextLocked
+            }
+            onLock={setPlanningLocked}
+            onError={setError}
+            onNotice={setNotice}
+          />
+        )}
         <PreparationContext
           brief={briefBase}
           storeId={storeId}

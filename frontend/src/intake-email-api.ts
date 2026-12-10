@@ -1,4 +1,12 @@
 import {
+  workspaceBinding,
+  assertWorkspaceBinding,
+  workspaceKey,
+  workspaceActor,
+  testerWorkspace,
+} from "./workspace-transport";
+import { workspaceFetch } from "./workspace-transport";
+import {
   read,
   token,
   captureModelFunding,
@@ -72,6 +80,7 @@ export type EmailPayload =
       ttl_seconds?: number;
     };
 export type PendingEmail = {
+  scope_id?: string;
   store_id: string;
   context_request_id: string;
   context_fingerprint: string;
@@ -92,7 +101,8 @@ export type EmailReceipt = {
     purpose: string;
   };
 };
-const key = "workspace-intake-email:v1";
+const storageKey = "workspace-intake-email:v1";
+const key = () => workspaceKey(storageKey);
 const fields: Record<EmailOperation, string[]> = {
   generate: [
     "request_id",
@@ -213,7 +223,7 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 export function pendingEmail(): PendingEmail | null {
-  const raw = sessionStorage.getItem(key);
+  const raw = sessionStorage.getItem(key());
   if (raw === null) return null;
   try {
     const v = JSON.parse(raw),
@@ -227,7 +237,12 @@ export function pendingEmail(): PendingEmail | null {
               "context_fingerprint,context_request_id,funding,operation,payload,store_id",
             ]
           : []),
-      ].includes(Object.keys(v).sort().join()) ||
+      ].includes(
+        Object.keys(v)
+          .filter((k) => k !== "scope_id")
+          .sort()
+          .join(),
+      ) ||
       (Object.hasOwn(v, "funding") && !validModelFunding(v.funding)) ||
       !Object.hasOwn(fields, op) ||
       Object.keys(p).sort().join() !== [...fields[op]].sort().join() ||
@@ -290,6 +305,7 @@ export function pendingEmail(): PendingEmail | null {
       )
         throw new Error();
     }
+    assertWorkspaceBinding(v);
     return v;
   } catch {
     throw new Error(
@@ -298,17 +314,19 @@ export function pendingEmail(): PendingEmail | null {
   }
 }
 export function queueEmail(command: PendingEmail) {
+  if (testerWorkspace() && command.operation === "generate")
+    throw new Error("Model generation is unavailable in the tester workspace.");
   if (pendingEmail())
     throw new Error("Reconcile the original email command first.");
   const queued =
     command.operation === "generate"
       ? { ...command, funding: command.funding ?? captureModelFunding() }
-      : command;
+      : { ...command, ...workspaceBinding() };
   if (queued.operation === "generate" && !validModelFunding(queued.funding!))
     throw new EmailFundingUnavailable(
       "Confirm the current model and its funding before queuing generation.",
     );
-  sessionStorage.setItem(key, JSON.stringify(queued));
+  sessionStorage.setItem(key(), JSON.stringify(queued));
   const restored = pendingEmail();
   if (stable(restored) !== stable(queued))
     throw new Error("Email recovery could not be saved exactly.");
@@ -330,6 +348,7 @@ export class EmailRejected extends Error {}
 export async function dispatchEmail(
   c: PendingEmail,
 ): Promise<EmailView | EmailReceipt> {
+  assertWorkspaceBinding(c);
   if (stable(pendingEmail()) !== stable(c))
     throw new Error(
       "The original email command changed in storage. Reload to recover it.",
@@ -340,7 +359,7 @@ export async function dispatchEmail(
     );
   if (c.operation === "generate") {
     const path = `/api/intake/email-generations/${encodeURIComponent(c.payload.request_id)}`;
-    let statusResponse = await fetch(path, {
+    let statusResponse = await workspaceFetch(path, {
       headers: { "X-Workspace-Token": token() },
     });
     let status = statusResponse.ok ? await statusResponse.json() : null;
@@ -353,7 +372,7 @@ export async function dispatchEmail(
       !status ||
       !["completed", "failed", "cancelled"].includes(status.status)
     ) {
-      statusResponse = await fetch(
+      statusResponse = await workspaceFetch(
         `/api/intake/email-generations${status ? "/resume" : ""}`,
         {
           method: "POST",
@@ -371,7 +390,7 @@ export async function dispatchEmail(
       status = await statusResponse.json();
       if (!statusResponse.ok) {
         if (status.email_not_saved === true && status.store_id === c.store_id) {
-          sessionStorage.removeItem(key);
+          sessionStorage.removeItem(key());
           throw new EmailRejected(status.error);
         }
         throw new Error(
@@ -382,7 +401,7 @@ export async function dispatchEmail(
     assertGenerationSource(c, status);
     const { request_id, ...request } = c.payload;
     if (["failed", "cancelled"].includes(status.status)) {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(key());
       throw new EmailRejected(
         `Generation ${status.status}. It will not be repeated. Review the original call status before creating new source inputs.`,
       );
@@ -402,7 +421,7 @@ export async function dispatchEmail(
       throw new Error(
         "Generated email source did not match. Keep its recovery data.",
       );
-    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(key());
     return view;
   }
   const op = c.operation === "revoke" ? "revocation" : c.operation;
@@ -410,7 +429,7 @@ export async function dispatchEmail(
     c.operation === "prepare"
       ? `/api/intake/emails/requests/${encodeURIComponent(c.payload.request_id)}`
       : `/api/intake/emails/commands/${op}/${encodeURIComponent(c.payload.request_id)}`;
-  let response = await fetch(path, {
+  let response = await workspaceFetch(path, {
     headers: { "X-Workspace-Token": token() },
   });
   if (!response.ok && response.status !== 404)
@@ -418,7 +437,7 @@ export async function dispatchEmail(
       "Original email command status is unavailable. Keep and retry the same command.",
     );
   if (response.status === 404)
-    response = await fetch(`/api/intake/emails/${c.operation}`, {
+    response = await workspaceFetch(`/api/intake/emails/${c.operation}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -430,7 +449,7 @@ export async function dispatchEmail(
   const value = await response.json();
   if (!response.ok) {
     if (value.email_not_saved === true && value.store_id === c.store_id) {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(key());
       throw new EmailRejected(value.error);
     }
     throw new Error(
@@ -456,7 +475,9 @@ export async function dispatchEmail(
     if (
       value.request_id !== request_id ||
       value.actor !==
-        (c.operation === "export" ? "local-operator" : "local-reviewer") ||
+        workspaceActor(
+          c.operation === "export" ? "local-operator" : "local-reviewer",
+        ) ||
       value.kind !== `intake_email_${op}` ||
       value.purpose !== "synthetic_intake_email_export/v1" ||
       stable(value.inputs) !==
@@ -466,7 +487,7 @@ export async function dispatchEmail(
         "The original email review receipt could not be verified. Keep its recovery data.",
       );
   }
-  sessionStorage.removeItem(key);
+  sessionStorage.removeItem(key());
   return value;
 }
 export async function downloadEmail(
@@ -478,7 +499,7 @@ export async function downloadEmail(
     throw new Error(
       "Restore the original workspace store before downloading this email package.",
     );
-  const response = await fetch(
+  const response = await workspaceFetch(
     `/api/intake/emails/exports/${encodeURIComponent(request)}?subject_id=${encodeURIComponent(subject)}`,
     { headers: { "X-Workspace-Token": token() } },
   );
@@ -523,7 +544,7 @@ export async function recoverGeneration(
 export async function stopGeneration(c: PendingEmail) {
   if ((await intakeStore()) !== c.store_id)
     throw new Error("Restore the original generation store before stopping.");
-  const response = await fetch("/api/intake/email-generations/stop", {
+  const response = await workspaceFetch("/api/intake/email-generations/stop", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -540,7 +561,7 @@ export async function stopGeneration(c: PendingEmail) {
     status.store_id === c.store_id &&
     status.request_id === c.payload.request_id
   ) {
-    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(key());
     throw new EmailRejected(
       "Generation stopped before admission. The original key cannot admit delayed work.",
     );
@@ -558,7 +579,7 @@ export async function stopGeneration(c: PendingEmail) {
   if (status.status === "completed") return dispatchEmail(c);
   if (status.status !== "cancelled")
     throw new Error("Stop is unresolved. Keep the original request.");
-  sessionStorage.removeItem(key);
+  sessionStorage.removeItem(key());
   throw new EmailRejected(
     "Original generation stopped. Recorded call observations are retained. No further calls or proposal publication are allowed.",
   );
