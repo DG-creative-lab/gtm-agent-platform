@@ -126,6 +126,15 @@ export async function logoutTesterSession(): Promise<void> {
     cache: "no-store",
     headers: { "X-CSRF-Token": csrf! },
   });
+  if (result.status === 403) {
+    // A different tab may have replaced the HttpOnly cookie. Discard only
+    // stale CSRF so an explicit retry can resolve current identity proof.
+    // Keep the original product binding and pending native requests frozen.
+    if (session) session = { ...session, csrf_token: "" };
+    throw new Error(
+      "Your session changed. Retry sign-out to confirm the current session.",
+    );
+  }
   if (
     result.status !== 204 &&
     result.headers.get("X-Session-State") !== "closed"

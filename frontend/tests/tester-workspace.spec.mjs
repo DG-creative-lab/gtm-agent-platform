@@ -638,3 +638,38 @@ test("uncertain sign-out retains original save and confirms local closure separa
     expect(counts(root)).toEqual(savedCounts);
   });
 });
+
+test("sign-out retry resolves replacement CSRF without changing the original workspace", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root) => {
+    await cookie(context, url);
+    await page.goto(url);
+    await expect(
+      page.getByRole("button", { name: "Save company draft", exact: true }),
+    ).toBeEnabled();
+    const before = counts(root);
+    let attempts = 0,
+      identityReads = 0;
+    await page.route("**/session", async (route) => {
+      identityReads++;
+      await route.fulfill({ json: { csrf_token: "replacement-csrf" } });
+    });
+    await page.route("**/logout", async (route) => {
+      attempts++;
+      expect(route.request().headers()["x-csrf-token"]).toBe(
+        attempts === 1 ? "csrf-a" : "replacement-csrf",
+      );
+      await route.fulfill({ status: attempts === 1 ? 403 : 204 });
+    });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Your session changed");
+    expect(identityReads).toBe(0);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+    expect(identityReads).toBe(1);
+    expect(attempts).toBe(2);
+    expect(counts(root)).toEqual(before);
+  });
+});

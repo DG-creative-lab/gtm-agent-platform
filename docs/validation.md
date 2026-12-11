@@ -14,7 +14,7 @@ implicit issuer, proof adapter, hosted activation or native role grant.
 | Session proof cannot replace permission | The BFF proof is rechecked independently of Gateplane context/decisions; SQL membership revocation blocks the native workspace |
 | Lost replies cannot mint new requests | The real-browser driver discards an actually committed save reply and compares the explicit retry's full body/scope and immutable snapshot |
 | A new instance reopens exact native data | Recreated BFF and native instances share Redis/SQLite; company and brief versions reopen through the actual UI |
-| Uncertain logout retains recovery | Authored browser tests preserve the original pending save on unavailable logout and distinguish explicit local closure from provider failure |
+| Uncertain logout retains recovery | Authored browser tests preserve the original pending save on unavailable logout and distinguish explicit local closure from provider failure; replacement-CSRF retry leaves the original native binding unchanged |
 | Product effects remain native and bounded | Independent SQL counts require one company revision, one brief revision, two original receipts and zero model/review effects |
 
 The real-issuer journey runs through the canonical consumer runner's explicit

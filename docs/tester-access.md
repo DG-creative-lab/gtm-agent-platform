@@ -422,7 +422,10 @@ page's no-referrer policy; native form navigation can send `Origin: null`. Compo
 successful callback returns only to `/`. Sign-out uses the BFF's session CSRF and
 remains available after native workspace permission is denied. An unavailable
 logout is not shown as successful unless the BFF explicitly reports local closure.
-Pending original commands remain in their existing recovery namespace.
+Pending original commands remain in their existing recovery namespace. If another
+tab replaces the opaque session, a CSRF refusal discards only the stale CSRF. An
+explicit sign-out retry reads current BFF CSRF without switching the original
+native workspace binding or automatically replaying any native command.
 
 `scripts/check_gateplane_consumer.py --browser` is the continuing operator check
 for the actual Chromium, real HTTPS issuer, encrypted Redis and native intake
