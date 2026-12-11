@@ -1,5 +1,32 @@
 # Validation and limits
 
+## Acquisition browser login integration, 11 December 2026
+
+The login integration is stacked on draft #168's existing tester workspace. It
+pins Gateplane's local/test server-only consumer proof contract and uses the same
+native request, immutable store mapping and guarded intake commits. The normal
+installed product remains independent of private Gateplane source and has no
+implicit issuer, proof adapter, hosted activation or native role grant.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Login uses upstream proof without browser bearer storage | Real Chromium sign-in through HTTPS issuer, opaque Secure/HttpOnly cookie and no browser Authorization header |
+| Session proof cannot replace permission | The BFF proof is rechecked independently of Gateplane context/decisions; SQL membership revocation blocks the native workspace |
+| Lost replies cannot mint new requests | The real-browser driver discards an actually committed save reply and compares the explicit retry's full body/scope and immutable snapshot |
+| A new instance reopens exact native data | Recreated BFF and native instances share Redis/SQLite; company and brief versions reopen through the actual UI |
+| Uncertain logout retains recovery | Authored browser tests preserve the original pending save on unavailable logout and distinguish explicit local closure from provider failure |
+| Product effects remain native and bounded | Independent SQL counts require one company revision, one brief revision, two original receipts and zero model/review effects |
+
+The real-issuer journey runs through the canonical consumer runner's explicit
+`--browser` mode. See [tester access](tester-access.md#actual-browser-and-issuer-conformance)
+for prerequisites, command and precise evidence limits. Its report identifies the
+source fingerprints; generated credentials and fixture data are not retained.
+Fresh process restart belongs to the retained offline/native suite. Managed
+libSQL, supported wheel distribution, hosted issuer/operator choice and restore
+acceptance remain open. This implementation performs no deployment or live
+provider work.
+
+
 ## Offline tester workspace composition, issue #130, 10 December 2026
 
 Dessi selected the bounded offline composition and kept hosted activation blocked.

@@ -4,6 +4,8 @@ import IntakeWorkspace from "./IntakeWorkspace";
 import {
   enableTesterWorkspace,
   loadTesterSession,
+  loginTesterSession,
+  logoutTesterSession,
 } from "./workspace-transport";
 import "./brand/tokens.css";
 import "./styles.css";
@@ -15,6 +17,9 @@ function TesterWorkspace() {
   const [scope, setScope] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
     loadTesterSession().then(
@@ -47,9 +52,61 @@ function TesterWorkspace() {
         </p>
       </header>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <form
+        action="/login"
+        method="post"
+        aria-label="Workspace sign-in"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setSigningIn(true);
+          try {
+            await loginTesterSession();
+          } catch (error) {
+            setError((error as Error).message);
+            setSigningIn(false);
+          }
+        }}
+      >
+        <button
+          type="submit"
+          className="button"
+          disabled={signingOut || signingIn}
+        >
+          Sign in to workspace
+        </button>
+      </form>
       <button
+        type="button"
+        className="button quiet"
+        disabled={signingOut || signingIn}
+        onClick={async () => {
+          setSigningOut(true);
+          setError(
+            "Workspace access is paused while sign-out is checked. Original requests are kept for recovery.",
+          );
+          try {
+            await logoutTesterSession();
+            setScope("");
+            setError("");
+            setNotice(
+              "Signed out on this device. Original requests have been kept. Sign in to the original account to recover them.",
+            );
+          } catch (error) {
+            setError((error as Error).message);
+          } finally {
+            setSigningOut(false);
+          }
+        }}
+      >
+        {signingOut ? "Signing out…" : "Sign out"}
+      </button>
+      <button
+        type="button"
+        disabled={signingOut || signingIn}
         className="button quiet"
         onClick={() => {
+          setNotice("");
           setAttempt((n) => n + 1);
         }}
       >
@@ -61,6 +118,7 @@ function TesterWorkspace() {
           hidden={!!error}
           aria-label="Tester preparation workspace"
         >
+          <legend>Tester preparation workspace</legend>
           <IntakeWorkspace key={scope} active={!error} operatorModel={null} />
         </fieldset>
       ) : (

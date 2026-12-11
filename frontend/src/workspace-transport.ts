@@ -65,6 +65,77 @@ export async function loadTesterSession(): Promise<TesterSession> {
   session = value;
   return value;
 }
+export async function loginTesterSession(): Promise<void> {
+  const response = await fetch("/login", {
+    method: "POST",
+    credentials: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok)
+    throw new Error(
+      "Sign-in is unavailable. Keep original requests and try again.",
+    );
+  const value = await response.json();
+  if (
+    typeof value.authorization_url !== "string" ||
+    value.authorization_url.length > 8192
+  )
+    throw new Error("The identity handoff could not be verified.");
+  const destination = new URL(value.authorization_url);
+  if (
+    destination.protocol !== "https:" ||
+    destination.username ||
+    destination.password ||
+    destination.hash
+  )
+    throw new Error("The identity handoff could not be verified.");
+  location.assign(destination.href);
+}
+
+// Identity logout remains available even when native workspace permission was revoked.
+// This uses the BFF's own current CSRF, never a cached permission or browser token.
+export async function logoutTesterSession(): Promise<void> {
+  let csrf = session?.csrf_token;
+  if (!csrf) {
+    const current = await fetch("/session", {
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+    });
+    if (current.status === 401) {
+      session = null;
+      return;
+    }
+    if (!current.ok)
+      throw new Error(
+        "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
+      );
+    const value = await current.json();
+    if (typeof value.csrf_token !== "string" || !value.csrf_token)
+      throw new Error(
+        "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
+      );
+    csrf = value.csrf_token;
+  }
+  const result = await fetch("/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    headers: { "X-CSRF-Token": csrf! },
+  });
+  if (
+    result.status !== 204 &&
+    result.headers.get("X-Session-State") !== "closed"
+  )
+    throw new Error(
+      "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
+    );
+  session = null;
+}
+
 function route(
   url: URL,
   method: string,

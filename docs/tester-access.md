@@ -17,11 +17,11 @@ operator attestation, population coverage, maturity, immutable evidence and rece
 ## Contract and ownership
 
 The consumer is pinned to Gateplane commit
-`1c90e996aa137ae35186989328ee9d9db29e0314`. Its
-[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/upstream-access.md)
-and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/access-decisions.md)
+`145dd7e0d09f2b06d4d2b0f27e826dba586d6509`. Its
+[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/upstream-access.md)
+and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/access-decisions.md)
 support explicit local/development/test activation. Gateplane #77/#78/#79/#81/#84,
-the hosted issuer/owner decision and actual consumer login remain release gates.
+the hosted issuer/owner decision and hosted consumer acceptance remain release gates.
 The private client wheel is not ready in that reviewed source. This bounded
 standard-library HTTP adapter implements only the existing human workspace
 context and read/write decision profile, ready to be replaced by that client.
@@ -384,16 +384,17 @@ its effect. Checks of workspace access preserve unsaved form state.
 
 ### Upstream and release boundary
 
-The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/browser-sessions.md)
+The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/browser-sessions.md)
 remains local/test only. Its public `/session` DTO exposes identity and CSRF,
-not actual human proof for product commands. At this pin there is no supported
-consumer proof resolver or released client package to implement the port above.
+not actual human proof for product commands. At this pin `create_backend` supplies a supported asynchronous, server-only
+`resolve(cookie_header, csrf)` / `check(original_proof)` contract. There is no
+released private client package or installed default consumer adapter.
 Do not import private BFF internals, decode its encrypted Redis records here,
 accept that DTO as a credential or introduce a second login/session store.
 An explicitly supplied identity ASGI application may own `/login`, `/callback`,
 `/session` and `/logout`, including its startup readiness and security checks;
-none is installed by default. This is **offline composition work, not completed
-hosted login or full #130 acceptance**.
+none is installed by default. This is **explicit local/test composition, not
+hosted login activation or full #130 acceptance**.
 
 `tests/tester_browser_fixture.py` supplies only an authored disposable proof
 adapter for automated evaluation. It is outside production source, issues no
@@ -410,3 +411,57 @@ restore procedures. See [remaining hosted preparation](hosted-platform-preparati
 and [workspace checkpoints](workspace-checkpoints.md). Model funding, durable
 credential storage and provider-dispatch authority remain separate gates. No
 migration, customer-data operation or release is performed by this composition.
+
+
+## Actual browser and issuer conformance
+
+The tester entry has a same-origin POST sign-in control, with no token or scope
+input. Its fetch requests JSON navigation from the BFF, then visits only the
+returned HTTPS authorization URL. This keeps exact Origin verification under the
+page's no-referrer policy; native form navigation can send `Origin: null`. Compose the upstream backend with `return_to_workspace=True` so a
+successful callback returns only to `/`. Sign-out uses the BFF's session CSRF and
+remains available after native workspace permission is denied. An unavailable
+logout is not shown as successful unless the BFF explicitly reports local closure.
+Pending original commands remain in their existing recovery namespace.
+
+`scripts/check_gateplane_consumer.py --browser` is the continuing operator check
+for the actual Chromium, real HTTPS issuer, encrypted Redis and native intake
+composition. It requires the exact clean Gateplane pin above, pinned Gateplane
+test dependencies plus `requests`, local Docker, a dedicated Redis, matching
+PostgreSQL tools, Node, locked frontend dependencies and Chromium. Build the
+frontend first. For example, with disposable Redis on port 26380:
+
+```sh
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend exec playwright install chromium
+pnpm --dir frontend run build
+REDIS_PORT=26380 AUDIT_LOG_ENABLED=true python scripts/check_gateplane_consumer.py \
+  --browser --gateplane-root /path/to/clean/gateplane \
+  --postgres-bin /path/to/postgresql/bin --output /tmp/acquisition-browser-proof.json
+```
+
+Use Gateplane's Python test environment for this explicit cross-source check.
+The runner creates and removes its own PostgreSQL cluster/database and HTTPS
+Keycloak. It binds the product fixture at `https://localhost:18768` and refuses an
+occupied port. All users, organizations, drafts and client secrets are disposable.
+The only certificate relaxation is the Chromium fixture's self-signed localhost
+certificate; the actual server-side issuer verifier pins that generated CA.
+
+The runner-owned helper and Node driver are not installed product adapters. Their
+bounded async-to-sync bridge uses only upstream `resolve` / `check`, translates
+failures, cancels timeouts and intersects finite session windows with the native
+access checks. No private Redis decoding, identity DTO credential, local operator
+fallback or additional session registry is used. Client credentials arrive over
+stdin, never command-line arguments or browser storage. ASGI access logging is
+disabled for one-use callback URLs. The redacted report binds source fingerprints
+and distinguishes real issuer evidence from exclusions.
+
+The journey covers login, company save with a deliberately lost reply, explicit
+reconciliation of the exact original request/scope, brief save referencing that
+company revision, and exact reopen through newly built BFF/native instances sharing
+Redis and SQLite. It then revokes SQL membership and checks workspace denial and
+local logout. Native revision/request counts independently verify two original
+receipts and no model or review effect. Fresh **process** restart remains covered
+by the offline product suite; the real-issuer runner recreates instances within
+one backend process. This does not prove managed libSQL, private wheel
+installation, hosted provider ownership, deployment or operating/restore acceptance.

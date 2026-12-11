@@ -1,8 +1,10 @@
 """Opt-in conformance against pinned, unmodified Gateplane and disposable SQL.
 
 Run with Gateplane's access-test Python environment and --gateplane-root pointing
-to the reviewed commit. No deployed credentials or services are used. A signed
-test issuer/introspection fixture is explicit; this is not live OIDC proof.
+to the reviewed commit. No deployed credentials or services are used. The default
+mode uses a signed synthetic issuer/introspection fixture. Explicit --browser
+mode composes Chromium and a disposable real HTTPS issuer with the BFF and native
+intake. Neither mode activates hosted identity or executes live product work.
 """
 import argparse
 import asyncio
@@ -21,7 +23,7 @@ import threading
 import time
 
 
-GATEPLANE_COMMIT = '1c90e996aa137ae35186989328ee9d9db29e0314'
+GATEPLANE_COMMIT = '145dd7e0d09f2b06d4d2b0f27e826dba586d6509'
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -150,12 +152,17 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gateplane-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--browser',action='store_true',help='Actual Chromium, HTTPS issuer and BFF/native intake proof; requires Docker, Node and built frontend')
     parser.add_argument('--postgres-bin',type=Path,help='Directory containing a matching postgres, initdb and pg_ctl')
     args=parser.parse_args()
     gateplane=args.gateplane_root.resolve()
+    output=args.output.resolve()
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=gateplane,text=True).strip()==GATEPLANE_COMMIT,'Pinned Gateplane source required'
     assert not subprocess.check_output(['git','status','--porcelain'],cwd=gateplane,text=True).strip(),'Clean Gateplane source required'
     os.environ.update(APP_ENV='test',AWS_SECRETS_MANAGER_ENABLED='false')
+    if args.browser:
+        subprocess.run(['pnpm','--dir','frontend','run','build'],cwd=ROOT,check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     pg_ctl=str(args.postgres_bin/'pg_ctl') if args.postgres_bin else shutil.which('pg_ctl')
     initdb=str(args.postgres_bin/'initdb') if args.postgres_bin else shutil.which('initdb')
     assert pg_ctl and initdb,'Disposable PostgreSQL tools required'
@@ -167,7 +174,11 @@ def main():
         try:
             os.environ['TEST_DATABASE_URL']=f'postgresql+asyncpg://gtm_test@127.0.0.1:{port}/postgres'
             os.chdir(gateplane)
-            asyncio.run(prove(gateplane,args.output.resolve(),temp))
+            if args.browser:
+                from gateplane_browser_consumer import prove_browser
+                asyncio.run(prove_browser(gateplane, output, temp, GATEPLANE_COMMIT))
+            else:
+                asyncio.run(prove(gateplane,output,temp))
         finally:
             subprocess.run([pg_ctl,'-D',str(data),'-m','immediate','-w','stop'],check=True,capture_output=True)
 
