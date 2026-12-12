@@ -1,8 +1,30 @@
 # Validation and limits
 
+## Private installation and explicit startup, 12 December 2026
+
+The candidate packaging slice builds private wheels from committed inputs. The
+Gateplane client has no runtime dependencies; the optional BFF wheel stages the
+canonical implementation under its own namespace without the native API or ORM.
+Acquisition's wheel contains its native package, committed configuration assets
+and a freshly built frontend. Installation grants no native role or human access.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Default native use stays independent | A fresh environment imports installed Acquisition and finds no Gateplane, API or ORM packages; package-owned assets and explicit launcher help are present |
+| Startup cannot invent deployment authority | Strict operator JSON requires matching explicit local/test environment, existing native store, immutable binding, HTTPS origin and loopback TLS listener; invalid, duplicate, oversized and inline-secret configurations reject |
+| A synchronous proof call cannot deadlock its owner loop | Bridge tests reject owner-loop/not-started/closed calls without dispatch and map failed worker calls to denied/unavailable |
+| Installed browser use stays source-free | The real-issuer runner starts an isolated installed Python from an empty directory, checks the embedded source commit and absence of native Gateplane imports, then exercises the public proof and decision boundaries |
+| Process recovery retains exact ownership | Installed mode stops and relaunches the consumer, reopens the same Redis/SQLite scope through Chromium, and retains the same two native revisions and original receipts |
+
+The canonical commands and exclusions live in [tester access](tester-access.md#installed-localtest-startup).
+Installation checks prove artifact/import boundaries. The real issuer mode proves
+only the disposable local/test composition. Neither substitutes for managed-store,
+provider ownership, hosted readiness, backup/restore or pilot acceptance. No model
+calls, deployment or package registry publication are performed.
+
 ## Acquisition browser login integration, 11 December 2026
 
-The login integration is stacked on draft #168's existing tester workspace. It
+The login integration builds on merged #168 and #169's existing tester workspace. It
 pins Gateplane's local/test server-only consumer proof contract and uses the same
 native request, immutable store mapping and guarded intake commits. The normal
 installed product remains independent of private Gateplane source and has no
@@ -21,8 +43,9 @@ The real-issuer journey runs through the canonical consumer runner's explicit
 `--browser` mode. See [tester access](tester-access.md#actual-browser-and-issuer-conformance)
 for prerequisites, command and precise evidence limits. Its report identifies the
 source fingerprints; generated credentials and fixture data are not retained.
-Fresh process restart belongs to the retained offline/native suite. Managed
-libSQL, supported wheel distribution, hosted issuer/operator choice and restore
+Source-mode conformance recreates instances within a process. The installed
+mode described below adds a real consumer process restart. Managed libSQL,
+published package distribution, hosted issuer/operator choice and restore
 acceptance remain open. This implementation performs no deployment or live
 provider work.
 

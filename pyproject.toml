@@ -7,3 +7,21 @@ dependencies = []
 
 [tool.uv]
 package = false
+
+
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project.optional-dependencies]
+browser = ["gateplane-access-client==0.1.0", "gateplane-browser==0.1.0", "uvicorn==0.37.0"]
+
+[project.scripts]
+acquisition-tester = "acquisition.entrypoints.tester_browser:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+acquisition = ["_assets/**/*"]

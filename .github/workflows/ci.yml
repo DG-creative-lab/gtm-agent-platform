@@ -127,6 +127,17 @@ jobs:
       - name: Verify browser suite coverage
         run: pnpm --dir frontend exec node scripts/check-browser-suites.mjs
         if: matrix.shard == 1
+      - name: Verify installed tester artifact
+        if: matrix.shard == 1
+        run: |
+          python3 scripts/build_tester_distribution.py .local/tester-wheel
+          python3 scripts/check_tester_installation.py --wheel .local/tester-wheel/acquisition_agent_demo-0.1.0-py3-none-any.whl --output .local/tester-installation.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 1 && always()
+        with:
+          name: tester-installation-evidence
+          path: .local/tester-installation.json
+          if-no-files-found: error
       - name: Run browser checks
         run: pnpm --dir frontend test --max-failures=1
         env:

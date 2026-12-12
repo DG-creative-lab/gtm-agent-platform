@@ -17,9 +17,9 @@ operator attestation, population coverage, maturity, immutable evidence and rece
 ## Contract and ownership
 
 The consumer is pinned to Gateplane commit
-`145dd7e0d09f2b06d4d2b0f27e826dba586d6509`. Its
-[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/upstream-access.md)
-and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/access-decisions.md)
+`469e87bcf9c3bd2d05a026a94ce1f40b1719762e`. Its
+[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/upstream-access.md)
+and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/access-decisions.md)
 support explicit local/development/test activation. Gateplane #77/#78/#79/#81/#84,
 the hosted issuer/owner decision and hosted consumer acceptance remain release gates.
 The private client wheel is not ready in that reviewed source. This bounded
@@ -384,11 +384,11 @@ its effect. Checks of workspace access preserve unsaved form state.
 
 ### Upstream and release boundary
 
-The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/145dd7e0d09f2b06d4d2b0f27e826dba586d6509/docs/architecture/browser-sessions.md)
+The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/browser-sessions.md)
 remains local/test only. Its public `/session` DTO exposes identity and CSRF,
 not actual human proof for product commands. At this pin `create_backend` supplies a supported asynchronous, server-only
-`resolve(cookie_header, csrf)` / `check(original_proof)` contract. There is no
-released private client package or installed default consumer adapter.
+`resolve(cookie_header, csrf)` / `check(original_proof)` contract. Private candidate wheels and an explicit optional consumer adapter are described
+below. There is no published release or implicit browser composition.
 Do not import private BFF internals, decode its encrypted Redis records here,
 accept that DTO as a credential or introduce a second login/session store.
 An explicitly supplied identity ASGI application may own `/login`, `/callback`,
@@ -404,8 +404,7 @@ authored Gateplane peer. Separate tests exercise the browser guard over loopback
 Hrana. These tests prove product-boundary behavior, not live issuer, BFF Redis,
 managed database or hosted provider conformance.
 
-Before activation, supply the reviewed server-only proof contract, run actual
-BFF/consumer conformance, confirm deployment ownership and topology, verify
+Before hosted activation, confirm deployment ownership and topology, verify
 managed database clocks/uncertain commits, and accept backup, retention and
 restore procedures. See [remaining hosted preparation](hosted-platform-preparation.md)
 and [workspace checkpoints](workspace-checkpoints.md). Model funding, durable
@@ -470,7 +469,81 @@ Redis and SQLite. It then revokes SQL membership and checks workspace denial and
 local logout. With membership restored, a pending second-tab sign-in is canceled;
 its callback must reject even after the old opaque login cookie is restored.
 Native revision/request counts independently verify two original
-receipts and no model or review effect. Fresh **process** restart remains covered
-by the offline product suite; the real-issuer runner recreates instances within
-one backend process. This does not prove managed libSQL, private wheel
-installation, hosted provider ownership, deployment or operating/restore acceptance.
+receipts and no model or review effect. The source mode recreates instances within
+one backend process. The installed mode below terminates and launches a fresh
+consumer process. Neither mode proves managed libSQL, hosted provider ownership,
+deployment or operating/restore acceptance.
+
+## Installed local/test startup
+
+The private tester distribution adds `acquisition-tester --config FILE` and
+`python -m acquisition.entrypoints.tester_browser --config FILE`. Its optional
+`browser` dependencies are `gateplane-access-client==0.1.0`,
+`gateplane-browser==0.1.0` and `uvicorn==0.37.0`. Install the reviewed wheel files
+and their recorded SHA-256 values explicitly. These candidate artifacts are not
+published to a public registry. Normal source development and the default
+Acquisition installation retain their dependency-free native behavior.
+
+Build the product wheel with `python scripts/build_tester_distribution.py OUTPUT
+--commit COMMIT` using Python 3.14, pip, Node and pnpm. It builds the frontend from
+that committed source in a temporary stage and includes only the native Python
+package, configuration assets and built frontend. Secrets, databases, reports,
+test fixtures and developer environment files are excluded. The artifact's source
+manifest and external wheel-hash manifest bind the inputs. The source checkout's
+configuration paths remain available for existing development; installed startup
+uses package-owned configuration and tester assets.
+
+The operator configuration is strict JSON with `schema_version: 1`, matching
+explicit `environment` / `APP_ENV` (`local`, `development` or `test`), `binding`,
+an existing absolute `database` path, HTTPS `gateplane_origin`, `profile`,
+`control_client_id`, `secrets`, `listen`, and optional absolute `ca_file`.
+`profile` uses the public Gateplane BrowserProfile fields, with an embedded
+ApplicationRegistration and optional invitation profile. The application and
+issuer must match the immutable native binding. Its origin is exactly
+`https://localhost:PORT`; the listener accepts only `127.0.0.1` and explicit
+existing certificate/key paths. Proxy headers and access logging are disabled.
+
+`secrets` maps `human_client_secret`, `control_client_secret`, `redis_url` and
+`redis_encryption_key` to uppercase environment-variable names, not secret values.
+Redis requires TLS except for a disposable loopback service. The browser package
+requires explicit APP_ENV and retains startup/request-time production denial.
+There is no issuer selection, migration, provisioning, role creation, credential
+refresh or local-operator fallback. `--check` validates configuration, installed
+package versions and the existing native binding; it does not attest current human
+permission or session-store/network availability. Actual serving requires BFF
+lifespan readiness and an authoritative shared session store.
+
+The optional installed bridge owns no session registry. It calls only the public
+BFF `resolve` / `check` API from synchronous native workers through a bounded
+owning-event-loop bridge. Calling from the owner loop, shutdown, timeout, invalid
+proof and store failure remain denied/unavailable. Both original session deadlines
+and fresh native permission/commit guards remain effective. A new server process
+reconstructs the same session and native scope from Redis and the provisioned
+store. Private wheel distribution and local/test startup do not activate a hosted
+provider or complete managed-database, restore or pilot acceptance.
+
+
+For the installed conformance mode, first build the three wheels at the exact
+reviewed commits. Install them and the constrained browser dependencies into a
+fresh Python 3.14 environment. The Gateplane build exports `constraints.txt`;
+use it with `pip install --constraint constraints.txt` for the public dependency
+closure, then install the explicit wheel paths. Do not use editable installs.
+Run from the Acquisition checkout with Gateplane's test Python:
+
+```sh
+REDIS_PORT=26380 AUDIT_LOG_ENABLED=true python scripts/check_gateplane_consumer.py \
+  --browser --installed-python /path/to/clean/venv/bin/python \
+  --gateplane-root /path/to/clean/gateplane \
+  --postgres-bin /path/to/postgresql/bin --output /tmp/acquisition-installed-proof.json
+```
+
+Only the parent fixture uses source checkouts for disposable issuer/authority
+provisioning. The consumer launches with `-I` from an empty directory, no
+`PYTHONPATH` or `PYTHONHOME`, public wheel imports and HTTPS to the authoritative
+service. Its configuration check binds the embedded product source commit and
+rejects native Gateplane/API/ORM imports. The driver terminates and starts a new
+consumer process before reopening the exact native data through the browser.
+The remaining login, lost reply, revocation, logout and canceled callback checks
+are shared with source mode. `scripts/check_tester_installation.py --wheel FILE
+--output FILE` separately checks the default native wheel in a fresh environment
+without the optional browser packages; CI retains that report.

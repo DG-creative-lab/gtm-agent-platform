@@ -23,7 +23,7 @@ import threading
 import time
 
 
-GATEPLANE_COMMIT = '145dd7e0d09f2b06d4d2b0f27e826dba586d6509'
+GATEPLANE_COMMIT = '469e87bcf9c3bd2d05a026a94ce1f40b1719762e'
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -152,15 +152,19 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gateplane-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--installed-python',type=Path,help='Clean Python 3.14 environment with the reviewed private wheels; requires --browser')
     parser.add_argument('--browser',action='store_true',help='Actual Chromium, HTTPS issuer and BFF/native intake proof; requires Docker, Node and built frontend')
     parser.add_argument('--postgres-bin',type=Path,help='Directory containing a matching postgres, initdb and pg_ctl')
     args=parser.parse_args()
+    if args.installed_python and not args.browser: parser.error('--installed-python requires --browser')
+    # Keep the venv launcher path: resolving its symlink would select system Python.
+    installed_python=args.installed_python.absolute() if args.installed_python else None
     gateplane=args.gateplane_root.resolve()
     output=args.output.resolve()
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=gateplane,text=True).strip()==GATEPLANE_COMMIT,'Pinned Gateplane source required'
     assert not subprocess.check_output(['git','status','--porcelain'],cwd=gateplane,text=True).strip(),'Clean Gateplane source required'
     os.environ.update(APP_ENV='test',AWS_SECRETS_MANAGER_ENABLED='false')
-    if args.browser:
+    if args.browser and not installed_python:
         subprocess.run(['pnpm','--dir','frontend','run','build'],cwd=ROOT,check=True,
                        stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     pg_ctl=str(args.postgres_bin/'pg_ctl') if args.postgres_bin else shutil.which('pg_ctl')
@@ -176,7 +180,7 @@ def main():
             os.chdir(gateplane)
             if args.browser:
                 from gateplane_browser_consumer import prove_browser
-                asyncio.run(prove_browser(gateplane, output, temp, GATEPLANE_COMMIT))
+                asyncio.run(prove_browser(gateplane, output, temp, GATEPLANE_COMMIT, installed_python=installed_python))
             else:
                 asyncio.run(prove(gateplane,output,temp))
         finally:
