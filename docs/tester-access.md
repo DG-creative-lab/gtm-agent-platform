@@ -474,3 +474,51 @@ receipts and no model or review effect. Fresh **process** restart remains covere
 by the offline product suite; the real-issuer runner recreates instances within
 one backend process. This does not prove managed libSQL, private wheel
 installation, hosted provider ownership, deployment or operating/restore acceptance.
+
+## Installed local/test startup
+
+The private tester distribution adds `acquisition-tester --config FILE` and
+`python -m acquisition.entrypoints.tester_browser --config FILE`. Its optional
+`browser` dependencies are `gateplane-access-client==0.1.0`,
+`gateplane-browser==0.1.0` and `uvicorn==0.37.0`. Install the reviewed wheel files
+and their recorded SHA-256 values explicitly. These candidate artifacts are not
+published to a public registry. Normal source development and the default
+Acquisition installation retain their dependency-free native behavior.
+
+Build the product wheel with `python scripts/build_tester_distribution.py OUTPUT
+--commit COMMIT` using Python 3.14, pip, Node and pnpm. It builds the frontend from
+that committed source in a temporary stage and includes only the native Python
+package, configuration assets and built frontend. Secrets, databases, reports,
+test fixtures and developer environment files are excluded. The artifact's source
+manifest and external wheel-hash manifest bind the inputs. The source checkout's
+configuration paths remain available for existing development; installed startup
+uses package-owned configuration and tester assets.
+
+The operator configuration is strict JSON with `schema_version: 1`, matching
+explicit `environment` / `APP_ENV` (`local`, `development` or `test`), `binding`,
+an existing absolute `database` path, HTTPS `gateplane_origin`, `profile`,
+`control_client_id`, `secrets`, `listen`, and optional absolute `ca_file`.
+`profile` uses the public Gateplane BrowserProfile fields, with an embedded
+ApplicationRegistration and optional invitation profile. The application and
+issuer must match the immutable native binding. Its origin is exactly
+`https://localhost:PORT`; the listener accepts only `127.0.0.1` and explicit
+existing certificate/key paths. Proxy headers and access logging are disabled.
+
+`secrets` maps `human_client_secret`, `control_client_secret`, `redis_url` and
+`redis_encryption_key` to uppercase environment-variable names, not secret values.
+Redis requires TLS except for a disposable loopback service. The browser package
+requires explicit APP_ENV and retains startup/request-time production denial.
+There is no issuer selection, migration, provisioning, role creation, credential
+refresh or local-operator fallback. `--check` validates configuration, installed
+package versions and the existing native binding; it does not attest current human
+permission or session-store/network availability. Actual serving requires BFF
+lifespan readiness and an authoritative shared session store.
+
+The optional installed bridge owns no session registry. It calls only the public
+BFF `resolve` / `check` API from synchronous native workers through a bounded
+owning-event-loop bridge. Calling from the owner loop, shutdown, timeout, invalid
+proof and store failure remain denied/unavailable. Both original session deadlines
+and fresh native permission/commit guards remain effective. A new server process
+reconstructs the same session and native scope from Redis and the provisioned
+store. Private wheel distribution and local/test startup do not activate a hosted
+provider or complete managed-database, restore or pilot acceptance.

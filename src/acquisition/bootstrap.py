@@ -59,6 +59,11 @@ from acquisition.adapters.sqlite.admissions import SqliteAdmissions
 from acquisition.workflows.conversation import validate_planning_assets
 
 
+def configuration_root():
+    installed = Path(__file__).resolve().parent / '_assets/config'
+    return installed if installed.is_dir() else Path(__file__).resolve().parents[2] / 'config'
+
+
 def build_contact_directory(path, organization, profile_key, clock=time.time, *, read_only=False, remote_storage=None, _database=None, profile_version='v1'):
     """Installed synthetic contact evidence only, without campaign or execution authority."""
     if not read_only and remote_storage is None:
@@ -68,7 +73,7 @@ def build_contact_directory(path, organization, profile_key, clock=time.time, *,
     from acquisition.adapters.sqlite.contacts import SqliteContactDirectory
     from acquisition.adapters.sqlite.admission_guard import verified_required
     from acquisition.audiences import ContactDirectory
-    profiles = LocalProfiles(organization, profile_key, Path(__file__).resolve().parents[2] / 'config/profiles', version=profile_version)
+    profiles = LocalProfiles(organization, profile_key, configuration_root() / 'profiles', version=profile_version)
     profile = profiles.campaign_profile(organization,profile_key,profile_version)
     database = _database or build_database(path, clock=clock, remote_storage=remote_storage, read_only=read_only)
     with database.connect() as db:
@@ -131,7 +136,7 @@ def build_channel_preparation(path, organization, profile_key, clock=time.time, 
             raise Conflict('Migrate the live store before inspecting channel artifacts')
     config = ModelConfig('offline/channel-content-v1',max_calls=5,max_output_tokens=2400,max_input_bytes=32000,
         max_prompt_usd_per_million=0,max_completion_usd_per_million=0,force_tool_choice=True)
-    catalogue = json.loads((Path(__file__).resolve().parents[2]/'config/channel-skills-v1.json').read_text())
+    catalogue = json.loads((configuration_root() / 'channel-skills-v1.json').read_text())
     database = recipients.store.contacts.database
     admission_version = PAUSED_CHANNEL_ADMISSION if stage_ownership else SYNTHETIC_CHANNEL_ADMISSION
     store = SqliteChannelContent(recipients.store,recipients.store.contacts.profiles,profile_key,catalogue,
@@ -183,7 +188,7 @@ def build_sequence_journeys(path,clock=time.time,*,stage_ownership=False, remote
     from acquisition.conversations import COMPANY_CONTEXT_CONTRACT, validate_company_contract
     validate_company_contract(new_work_contract)
     current = new_work_contract == COMPANY_CONTEXT_CONTRACT
-    config_root=Path(__file__).resolve().parents[2]/'config/profiles'
+    config_root=configuration_root() / 'profiles'
     def catalogue(organization):
         profiles=[]
         for key in (('fielddesk',) if current else ('iwoca','fielddesk')):
@@ -239,7 +244,7 @@ def build_profile_preparation(path, organization, profile_key, clock=time.time, 
     from acquisition.adapters.sqlite.profile_drafts import SqliteProfileDrafts
     from acquisition.creative import ProfileCopyService
     from acquisition.workflows.profile_preparation import ProfilePreparation
-    profiles = LocalProfiles(organization, profile_key, Path(__file__).resolve().parents[2] / 'config/profiles', version=profile_version)
+    profiles = LocalProfiles(organization, profile_key, configuration_root() / 'profiles', version=profile_version)
     database = Database(path)
     # Do not write any intermediate inputs into paused/verified or restored stores.
     from acquisition.adapters.sqlite.admission_guard import verified_required
@@ -258,20 +263,20 @@ def build_profile_preparation(path, organization, profile_key, clock=time.time, 
 def channel_agent_catalogue():
     """Content-only skill/tool discovery, separately versioned from historical postal assets."""
     from acquisition.creative import channel_tool_contracts
-    catalogue = json.loads((Path(__file__).resolve().parents[2]/'config/channel-skills-v1.json').read_text())
+    catalogue = json.loads((configuration_root() / 'channel-skills-v1.json').read_text())
     tools = {tool['id']:tool for channel in ('email','human_call') for tool in channel_tool_contracts(channel)}
     return catalogue | {'tools':list(tools.values()),'authority':'none','status':'installed_contracts_not_dynamic_dispatch'}
 
 
 def agent_catalogue():
-    skills = json.loads((Path(__file__).resolve().parents[2] / "config/agent-skills-v1.json").read_text())
+    skills = json.loads((configuration_root() / 'agent-skills-v1.json').read_text())
     return skills | {"tools": planner_tool_contracts() + grounded_tool_contracts() + audience_tool_contracts() + action_tool_contracts() + action_tool_contracts(True) + action_tool_contracts(typed=True),
                      "authority": "none", "status": "installed_contracts_not_dynamic_dispatch"}
 
 
 def planning_assets(organization, knowledge):
     intake = knowledge.get('version') == 'intake-planning/v1'
-    catalogue = (json.loads((Path(__file__).resolve().parents[2]/'config/intake-planning-skills-v1.json').read_text())
+    catalogue = (json.loads((configuration_root() / 'intake-planning-skills-v1.json').read_text())
                  if intake else agent_catalogue())
     tools = intake_planner_tool_contracts() if intake else planner_tool_contracts()
     payloads = {"planning": {k:v for k,v in knowledge.items() if k != "playbooks"}, "playbooks": knowledge["playbooks"]}
@@ -333,7 +338,7 @@ def _build_workspace_authority(root,clock=time.time):
     from acquisition.adapters.sqlite.workspace_sources import environment_source
     from acquisition.workflows.workspace_state import validate_environment, validate_environment_run
     from acquisition.conversations import WorkspaceState, EnvironmentIntent, environment_time
-    pack=json.loads((Path(__file__).resolve().parents[2]/'config/iwoca-product-facts-v1.json').read_text())
+    pack=json.loads((configuration_root() / 'iwoca-product-facts-v1.json').read_text())
     fixture_clock=datetime.fromisoformat(pack['checked_on']).replace(tzinfo=timezone.utc).timestamp()+43200
     def validate(db,session,kind,inputs,now,request_id):
         source=environment_source(db,session,kind,store.read);environment_time(now)
@@ -427,7 +432,7 @@ def provision_tester_access(path, binding, *, remote_storage=None):
 
 
 def build_tester_access(path, binding, *, endpoint, control_credential, origin, environment,
-                        clock=time.time, monotonic=time.monotonic, remote_storage=None, preparation_access=False):
+                        clock=time.time, monotonic=time.monotonic, remote_storage=None, preparation_access=False, access_http=None):
     """Explicit local/test consumer composition. No local authority or login fallback.
 
     The operator supplies an existing migrated store and immutable Gateplane
@@ -440,7 +445,8 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
     from acquisition.adapters.sqlite.tester_access import TesterNativeApplications, verify_binding, validate_schema
     from acquisition.adapters.http.tester_access import TesterASGI
     # Validate activation before opening a store or obtaining any credential.
-    http = GateplaneHTTP(endpoint, control_credential, environment=environment, clock=monotonic)
+    http = (GateplaneHTTP(endpoint, control_credential, environment=environment, clock=monotonic)
+            if access_http is None else access_http)
     database = build_database(path, remote_storage=remote_storage, read_only=True)
     with database.connect() as connection:
         row = connection.execute('SELECT id FROM application_store_identity WHERE singleton=1').fetchone()
@@ -479,6 +485,25 @@ def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_a
     return TesterWorkspaceASGI(api.application, sessions=sessions, store_id=binding.store_id,
         origin=configuration['origin'], environment=configuration['environment'],
         frontend_dist=frontend_dist, identity_app=identity_app)
+
+
+def build_installed_tester_browser(settings, secrets):
+    """Explicit private-package composition; never provision or grant native roles."""
+    from acquisition.adapters.installed_browser import InstalledBrowser, InstalledAccessHTTP
+    from acquisition.adapters.gateplane import TesterBinding
+    binding = TesterBinding(**settings['binding'])
+    browser = InstalledBrowser(settings, secrets)
+    if (browser.profile.application.id != binding.application_id or browser.profile.application.issuer != binding.issuer
+            or browser.profile.origin != 'https://localhost:' + str(settings['listen']['port'])):
+        raise ValueError('Pin matching application, issuer and local HTTPS origin')
+    frontend = Path(__file__).resolve().parent / '_assets/frontend'
+    if not (frontend / 'tester.html').is_file():
+        raise ValueError('Install the reviewed tester distribution with its frontend assets')
+    http = InstalledAccessHTTP(settings['gateplane_origin'], browser.credential, settings['environment'], browser.tls)
+    return build_tester_workspace(settings['database'], binding, sessions=browser,
+        identity_app=browser, frontend_dist=frontend, access_http=http,
+        endpoint=settings['gateplane_origin'], control_credential=browser.credential,
+        origin=browser.profile.origin, environment=settings['environment'])
 
 
 def build_outcomes(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, local_operator=False, _database=None):
@@ -589,7 +614,7 @@ def build(path: str | Path, clock: Callable[[], float] = time.time,
     router = ConversationRouter(router_inference)
     actions = ConversationActions(SqliteConversationActions(database,clock),tasks,clock,router_config,router.preflight,routing_assets,admissions)
     def planning_guidance():
-        return json.loads((Path(__file__).resolve().parents[2] / "config/campaign-playbooks-v1.json").read_text())
+        return json.loads((configuration_root() / 'campaign-playbooks-v1.json').read_text())
     conversations = ConversationService(SqliteConversations(database), tasks, calls, clock,
                                         planner_config if (planner_inference or admissions.required()) else None, planner.preflight, planning_guidance, planning_assets,admissions)
     reviews = SqliteReviews(database, clock, SqliteSimulatedDelivery)
@@ -614,7 +639,7 @@ def build(path: str | Path, clock: Callable[[], float] = time.time,
             refs,lambda:refs,
             allow_model=True,config=config)
     revision_service = CopyRevisionService(reviews, drafts, memory, tasks, clock, revision_config, copy_assets,revision_admission)
-    discovery = AudienceDiscovery(LocalAudienceSource(Path(__file__).resolve().parents[2] / "config/audience-catalogue"), clock)
+    discovery = AudienceDiscovery(LocalAudienceSource(configuration_root() / 'audience-catalogue'), clock)
     learning_store = SqliteLearning(database, clock)
     learning = LearningService(learning_store, AcceptedCohortSource(reviews, drafts),
                                LocalSyntheticReports(), SqliteReportMonitoring(learning_store))
@@ -633,13 +658,13 @@ def build(path: str | Path, clock: Callable[[], float] = time.time,
 
 
 def _campaign_assets():
-    config = Path(__file__).resolve().parents[2] / 'config'
+    config = configuration_root()
     return {'product_facts': json.loads((config / 'iwoca-product-facts-v1.json').read_text()),
             'editorial': json.loads((config / 'editorial-v3.json').read_text())}
 
 
 def _workspace_knowledge(facts):
-    config = Path(__file__).resolve().parents[2] / 'config'
+    config = configuration_root()
     editorial = json.loads((config / 'editorial-v3.json').read_text())
     return {'agent_catalogue': agent_catalogue(),
             'playbooks': json.loads((config / 'campaign-playbooks-v1.json').read_text()),
@@ -650,7 +675,7 @@ def _workspace_knowledge(facts):
 
 def _workspace_assets():
     def legacy_facts():
-        return json.loads((Path(__file__).resolve().parents[2] / 'config/iwoca-product-facts-v1.json').read_text())
+        return json.loads((configuration_root() / 'iwoca-product-facts-v1.json').read_text())
     return {'legacy_product_facts': legacy_facts, 'knowledge': lambda: _workspace_knowledge(legacy_facts())}
 
 
