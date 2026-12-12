@@ -539,3 +539,299 @@ test("tester stale source review clears only its proven non-commit and allows fr
     expect(counts(root).model_calls).toBe(0);
   });
 });
+
+test("tester sign-in uses a same-origin POST without browser credentials", async ({
+  page,
+}) => {
+  await isolated(async (url) => {
+    await page.goto(url);
+    await page.route("**/login", async (route) => {
+      const request = route.request();
+      expect(request.method()).toBe("POST");
+      expect(request.headers().origin).toBe(url);
+      expect(request.headers().authorization).toBeUndefined();
+      expect(request.postData() || "").toBe("");
+      expect(request.headers().accept).toBe("application/json");
+      await route.fulfill({
+        json: { authorization_url: "https://identity.example.test/sign-in" },
+      });
+    });
+    await page.route("https://identity.example.test/sign-in", async (route) => {
+      await route.fulfill({
+        contentType: "text/html",
+        body: "<h1>Authored identity handoff</h1>",
+      });
+    });
+    await page
+      .getByRole("button", { name: "Sign in to workspace", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Authored identity handoff" }),
+    ).toBeVisible();
+  });
+});
+
+test("uncertain sign-out retains original save and confirms local closure separately from provider failure", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root) => {
+    await cookie(context, url);
+    await page.goto(url);
+    await expect(
+      page.getByRole("button", { name: "Save company draft", exact: true }),
+    ).toBeEnabled();
+    await page
+      .getByLabel("Company name", { exact: true })
+      .fill("Synthetic logout recovery");
+    await page.route("**/api/tester/commands", async (route) => {
+      if (route.request().postDataJSON().operation === "companies.save") {
+        await route.fetch();
+        await route.abort();
+      } else await route.continue();
+    });
+    await page
+      .getByRole("button", { name: "Save company draft", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Retry original save", exact: true }),
+    ).toBeEnabled();
+    const pending = await page.evaluate(() =>
+      sessionStorage.getItem("tester:workspace-intake-save:v1"),
+    );
+    const savedCounts = counts(root);
+    let attempts = 0;
+    await page.route("**/logout", async (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().headers()["x-csrf-token"]).toBe("csrf-a");
+      attempts++;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: "{}",
+        headers:
+          attempts === 1
+            ? {}
+            : {
+                "X-Session-State": "closed",
+                "Set-Cookie": "offline_session=; Max-Age=0; Path=/",
+              },
+      });
+    });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Sign-out could not be confirmed",
+    );
+    await expect(page.getByLabel("Company name", { exact: true })).toBeHidden();
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("tester:workspace-intake-save:v1"),
+      ),
+    ).toBe(pending);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem("tester:workspace-intake-save:v1"),
+      ),
+    ).toBe(pending);
+    expect(counts(root)).toEqual(savedCounts);
+  });
+});
+
+test("sign-out retry resolves replacement CSRF without changing the original workspace", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root) => {
+    await cookie(context, url);
+    await page.goto(url);
+    await expect(
+      page.getByRole("button", { name: "Save company draft", exact: true }),
+    ).toBeEnabled();
+    const before = counts(root);
+    let attempts = 0,
+      identityReads = 0;
+    await page.route("**/session", async (route) => {
+      identityReads++;
+      await route.fulfill({ json: { csrf_token: "replacement-csrf" } });
+    });
+    await page.route("**/logout", async (route) => {
+      attempts++;
+      expect(route.request().headers()["x-csrf-token"]).toBe(
+        attempts === 1 ? "csrf-a" : "replacement-csrf",
+      );
+      await route.fulfill({ status: attempts === 1 ? 403 : 204 });
+    });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Your session changed");
+    expect(identityReads).toBe(0);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+    expect(identityReads).toBe(1);
+    expect(attempts).toBe(2);
+    expect(counts(root)).toEqual(before);
+  });
+});
+
+test("sign-out with only a pending login requires confirmed BFF closure", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root) => {
+    await context.addCookies([
+      { name: "authored_pending_login", value: "pending", url, httpOnly: true },
+    ]);
+    await page.goto(url);
+    await expect(page.getByRole("alert")).toContainText(
+      "Workspace access is unavailable",
+    );
+    const before = counts(root);
+    let pending = true,
+      attempts = 0;
+    await page.route("**/session", async (route) =>
+      route.fulfill({ status: 401 }),
+    );
+    await page.route("**/logout", async (route) => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().headers().cookie).toContain(
+        "authored_pending_login=pending",
+      );
+      expect(route.request().headers()["x-csrf-token"]).toBeUndefined();
+      attempts++;
+      if (attempts === 1) await route.fulfill({ status: 503 });
+      else {
+        pending = false;
+        await route.fulfill({
+          status: 204,
+          headers: {
+            "Set-Cookie": "authored_pending_login=; Max-Age=0; Path=/",
+          },
+        });
+      }
+    });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "Sign-out could not be confirmed",
+    );
+    expect(attempts).toBe(1);
+    expect(pending).toBe(true);
+    await expect(page.getByText(/Signed out on this device/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+    expect(attempts).toBe(2);
+    expect(pending).toBe(false);
+    expect(
+      (await context.cookies(url)).some(
+        (c) => c.name === "authored_pending_login",
+      ),
+    ).toBe(false);
+    expect(counts(root)).toEqual(before);
+  });
+});
+
+for (const status of [503, 204]) {
+  test(`access reply buffered before sign-out cannot resume the workspace after logout ${status}`, async ({
+    page,
+    context,
+  }) => {
+    // Hold an already parsed response body. Network cancellation alone cannot
+    // prevent a callback which was buffered before sign-out from completing.
+    await page.addInitScript(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const response = await original(...args);
+        if (
+          new URL(String(args[0]), location.origin).pathname ===
+          "/api/tester/session"
+        ) {
+          const json = response.json.bind(response);
+          response.json = async () => {
+            const value = await json();
+            if (window.holdAccessReply) {
+              window.holdAccessReply = false;
+              window.accessReplyCaptured = true;
+              await new Promise((resolve) => {
+                window.releaseAccessReply = resolve;
+              });
+            }
+            return value;
+          };
+        }
+        return response;
+      };
+    });
+    await isolated(async (url, root) => {
+      await cookie(context, url);
+      await page.goto(url);
+      await expect(
+        page.getByRole("button", { name: "Save company draft", exact: true }),
+      ).toBeEnabled();
+      const before = counts(root);
+      await page.evaluate(() => {
+        window.holdAccessReply = true;
+      });
+      await page
+        .getByRole("button", { name: "Check workspace access", exact: true })
+        .click();
+      await expect
+        .poll(() => page.evaluate(() => window.accessReplyCaptured))
+        .toBe(true);
+      await page.route("**/logout", async (route) =>
+        route.fulfill({
+          status,
+          headers:
+            status === 204
+              ? { "Set-Cookie": "offline_session=; Max-Age=0; Path=/" }
+              : {},
+        }),
+      );
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      if (status === 503)
+        await expect(page.getByRole("alert")).toContainText(
+          "Sign-out could not be confirmed",
+        );
+      else
+        await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+      await page.evaluate(async () => {
+        window.releaseAccessReply();
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+      });
+      if (status === 503)
+        await expect(page.getByRole("alert")).toContainText(
+          "Sign-out could not be confirmed",
+        );
+      else
+        await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+      await expect(
+        page.getByLabel("Company name", { exact: true }),
+      ).toBeHidden();
+      await expect(
+        page.getByRole("button", {
+          name: "Save company draft",
+          exact: true,
+          includeHidden: true,
+        }),
+      ).toHaveCount(status === 204 ? 0 : 1);
+      if (status === 204) {
+        let identityReads = 0;
+        await page.route("**/session", async (route) => {
+          identityReads++;
+          await route.fulfill({ status: 401 });
+        });
+        await page.route("**/logout", async (route) => {
+          expect(route.request().headers()["x-csrf-token"]).toBeUndefined();
+          await route.fulfill({ status: 204 });
+        });
+        await page
+          .getByRole("button", { name: "Sign out", exact: true })
+          .click();
+        await expect.poll(() => identityReads).toBe(1);
+        await expect(page.getByText(/Signed out on this device/)).toBeVisible();
+      }
+      expect(counts(root)).toEqual(before);
+    });
+  });
+}

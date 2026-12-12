@@ -468,10 +468,11 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
 
 
 def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_app=None, **configuration):
-    """Offline browser/API composition. No default login/proof adapter or release.
+    """Explicit local/test browser/API composition. No default hosted login.
 
-    The operator must supply an upstream-supported proof adapter; the current
-    reviewed upstream BFF has not published that consumer contract yet.
+    Supply the upstream-supported server-only proof adapter and identity ASGI
+    explicitly. The conformance runner demonstrates this against pinned source;
+    no private Gateplane package is imported by the installed product.
     """
     from acquisition.adapters.http.tester_access import TesterWorkspaceASGI
     api = build_tester_access(path, binding, preparation_access=True, **configuration)

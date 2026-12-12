@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import IntakeWorkspace from "./IntakeWorkspace";
 import {
   enableTesterWorkspace,
   loadTesterSession,
+  loginTesterSession,
+  logoutTesterSession,
 } from "./workspace-transport";
 import "./brand/tokens.css";
 import "./styles.css";
@@ -15,17 +17,24 @@ function TesterWorkspace() {
   const [scope, setScope] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [notice, setNotice] = useState("");
+  const accessCheck = useRef<AbortController | null>(null);
+  const accessPaused = useRef(false);
   useEffect(() => {
-    let active = true;
-    loadTesterSession().then(
+    if (accessPaused.current) return;
+    const controller = new AbortController();
+    accessCheck.current = controller;
+    loadTesterSession(controller.signal).then(
       (session) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setScope(session.scope_id);
           setError("");
         }
       },
       () => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setError(
             "Workspace access is unavailable. Sign in through your configured identity service, then retry. Original requests are kept for recovery.",
           );
@@ -33,7 +42,7 @@ function TesterWorkspace() {
       },
     );
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [attempt]);
   return (
@@ -47,9 +56,64 @@ function TesterWorkspace() {
         </p>
       </header>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <form
+        action="/login"
+        method="post"
+        aria-label="Workspace sign-in"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setSigningIn(true);
+          try {
+            await loginTesterSession();
+          } catch (error) {
+            setError((error as Error).message);
+            setSigningIn(false);
+          }
+        }}
+      >
+        <button
+          type="submit"
+          className="button"
+          disabled={signingOut || signingIn}
+        >
+          Sign in to workspace
+        </button>
+      </form>
       <button
+        type="button"
+        className="button quiet"
+        disabled={signingOut || signingIn}
+        onClick={async () => {
+          accessPaused.current = true;
+          accessCheck.current?.abort();
+          setSigningOut(true);
+          setError(
+            "Workspace access is paused while sign-out is checked. Original requests are kept for recovery.",
+          );
+          try {
+            await logoutTesterSession();
+            setScope("");
+            setError("");
+            setNotice(
+              "Signed out on this device. Original requests have been kept. Sign in to the original account to recover them.",
+            );
+          } catch (error) {
+            setError((error as Error).message);
+          } finally {
+            setSigningOut(false);
+          }
+        }}
+      >
+        {signingOut ? "Signing out…" : "Sign out"}
+      </button>
+      <button
+        type="button"
+        disabled={signingOut || signingIn}
         className="button quiet"
         onClick={() => {
+          accessPaused.current = false;
+          setNotice("");
           setAttempt((n) => n + 1);
         }}
       >
@@ -61,6 +125,7 @@ function TesterWorkspace() {
           hidden={!!error}
           aria-label="Tester preparation workspace"
         >
+          <legend>Tester preparation workspace</legend>
           <IntakeWorkspace key={scope} active={!error} operatorModel={null} />
         </fieldset>
       ) : (

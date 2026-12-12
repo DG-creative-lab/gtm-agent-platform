@@ -2,7 +2,7 @@
 
 The identity BFF owns opaque cookies, CSRF, finite expiry, replacement and logout.
 A consumer adapter must recheck its authoritative shared store on every check.
-There is deliberately no default adapter until the upstream consumer contract ships.
+There is deliberately no default adapter or implicit hosted issuer selection.
 """
 from dataclasses import dataclass
 from typing import Protocol
