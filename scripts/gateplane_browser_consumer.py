@@ -5,6 +5,7 @@ repeatable disposable proof. No deployed identity, data or provider is selected.
 """
 
 import asyncio
+from dataclasses import asdict
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -36,7 +37,9 @@ def source_fingerprints():
     }
 
 
-async def prove_browser(gateplane, output, temp, gateplane_commit):
+async def prove_browser(
+    gateplane, output, temp, gateplane_commit, *, installed_python=None
+):
     source = source_fingerprints()
     sys.path[:0] = [str(gateplane), str(ROOT / "src")]
     from cryptography.fernet import Fernet
@@ -102,7 +105,8 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
         build_tester_workspace,
     )
 
-    assert (ROOT / "frontend/dist/tester.html").is_file(), "Build frontend first"
+    if not installed_python:
+        assert (ROOT / "frontend/dist/tester.html").is_file(), "Build frontend first"
     logging.getLogger("httpx").setLevel(logging.WARNING)
     loop = asyncio.get_running_loop()
 
@@ -181,6 +185,8 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
         server = None
         bridge = None
         browser = None
+        consumer = None
+        installed_identity = None
         try:
             await store.ready()
             async with sessions.begin() as db:
@@ -308,6 +314,14 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                         self.wfile.write(response.content)
 
                 bridge = ThreadingHTTPServer(("127.0.0.1", 0), Bridge)
+                if installed_python:
+                    wire_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    wire_tls.load_cert_chain(
+                        str(issuer.certificate), str(issuer.directory / "tls.key")
+                    )
+                    bridge.socket = wire_tls.wrap_socket(
+                        bridge.socket, server_side=True
+                    )
                 thread = threading.Thread(target=bridge.serve_forever, daemon=True)
                 thread.start()
                 provider = AuthlibBrowserProvider(
@@ -364,33 +378,138 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                         environment="test",
                     )
 
-                compose()
+                async def stop_consumer():
+                    nonlocal consumer
+                    if consumer is not None and consumer.returncode is None:
+                        consumer.terminate()
+                        await asyncio.wait_for(consumer.wait(), 15)
+                    consumer = None
 
-                async def mounted(scope, receive, send):
-                    await active["app"](scope, receive, send)
-
-                server = uvicorn.Server(
-                    uvicorn.Config(
-                        mounted,
-                        host="127.0.0.1",
-                        port=18768,
-                        ssl_certfile=str(issuer.certificate),
-                        ssl_keyfile=str(issuer.directory / "tls.key"),
-                        access_log=False,
-                        log_level="error",
+                async def start_consumer():
+                    nonlocal consumer, installed_identity
+                    configuration = {
+                        "schema_version": 1,
+                        "environment": "test",
+                        "binding": asdict(binding),
+                        "database": str(path),
+                        "gateplane_origin": "https://localhost:"
+                        + str(bridge.server_port),
+                        "profile": asdict(profile),
+                        "control_client_id": "gateplane-control",
+                        "ca_file": str(issuer.certificate),
+                        "secrets": {
+                            "human_client_secret": "ACQ_FIXTURE_HUMAN_SECRET",
+                            "control_client_secret": "ACQ_FIXTURE_CONTROL_SECRET",
+                            "redis_url": "ACQ_FIXTURE_REDIS",
+                            "redis_encryption_key": "ACQ_FIXTURE_REDIS_KEY",
+                        },
+                        "listen": {
+                            "host": "127.0.0.1",
+                            "port": 18768,
+                            "certfile": str(issuer.certificate),
+                            "keyfile": str(issuer.directory / "tls.key"),
+                        },
+                    }
+                    config_path = temp / "installed-browser.json"
+                    config_path.write_text(json.dumps(configuration))
+                    environment = {
+                        k: v
+                        for k, v in os.environ.items()
+                        if k not in {"PYTHONPATH", "PYTHONHOME"}
+                    }
+                    environment.update(
+                        ACQ_FIXTURE_HUMAN_SECRET=issuer.secrets["acquisition-bff"],
+                        ACQ_FIXTURE_CONTROL_SECRET=issuer.secrets["gateplane-control"],
+                        ACQ_FIXTURE_REDIS="redis://127.0.0.1:"
+                        + str(os.environ.get("REDIS_PORT", "6379"))
+                        + "/0",
+                        ACQ_FIXTURE_REDIS_KEY=key.decode(),
                     )
-                )
-                task = asyncio.create_task(server.serve())
-                for _ in range(100):
-                    if server.started:
-                        break
-                    if task.done():
-                        await task
-                        raise RuntimeError(
-                            "Disposable product HTTPS server did not start"
+                    command = [
+                        str(installed_python),
+                        "-I",
+                        "-m",
+                        "acquisition.entrypoints.tester_browser",
+                        "--config",
+                        str(config_path),
+                    ]
+                    # An empty working directory and -I remove both source checkouts.
+                    clean = temp / "empty-consumer-cwd"
+                    clean.mkdir(exist_ok=True)
+                    checked = await asyncio.create_subprocess_exec(
+                        *command,
+                        "--check",
+                        cwd=clean,
+                        env=environment,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                    checked_out, _ = await checked.communicate()
+                    assert (
+                        checked.returncode == 0
+                    ), "Installed configuration/native binding check failed"
+                    installed_identity = json.loads(checked_out)
+                    assert installed_identity['native_gateplane_modules_loaded'] is False
+                    assert installed_identity['source_commit'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(), 'Rebuild the consumer wheel at the exact proof source'
+
+                    consumer = await asyncio.create_subprocess_exec(
+                        *command,
+                        cwd=clean,
+                        env=environment,
+                        stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
+                    async with httpx.AsyncClient(verify=tls, trust_env=False) as probe:
+                        for _ in range(200):
+                            if consumer.returncode is not None:
+                                raise AssertionError(
+                                    "Installed consumer startup failed"
+                                )
+                            try:
+                                if (
+                                    await probe.get(profile.origin, timeout=1)
+                                ).status_code == 200:
+                                    break
+                            except (httpx.HTTPError, OSError):
+                                pass
+                            await asyncio.sleep(0.05)
+                        else:
+                            raise AssertionError(
+                                "Installed consumer did not become ready"
+                            )
+
+                if installed_python:
+                    await start_consumer()
+                else:
+                    compose()
+
+                    async def mounted(scope, receive, send):
+                        await active["app"](scope, receive, send)
+
+                    server = uvicorn.Server(
+                        uvicorn.Config(
+                            mounted,
+                            host="127.0.0.1",
+                            port=18768,
+                            ssl_certfile=str(issuer.certificate),
+                            ssl_keyfile=str(issuer.directory / "tls.key"),
+                            access_log=False,
+                            log_level="error",
                         )
-                    await asyncio.sleep(0.05)
-                assert server.started, "Disposable product HTTPS server did not start"
+                    )
+                    task = asyncio.create_task(server.serve())
+                    for _ in range(100):
+                        if server.started:
+                            break
+                        if task.done():
+                            await task
+                            raise RuntimeError(
+                                "Disposable product HTTPS server did not start"
+                            )
+                        await asyncio.sleep(0.05)
+                    assert (
+                        server.started
+                    ), "Disposable product HTTPS server did not start"
                 browser = await asyncio.create_subprocess_exec(
                     "node",
                     str(ROOT / "frontend/scripts/check-gateplane-browser.mjs"),
@@ -418,7 +537,11 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                 ):
                     message = json.loads(line)
                     if message.get("step") == "restart":
-                        compose()
+                        if installed_python:
+                            await stop_consumer()
+                            await start_consumer()
+                        else:
+                            compose()
                         await reply({"reopened": True})
                     elif message.get("step") == "revoke":
                         async with sessions.begin() as db:
@@ -482,6 +605,7 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                                 ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
                             ).strip(),
                             "product_source_sha256": source,
+                            "installed_consumer": installed_identity,
                             "checks": result
                             | {
                                 "migrated_disposable_postgresql": True,
@@ -494,7 +618,13 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                                 "managed libSQL",
                                 "private wheel distribution",
                                 "hosted restore/operations",
-                                "full native process restart in this real-issuer proof",
+                                *(
+                                    []
+                                    if installed_python
+                                    else [
+                                        "full native process restart in this real-issuer proof"
+                                    ]
+                                ),
                                 "live model",
                                 "delivery",
                             ],
@@ -507,9 +637,15 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                     "Real-browser Gateplane consumer proof passed; redacted report: "
                     + str(output)
                 )
-                server.should_exit = True
-                await task
+                if server is not None:
+                    server.should_exit = True
+                    await task
+                if installed_python:
+                    await stop_consumer()
         finally:
+            if consumer is not None and consumer.returncode is None:
+                consumer.terminate()
+                await consumer.wait()
             if browser is not None and browser.returncode is None:
                 browser.kill()
                 await browser.wait()

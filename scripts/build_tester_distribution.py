@@ -6,6 +6,7 @@ workspace databases, reports and environment files never enter this artifact.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,6 +22,9 @@ def build(output, commit='HEAD'):
     def git(*args):
         return subprocess.check_output(['git',*args],cwd=ROOT)
     revision = git('rev-parse','--verify','--end-of-options',commit+'^{commit}').decode().strip()
+    if git('show',revision+':scripts/build_tester_distribution.py') != Path(__file__).read_bytes():
+        raise ValueError('Run the builder from the requested committed source')
+    build_environment={**os.environ,'SOURCE_DATE_EPOCH':git('show','-s','--format=%ct',revision).decode().strip()}
     names = git('ls-tree','-rz',revision,'--','src','config','frontend','pyproject.toml').split(b'\0')
     inputs = {}
     with tempfile.TemporaryDirectory(prefix='acquisition-private-build-') as folder:
@@ -45,7 +49,7 @@ def build(output, commit='HEAD'):
         (assets/'source_manifest.json').write_text(json.dumps(manifest,sort_keys=True)+'\n')
         # Drop build-only frontend inputs; package discovery admits acquisition only.
         output.mkdir(parents=True)
-        subprocess.run([sys.executable,'-m','pip','wheel','--no-deps','--wheel-dir',str(output),str(stage)],check=True,stdout=subprocess.PIPE)
+        subprocess.run([sys.executable,'-m','pip','wheel','--no-deps','--wheel-dir',str(output),str(stage)],check=True,env=build_environment,stdout=subprocess.PIPE)
     manifest['wheels'] = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in output.glob('*.whl')}
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     return manifest

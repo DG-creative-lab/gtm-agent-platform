@@ -61,7 +61,11 @@ from acquisition.workflows.conversation import validate_planning_assets
 
 def configuration_root():
     installed = Path(__file__).resolve().parent / '_assets/config'
-    return installed if installed.is_dir() else Path(__file__).resolve().parents[2] / 'config'
+    if installed.is_dir():
+        return installed
+    if Path(__file__).resolve().parent.parent.name != 'src':
+        raise ValueError('The installed distribution is missing its configuration assets')
+    return Path(__file__).resolve().parents[2] / 'config'
 
 
 def build_contact_directory(path, organization, profile_key, clock=time.time, *, read_only=False, remote_storage=None, _database=None, profile_version='v1'):

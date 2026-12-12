@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from acquisition.bootstrap import configuration_root
 from acquisition.contracts import Conflict, digest
 from acquisition.entrypoints.review_demo import run_review_demo
 
@@ -12,7 +13,7 @@ def run_learning_demo(database_path, organization, request_id, output):
     # Deliberate simulated timeline anchored inside the checked fixture window.
     # This function touches only its deterministic demonstration organization.
     from acquisition.bootstrap import build
-    pack = json.loads((Path(__file__).resolve().parents[3] / "config/iwoca-product-facts-v1.json").read_text())
+    pack = json.loads((configuration_root() / "iwoca-product-facts-v1.json").read_text())
     now = datetime.fromisoformat(pack["checked_on"]).replace(tzinfo=timezone.utc).timestamp() + 43200
     app = build(database_path, clock=lambda: now)
     output = Path(output)

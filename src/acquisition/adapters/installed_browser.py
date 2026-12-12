@@ -7,17 +7,20 @@ import time
 from acquisition.application import AccessWindow, InvalidCredential, AccessDenied, AccessUnavailable
 
 
-def require_versions():
-    from gateplane_browser import __version__ as browser_version
+def require_versions(*, browser=True):
     from gateplane_client import __version__ as client_version
-    if browser_version != '0.1.0' or client_version != '0.1.0':
-        raise ValueError('Install the pinned private browser and access client versions')
+    if client_version != '0.1.0':
+        raise ValueError('Install the pinned private access client version')
+    if browser:
+        from gateplane_browser import __version__ as browser_version
+        if browser_version != '0.1.0':
+            raise ValueError('Install the pinned private browser version')
 
 
 class InstalledAccessHTTP:
     def __init__(self, endpoint, credential, environment, tls):
         from gateplane_client import AccessHTTP
-        require_versions()
+        require_versions(browser=False)
         self.client = AccessHTTP(endpoint, credential, environment=environment, tls_context=tls)
 
     def post(self, path, payload):

@@ -14,8 +14,9 @@ def main():
         settings, secrets = load_configuration(args.config)
         app = build_installed_tester_browser(settings, secrets)
         if args.check:
+            from acquisition.tester_server import installed_identity
             print(json.dumps({'profile':'acquisition-installed-browser.v1','environment':settings['environment'],
-                'native_binding':'verified','current_human_access':'not_checked'}))
+                'native_binding':'verified','current_human_access':'not_checked', **installed_identity()}))
             return
         from acquisition.tester_server import serve
         serve(app, settings['listen'])
