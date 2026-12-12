@@ -170,6 +170,51 @@ try {
       !storage.includes("access_token") &&
       !storage.includes("id_token"),
   );
+  // Restore membership so denial below proves canceled pending login state,
+  // independently of the earlier product membership-revocation assertion.
+  await step("restore");
+  const pendingTab = await context.newPage();
+  await pendingTab.goto(config.origin);
+  await pendingTab
+    .getByRole("button", { name: "Sign in to workspace", exact: true })
+    .click();
+  await pendingTab.waitForURL((url) => url.origin === config.issuer);
+  const pendingCookie = (await context.cookies(config.origin)).find((item) =>
+    item.name.endsWith("-login"),
+  );
+  assert.ok(
+    pendingCookie,
+    "An unfinished real login must exist before sign-out",
+  );
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect
+    .poll(async () =>
+      (await context.cookies(config.origin)).some(
+        (item) => item.name === pendingCookie.name,
+      ),
+    )
+    .toBe(false);
+  // Restore captured opaque proof to distinguish server cancellation from
+  // simply deleting the browser's cookie. No secret is emitted in the report.
+  await context.addCookies([pendingCookie]);
+  await pendingTab.locator("#username").fill(config.username);
+  await pendingTab.locator("#password").fill(config.password);
+  const rejectedCallback = pendingTab.waitForResponse(
+    (response) =>
+      new URL(response.url()).origin === config.origin &&
+      new URL(response.url()).pathname === "/callback",
+  );
+  await pendingTab.locator("#kc-login").click();
+  assert.equal(
+    (await rejectedCallback).status(),
+    401,
+    "Canceled pending login must reject its eventual callback",
+  );
+  assert.equal(
+    (await context.request.get(config.origin + "/session")).status(),
+    401,
+  );
+  await pendingTab.close();
   process.stdout.write(
     JSON.stringify({
       step: "result",
@@ -181,6 +226,7 @@ try {
         company_and_brief_reopened_through_fresh_bff_and_native_instances: true,
         sql_membership_revocation_hides_native_workspace: true,
         logout_closes_cookie_after_product_access_revocation: true,
+        no_session_logout_cancels_pending_login_even_with_restored_cookie: true,
       },
     }) + "\n",
   );

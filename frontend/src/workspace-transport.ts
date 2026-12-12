@@ -8,6 +8,7 @@ type TesterSession = {
 };
 let tester = false;
 let session: TesterSession | null = null;
+let sessionGeneration = 0;
 export const testerWorkspace = () => tester;
 export function enableTesterWorkspace() {
   tester = true;
@@ -31,7 +32,10 @@ export function assertWorkspaceBinding(value: { scope_id?: string }) {
 }
 export const workspaceActor = (fallback: string) =>
   tester ? session?.actor : fallback;
-export async function loadTesterSession(): Promise<TesterSession> {
+export async function loadTesterSession(
+  signal?: AbortSignal,
+): Promise<TesterSession> {
+  const generation = ++sessionGeneration;
   const response = await fetch("/api/tester/session", {
     method: "POST",
     credentials: "same-origin",
@@ -39,8 +43,15 @@ export async function loadTesterSession(): Promise<TesterSession> {
     cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: "{}",
+    signal,
   });
   const value = await response.json();
+  signal?.throwIfAborted();
+  if (generation !== sessionGeneration)
+    throw new DOMException(
+      "Workspace access check was superseded.",
+      "AbortError",
+    );
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -97,6 +108,7 @@ export async function loginTesterSession(): Promise<void> {
 // Identity logout remains available even when native workspace permission was revoked.
 // This uses the BFF's own current CSRF, never a cached permission or browser token.
 export async function logoutTesterSession(): Promise<void> {
+  sessionGeneration++;
   let csrf = session?.csrf_token;
   if (!csrf) {
     const current = await fetch("/session", {
@@ -104,27 +116,28 @@ export async function logoutTesterSession(): Promise<void> {
       redirect: "error",
       cache: "no-store",
     });
-    if (current.status === 401) {
-      session = null;
-      return;
+    if (current.status !== 401) {
+      if (!current.ok)
+        throw new Error(
+          "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
+        );
+      const value = await current.json();
+      if (typeof value.csrf_token !== "string" || !value.csrf_token)
+        throw new Error(
+          "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
+        );
+      csrf = value.csrf_token;
     }
-    if (!current.ok)
-      throw new Error(
-        "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
-      );
-    const value = await current.json();
-    if (typeof value.csrf_token !== "string" || !value.csrf_token)
-      throw new Error(
-        "Sign-out could not be confirmed. Retry sign-out before leaving this device.",
-      );
-    csrf = value.csrf_token;
   }
+  // A missing current session can still have a pending sign-in cookie. Only
+  // the BFF can cancel that lineage and acknowledge local closure.
+
   const result = await fetch("/logout", {
     method: "POST",
     credentials: "same-origin",
     redirect: "error",
     cache: "no-store",
-    headers: { "X-CSRF-Token": csrf! },
+    headers: csrf ? { "X-CSRF-Token": csrf } : {},
   });
   if (result.status === 403) {
     // A different tab may have replaced the HttpOnly cookie. Discard only

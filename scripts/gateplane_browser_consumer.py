@@ -429,6 +429,15 @@ async def prove_browser(gateplane, output, temp, gateplane_commit):
                                 {"id": ids.tenant_b},
                             )
                         await reply({"revoked": True})
+                    elif message.get("step") == "restore":
+                        async with sessions.begin() as db:
+                            await db.execute(
+                                text(
+                                    "UPDATE tenant_memberships SET status='active' WHERE tenant_id=:id"
+                                ),
+                                {"id": ids.tenant_b},
+                            )
+                        await reply({"restored": True})
                     elif message.get("step") == "result":
                         result = message["checks"]
                     else:

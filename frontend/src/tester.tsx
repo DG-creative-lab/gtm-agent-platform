@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import IntakeWorkspace from "./IntakeWorkspace";
 import {
@@ -20,17 +20,21 @@ function TesterWorkspace() {
   const [signingOut, setSigningOut] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [notice, setNotice] = useState("");
+  const accessCheck = useRef<AbortController | null>(null);
+  const accessPaused = useRef(false);
   useEffect(() => {
-    let active = true;
-    loadTesterSession().then(
+    if (accessPaused.current) return;
+    const controller = new AbortController();
+    accessCheck.current = controller;
+    loadTesterSession(controller.signal).then(
       (session) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setScope(session.scope_id);
           setError("");
         }
       },
       () => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setError(
             "Workspace access is unavailable. Sign in through your configured identity service, then retry. Original requests are kept for recovery.",
           );
@@ -38,7 +42,7 @@ function TesterWorkspace() {
       },
     );
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [attempt]);
   return (
@@ -81,6 +85,8 @@ function TesterWorkspace() {
         className="button quiet"
         disabled={signingOut || signingIn}
         onClick={async () => {
+          accessPaused.current = true;
+          accessCheck.current?.abort();
           setSigningOut(true);
           setError(
             "Workspace access is paused while sign-out is checked. Original requests are kept for recovery.",
@@ -106,6 +112,7 @@ function TesterWorkspace() {
         disabled={signingOut || signingIn}
         className="button quiet"
         onClick={() => {
+          accessPaused.current = false;
           setNotice("");
           setAttempt((n) => n + 1);
         }}

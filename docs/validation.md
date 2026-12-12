@@ -27,6 +27,26 @@ acceptance remain open. This implementation performs no deployment or live
 provider work.
 
 
+### Logout review corrections, 12 December 2026
+
+A `/session` 401 proves no current session, not absence of an unfinished login.
+The client now always obtains a BFF `/logout` acknowledgment, including without
+CSRF when no current session exists. Refusal or outage keeps the sign-out warning;
+only acknowledged local closure can display success. Original native recovery
+records remain unchanged.
+
+Starting sign-out aborts and pauses outstanding access checks synchronously. A
+transport generation guard and abort check after response parsing prevent buffered
+replies from repopulating cached proof; canceled callbacks cannot clear warnings,
+restore workspace scope or re-enable saving. Only a new explicit access check can
+resume the workspace. Three browser regressions first failed on the reviewed
+source, then passed against these corrections, with unchanged native effect counts.
+The real-issuer driver also restores current membership, cancels an unfinished
+second-tab login and restores its old opaque cookie before completing the issuer
+form. Its eventual callback must still reject, proving server cancellation
+independently of cookie deletion or product membership denial.
+
+
 ## Offline tester workspace composition, issue #130, 10 December 2026
 
 Dessi selected the bounded offline composition and kept hosted activation blocked.

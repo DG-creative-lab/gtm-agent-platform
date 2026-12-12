@@ -425,7 +425,11 @@ logout is not shown as successful unless the BFF explicitly reports local closur
 Pending original commands remain in their existing recovery namespace. If another
 tab replaces the opaque session, a CSRF refusal discards only the stale CSRF. An
 explicit sign-out retry reads current BFF CSRF without switching the original
-native workspace binding or automatically replaying any native command.
+native workspace binding or automatically replaying any native command. A
+`/session` 401 still requires a BFF logout acknowledgment to cancel pending
+sign-ins. Starting sign-out aborts access checks and rejects buffered responses
+before they can update cached session proof or resume the UI; a new explicit
+access check is required to resume it.
 
 `scripts/check_gateplane_consumer.py --browser` is the continuing operator check
 for the actual Chromium, real HTTPS issuer, encrypted Redis and native intake
@@ -463,7 +467,9 @@ The journey covers login, company save with a deliberately lost reply, explicit
 reconciliation of the exact original request/scope, brief save referencing that
 company revision, and exact reopen through newly built BFF/native instances sharing
 Redis and SQLite. It then revokes SQL membership and checks workspace denial and
-local logout. Native revision/request counts independently verify two original
+local logout. With membership restored, a pending second-tab sign-in is canceled;
+its callback must reject even after the old opaque login cookie is restored.
+Native revision/request counts independently verify two original
 receipts and no model or review effect. Fresh **process** restart remains covered
 by the offline product suite; the real-issuer runner recreates instances within
 one backend process. This does not prove managed libSQL, private wheel
