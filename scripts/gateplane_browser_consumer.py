@@ -384,11 +384,11 @@ async def prove_browser(
                     if consumer is not None and consumer.returncode is None:
                         consumer.terminate()
                         try:
-                        await asyncio.wait_for(consumer.wait(), 15)
-                    except TimeoutError:
-                        consumer.kill()
-                        await consumer.wait()
-                        raise AssertionError("Installed consumer exceeded its shutdown deadline") from None
+                            await asyncio.wait_for(consumer.wait(), 15)
+                        except TimeoutError:
+                            consumer.kill()
+                            await consumer.wait()
+                            raise AssertionError("Installed consumer exceeded its shutdown deadline") from None
                     consumer = None
 
                 async def start_consumer():
