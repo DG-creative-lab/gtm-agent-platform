@@ -1,0 +1,16 @@
+.tester-workspace {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 2rem;
+}
+.tester-workspace > .page-heading {
+  display: block;
+}
+.tester-workspace > .button {
+  margin-block: 1rem;
+}
+@media (max-width: 600px) {
+  .tester-workspace {
+    padding: 1rem;
+  }
+}

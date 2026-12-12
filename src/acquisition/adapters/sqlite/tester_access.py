@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 import sqlite3
 
-from acquisition.application import AccessDenied, AccessUnavailable, invoke_native
+from acquisition.application import AccessDenied, AccessUnavailable, TesterCommandRejected, invoke_native
 from acquisition.application.workspace import WorkspaceIntake, WorkspaceOutcomes
 from acquisition.contracts import Conflict, NotFound, canonical
 
@@ -123,7 +123,29 @@ class TesterNativeApplications:
             database.native_deadline = lambda connection: self.email_deadline(intake, operation, arguments, connection)
         outcomes = (WorkspaceOutcomes(self.outcomes_factory(database), organization=self.binding.organization, actor=actor)
                     if operation.startswith('outcomes.') else None)
-        return invoke_native(intake, outcomes, operation, arguments)
+        try:
+            return invoke_native(intake, outcomes, operation, arguments)
+        except (ValueError, NotFound) as error:
+            # Use the existing native non-commit checks only after a domain
+            # refusal. Unknown commits, authority failures and foreign scope
+            # never enter this mapping. A committed original stays reserved.
+            flag, definite = None, False
+            payload = arguments.get('payload')
+            key = payload.get('request_id') if type(payload) is dict else None
+            if type(key) is str and key:
+                if operation == 'contexts.confirm':
+                    flag, definite = 'context_not_saved', intake.preparation_not_committed(key)
+                elif operation in {'emails.prepare', 'emails.decision', 'emails.revoke', 'emails.export'}:
+                    flag, definite = 'email_not_saved', intake.email_not_committed(operation.split('.')[1], key)
+                elif operation in {'companies.save', 'briefs.save'}:
+                    with database.connect() as connection:
+                        definite = connection.execute('SELECT 1 FROM intake_requests WHERE organization=? AND request_id=?',
+                            (intake.organization, key)).fetchone() is None
+                    flag = 'intake_not_saved'
+            if definite:
+                check()()
+                raise TesterCommandRejected(error, flag, self.binding.store_id) from None
+            raise
 
     @staticmethod
     def email_deadline(intake, operation, arguments, connection):

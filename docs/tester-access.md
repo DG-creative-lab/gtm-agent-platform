@@ -1,6 +1,6 @@
 # Gateplane tester access consumer
 
-Status: opt-in local/test integration, updated 9 December 2026. Preparation,
+Status: opt-in local/test integration, updated 10 December 2026. Preparation,
 review and export are a separate explicit opt-in under #70. This is not an
 activated hosted tester release. The existing
 loopback workspace, its token checks, root lock and local identities are unchanged.
@@ -142,8 +142,9 @@ including through a lost response or reload. `POST /api/tester/commands` accepts
 It requires the exact configured Host and Origin, JSON and a single actual human
 Authorization Bearer credential. Cookies, duplicate headers/JSON keys, credential
 query parameters, unknown fields and oversized bodies reject. Requests and
-responses are not cached. No CORS, session store, invitation mechanism, OAuth flow
-or browser credential persistence is added. A later BFF must use Gateplane's
+responses are not cached. This bearer boundary adds no CORS, session store, invitation mechanism, OAuth
+flow or browser credential persistence. The separate browser composition below
+uses a server-only proof port. A later BFF must use Gateplane's
 reviewed login/session contract; it cannot substitute an identity DTO for proof.
 
 The outer request limit is six times four MiB plus 64 KiB of metadata, allowing
@@ -321,3 +322,91 @@ composition, channel-specific grants/connection scope, retention and restore
 drills, bounded queued/resumed-work authorization and actual two-visitor hosted
 acceptance. This slice does not close #70 or Gateplane #82 and authorizes no
 deployment, real campaign data, paid inference or outbound delivery.
+
+
+## Offline browser/API composition, issue #130
+
+`bootstrap.build_tester_workspace` is a separate explicit local/development/test
+composition. It serves `frontend/dist/tester.html` at `/`, plus a fixed snapshot
+of built assets. It does not serve the loopback index or its `/api/intake`,
+`/api/state`, worker, provider or connection routes. The normal loopback entry
+point and bearer-only tester API retain their existing defaults. The React
+build emits both entry points; `tester.html` contains no operator token.
+
+The tester entry reuses Company & brief, preparation-context review and the
+synthetic email preparation/review/export screens. It omits planning, postal
+preparation, provider settings and generation controls. Its bounded transport
+maps those existing client calls to the installed native tester commands.
+Unsupported calls reject locally and the server allowlist independently rejects
+model dispatch. No second generation, funding, approval or receipt journal exists.
+
+`POST /api/tester/session` takes an empty JSON object and an opaque identity-BFF
+cookie. The server resolves actual human proof through `TesterBrowserSessions`,
+then obtains current Gateplane context. It returns only native store identity,
+verified actor, opaque scope and a session-bound CSRF token. This DTO grants no
+product authority. The client keeps CSRF in memory and never receives upstream
+human, control-service or provider credentials. `POST /api/tester/commands` uses
+the cookie plus `X-Tester-CSRF`, exact configured Host/Origin, JSON and the original
+opaque `expected_scope`. Bearer, loopback-token and browser store-selector headers
+are rejected. The existing bearer `/context` route is absent in this composition.
+
+The proof port is an explicit **consumer-owned local/test contract**, not a new
+Gateplane API. Its `resolve(cookie, csrf)` must validate opaque session proof and
+session-bound CSRF against the BFF's authoritative shared store. Its
+`check(original_proof)` must freshly verify that same binding, lineage, finite
+expiry and current revocation/replacement state, without refreshing credentials.
+It returns a bounded `AccessWindow`. Failures must remain denied/unavailable;
+there is no memory cache or local-operator fallback. Bootstrap requires the
+adapter explicitly and installs no default implementation.
+
+The session deadline is frozen with wall and monotonic bounds before remote
+context/decision work. Fresh proof checks intersect with Gateplane permission
+before dispatch, after native staging and before return. Native approval expiry
+continues to narrow that window. SQLite and Hrana commit guards receive the
+intersection. A session expiring during an allowed RPC cannot gain more time.
+As with the underlying authority profile, this is bounded current checking, not
+a distributed transaction with the identity store or instant global revocation.
+
+Browser recovery records use a separate `tester:` namespace and freeze actor/
+workspace scope before dispatch, alongside existing store, payload and original
+request identities. They cannot be automatically retried in a different account
+or organization, including when the physical store ID is the same. Reopening the
+original account reconciles the original native command. Denied, unavailable or
+uncertain results retain recovery data. A native validation refusal clears pending
+state only when the scoped native receipt is verified absent and fresh access
+still allows that classification. Existing conflicting receipts and unknown
+commits never receive a `not_saved` flag. Rejected source reviews require an
+explicit source reload and fresh confirmation before a new request. Download
+bytes must match the exact
+subject, original store and server SHA-256. A new explicit download can create a
+new export audit command; replaying an original export command cannot duplicate
+its effect. Checks of workspace access preserve unsaved form state.
+
+### Upstream and release boundary
+
+The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/1c90e996aa137ae35186989328ee9d9db29e0314/docs/architecture/browser-sessions.md)
+remains local/test only. Its public `/session` DTO exposes identity and CSRF,
+not actual human proof for product commands. At this pin there is no supported
+consumer proof resolver or released client package to implement the port above.
+Do not import private BFF internals, decode its encrypted Redis records here,
+accept that DTO as a credential or introduce a second login/session store.
+An explicitly supplied identity ASGI application may own `/login`, `/callback`,
+`/session` and `/logout`, including its startup readiness and security checks;
+none is installed by default. This is **offline composition work, not completed
+hosted login or full #130 acceptance**.
+
+`tests/tester_browser_fixture.py` supplies only an authored disposable proof
+adapter for automated evaluation. It is outside production source, issues no
+login and must not be deployed or used with real credentials. Chromium evaluates
+the real built bundle and native SQLite service against this adapter and the
+authored Gateplane peer. Separate tests exercise the browser guard over loopback
+Hrana. These tests prove product-boundary behavior, not live issuer, BFF Redis,
+managed database or hosted provider conformance.
+
+Before activation, supply the reviewed server-only proof contract, run actual
+BFF/consumer conformance, confirm deployment ownership and topology, verify
+managed database clocks/uncertain commits, and accept backup, retention and
+restore procedures. See [remaining hosted preparation](hosted-platform-preparation.md)
+and [workspace checkpoints](workspace-checkpoints.md). Model funding, durable
+credential storage and provider-dispatch authority remain separate gates. No
+migration, customer-data operation or release is performed by this composition.

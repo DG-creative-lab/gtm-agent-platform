@@ -467,6 +467,19 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
                       origin=origin, environment=environment)
 
 
+def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_app=None, **configuration):
+    """Offline browser/API composition. No default login/proof adapter or release.
+
+    The operator must supply an upstream-supported proof adapter; the current
+    reviewed upstream BFF has not published that consumer contract yet.
+    """
+    from acquisition.adapters.http.tester_access import TesterWorkspaceASGI
+    api = build_tester_access(path, binding, preparation_access=True, **configuration)
+    return TesterWorkspaceASGI(api.application, sessions=sessions, store_id=binding.store_id,
+        origin=configuration['origin'], environment=configuration['environment'],
+        frontend_dist=frontend_dist, identity_app=identity_app)
+
+
 def build_outcomes(path, clock=time.time, *, remote_storage=None, read_only=False, verified_admissions=False, local_operator=False, _database=None):
     """Operator-attested external evidence only; no provider execution or synthetic memory."""
     from acquisition.learning import ExternalOutcomes

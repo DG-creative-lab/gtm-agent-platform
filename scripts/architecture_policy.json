@@ -257,7 +257,8 @@
     "acquisition.adapters.gateplane": "adapter",
     "acquisition.adapters.sqlite.tester_access": "adapter",
     "acquisition.adapters.http.tester_access": "transport",
-    "acquisition.adapters.sqlite.retired_advertising": "adapter"
+    "acquisition.adapters.sqlite.retired_advertising": "adapter",
+    "acquisition.application.tester_browser": "application"
   },
   "exceptions": []
 }

@@ -1,3 +1,9 @@
+import {
+  workspaceBinding,
+  assertWorkspaceBinding,
+  workspaceKey,
+} from "./workspace-transport";
+import { workspaceFetch } from "./workspace-transport";
 import { read, token } from "./api";
 
 export type CompanyInput = {
@@ -40,6 +46,7 @@ export type IntakePayload = {
   draft: CompanyInput | BriefInput;
 };
 export type PendingIntake = {
+  scope_id?: string;
   store_id: string;
   kind: IntakeKind;
   payload: IntakePayload & { request_id: string };
@@ -49,7 +56,8 @@ export type IntakeReceipt = {
   snapshot: IntakeSnapshot<CompanyInput | BriefInput>;
   replayed: boolean;
 };
-const pendingKey = "workspace-intake-save:v1";
+const storageKey = "workspace-intake-save:v1";
+const pendingKey = () => workspaceKey(storageKey);
 
 function inputShape(
   kind: IntakeKind,
@@ -104,7 +112,7 @@ function inputShape(
 }
 
 export function pendingIntake(): PendingIntake | null {
-  const raw = sessionStorage.getItem(pendingKey);
+  const raw = sessionStorage.getItem(pendingKey());
   if (!raw) return null;
   let value: PendingIntake;
   try {
@@ -136,6 +144,7 @@ export function pendingIntake(): PendingIntake | null {
     throw new Error(
       "The original save could not be restored. Keep this tab open and check browser storage before saving.",
     );
+  assertWorkspaceBinding(value);
   return value;
 }
 
@@ -160,13 +169,14 @@ export function queueIntake(
       "This draft is too large to save. Shorten the text or remove some references, then try again.",
     );
   const pending = {
+    ...workspaceBinding(),
     store_id: storeId,
     kind,
     payload: { ...payload, request_id: crypto.randomUUID() },
     base,
   };
   // Freeze the complete body before dispatch. A reload must never invent a replacement key.
-  sessionStorage.setItem(pendingKey, JSON.stringify(pending));
+  sessionStorage.setItem(pendingKey(), JSON.stringify(pending));
   return pending;
 }
 
@@ -175,6 +185,7 @@ export class IntakeRejected extends Error {}
 export async function dispatchIntake(
   pending: PendingIntake,
 ): Promise<IntakeReceipt> {
+  assertWorkspaceBinding(pending);
   const stored = pendingIntake();
   if (JSON.stringify(stored) !== JSON.stringify(pending))
     throw new Error(
@@ -184,7 +195,7 @@ export async function dispatchIntake(
     throw new Error(
       "Restore the original workspace store and retry. The original save has been kept.",
     );
-  const response = await fetch(`/api/intake/${pending.kind}`, {
+  const response = await workspaceFetch(`/api/intake/${pending.kind}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -200,7 +211,7 @@ export async function dispatchIntake(
       result.store_id === pending.store_id &&
       [400, 404, 409].includes(response.status)
     ) {
-      sessionStorage.removeItem(pendingKey);
+      sessionStorage.removeItem(pendingKey());
       throw new IntakeRejected(
         result.error ??
           "The draft was not saved. Review it before trying again.",
@@ -219,7 +230,7 @@ export async function dispatchIntake(
     throw new Error(
       "The save response could not be verified. Retry the original save.",
     );
-  sessionStorage.removeItem(pendingKey);
+  sessionStorage.removeItem(pendingKey());
   return result as IntakeReceipt;
 }
 

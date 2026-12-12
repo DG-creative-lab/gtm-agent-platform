@@ -1,3 +1,9 @@
+import {
+  workspaceBinding,
+  assertWorkspaceBinding,
+  workspaceKey,
+} from "./workspace-transport";
+import { workspaceFetch } from "./workspace-transport";
 import { read, token } from "./api";
 import { intakeStore } from "./intake-api";
 import type { CompanyInput, BriefInput, IntakeSnapshot } from "./intake-api";
@@ -62,8 +68,13 @@ export type PreparationContext = {
     authority: "none";
   };
 };
-export type PendingContext = { store_id: string; payload: PreparationReview };
-const key = "workspace-preparation-review:v1";
+export type PendingContext = {
+  scope_id?: string;
+  store_id: string;
+  payload: PreparationReview;
+};
+const storageKey = "workspace-preparation-review:v1";
+const key = () => workspaceKey(storageKey);
 const fields = [
   "request_id",
   "brief_id",
@@ -79,13 +90,16 @@ const fields = [
   "confirmed",
 ].sort();
 export function pendingContext(): PendingContext | null {
-  const raw = sessionStorage.getItem(key);
+  const raw = sessionStorage.getItem(key());
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw),
       p = value.payload;
     if (
-      Object.keys(value).sort().join() !== "payload,store_id" ||
+      Object.keys(value)
+        .filter((k) => k !== "scope_id")
+        .sort()
+        .join() !== "payload,store_id" ||
       typeof value.store_id !== "string" ||
       !value.store_id ||
       Object.keys(p).sort().join() !== fields.join() ||
@@ -115,6 +129,7 @@ export function pendingContext(): PendingContext | null {
       p.confirmed !== true
     )
       throw new Error("Invalid recovery command");
+    assertWorkspaceBinding(value);
     return value;
   } catch {
     throw new Error(
@@ -131,6 +146,7 @@ export function queueContext(
   if (pendingContext())
     throw new Error("Confirm the original preparation review first.");
   const value = {
+    ...workspaceBinding(),
     store_id: storeId,
     payload: { request_id: crypto.randomUUID(), ...review },
   };
@@ -141,7 +157,7 @@ export function queueContext(
     throw new Error(
       "The preparation review exceeds the bounded request size. Shorten the review notes.",
     );
-  sessionStorage.setItem(key, JSON.stringify(value));
+  sessionStorage.setItem(key(), JSON.stringify(value));
   return value;
 }
 function matching(value: PreparationContext, command: PendingContext) {
@@ -173,6 +189,7 @@ export class ContextRejected extends Error {}
 export async function dispatchContext(
   command: PendingContext,
 ): Promise<PreparationContext> {
+  assertWorkspaceBinding(command);
   if (JSON.stringify(pendingContext()) !== JSON.stringify(command))
     throw new Error(
       "The original review changed in storage. Reload to recover it.",
@@ -181,7 +198,7 @@ export async function dispatchContext(
     throw new Error(
       "Restore the original workspace store before retrying its preparation review.",
     );
-  const original = await fetch(
+  const original = await workspaceFetch(
     `/api/intake/contexts/requests/${encodeURIComponent(command.payload.request_id)}`,
     { headers: { "X-Workspace-Token": token() } },
   );
@@ -191,14 +208,14 @@ export async function dispatchContext(
       throw new Error(
         "The original preparation receipt could not be verified. Keep its recovery data.",
       );
-    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(key());
     return value;
   }
   if (original.status !== 404)
     throw new Error(
       "Original review progress is unavailable. Keep and retry the same request.",
     );
-  const response = await fetch("/api/intake/contexts", {
+  const response = await workspaceFetch("/api/intake/contexts", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -210,11 +227,11 @@ export async function dispatchContext(
   const value = await response.json();
   if (!response.ok) {
     if (
-      response.status === 409 &&
+      [400, 404, 409].includes(response.status) &&
       value.context_not_saved === true &&
       value.store_id === command.store_id
     ) {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(key());
       throw new ContextRejected(
         value.error ??
           "The review was not saved. Reload its exact sources before confirming again.",
@@ -229,7 +246,7 @@ export async function dispatchContext(
     throw new Error(
       "The preparation receipt could not be verified. Keep and retry the original request.",
     );
-  sessionStorage.removeItem(key);
+  sessionStorage.removeItem(key());
   return value;
 }
 export function preparationPreview(

@@ -151,6 +151,9 @@ class OfflineJourneyEvidenceTests(unittest.TestCase):
                         self.assertEqual(json.loads(logged[0])["event"], "socket.connect")
 
     def test_main_writes_both_reports_and_fails_for_missing_evidence_or_source_drift(self):
+        # The separate tester entry is an executable input, even without a built dist.
+        attributed = evaluation.source_state(evaluation.ROOT, evaluation.PREFIXES)
+        self.assertIn("frontend/tester.html", attributed["files"])
         malformed = browser_rows()
         malformed[0]["checks"][0] = None
         missing_observations = browser_rows()

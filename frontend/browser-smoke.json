@@ -138,5 +138,10 @@
     "file": "chat-review.spec.mjs",
     "title": "retirement before handoff blocks the open decision and preserves read-only history after reload",
     "protects": "Retirement revokes new review and acceptance authority while preserving exact historical records and read-only recovery"
+  },
+  {
+    "file": "tester-workspace.spec.mjs",
+    "title": "tester browser reuses source review and exact email export across a cold start on desktop",
+    "protects": "Scoped browser proof, source review, exact approval and export survive a cold start; revocation blocks return without model or delivery effects"
   }
 ]

@@ -43,7 +43,11 @@ bootstrap injects the Gateplane HTTP and native SQLite adapters. An immutable
 schema-29 mapping binds Gateplane workspace scope to the native organization and
 store. Fresh decisions gate dispatch, commit and return; SQLite rechecks decision
 expiry at COMMIT. Runtime and loopback transport acquire no Gateplane dependency.
-No hosted deployment, browser login or worker authorization is implied.
+The separate #130 local/test browser composition reuses native intake/review/export
+forms through a bounded client transport and requires an explicit server-only
+session-proof port. It owns no login store and has no default upstream adapter.
+Proof and native approval deadlines intersect the existing commit guards.
+No hosted deployment, browser login release or worker authorization is implied.
 
 The explicitly selected remote tester intake composition uses the same immutable
 workspace binding and native company/brief writers. Bootstrap supplies a Hrana

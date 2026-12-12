@@ -1,5 +1,82 @@
 # Validation and limits
 
+## Offline tester workspace composition, issue #130, 10 December 2026
+
+Dessi selected the bounded offline composition and kept hosted activation blocked.
+Repository: `DG-creative-lab/gtm-agent-platform`. Branch:
+`feature/130-tester-workspace`; isolated checkout:
+`/Users/dessigeorgieva/.codex/worktrees/tester-workspace-130/iwoca`.
+The accepted base was merged PR #167 at
+`0a829c56f7514abeecc4913cd945bcdc5be83313`, with zero initial divergence.
+The original dirty `feature/offline-journey-evaluation` checkout and its five
+modified/untracked entries were rechecked and preserved. No other repository was
+changed. Implementation checkpoints:
+
+- `5f721e47e61a0c4b4bc2f3fb04732384feb3ef57`: offline React/API composition.
+- `e76862ad74c8bf4674d795ea51313e285a8155f6`: native refusal/pending recovery contract.
+
+The workflow is browser forms, bounded same-origin transport, server-only session
+proof port, current Gateplane context/decision, existing native command, guarded
+SQLite/Hrana commit and exact receipt/download. Browser actor/store/scope metadata
+never grants authority. The native principal and immutable organization/store
+mapping remain authoritative. No schema, model/funding journal or approval rules
+changed. Browser safeguards follow Modern Web Guidance; business rules remain in
+Python.
+
+| Invariant | Observable evidence |
+| --- | --- |
+| Actual proof stays server-side | Session response contains only actor/store/scope/CSRF; bearer and loopback headers cannot replace cookies; browser storage has no human/service/provider proof |
+| Pending work retains its original owner | Scope is saved before each command; another organization sharing the physical store cannot restore its payload or dispatch it; returning to the original account reconciles one native effect |
+| Session and native authority remain current | Revocation during a decision or after staging prevents commit; post-commit revocation withholds the response and retains the original receipt; a finite session deadline reaches both commit guards |
+| Source review and export remain exact | Desktop/mobile journeys review selected inputs, prepare fixed synthetic emails, approve the exact subject and download identical bytes after a fresh process; revoked access returns no new content |
+| Known rejection differs from uncertainty | A competing source review produces a scoped `not_saved` response only after verifying absent native receipt and fresh access; explicit reload/fresh consent succeeds; a committed conflicting key never receives that flag |
+| Retained model work is not repeated or hidden | A queued original remains unexecuted beside a readable fixed batch; its request is shown as unavailable for continuation, without model controls or new calls |
+| Local product and historical data remain compatible | Existing loopback paths retain token checks; integrated restore/replay journeys preserve historical bytes; no databases or retained receipts were retired |
+
+Verification and attribution:
+
+- Full backend discovery at `5f721e4` through
+  `make test-shard SHARD=<1..4> BACKEND_SHARDS=4`: **1,374 passed**
+  (328, 453, 356, 237). After the refusal mapping, the complete affected corpus
+  `PYTHONPATH=src:tests python3 -m unittest test_tester_access test_remote_tester_access test_tester_preparation_access test_tester_workspace -q`
+  passed **65 tests**, including the two added regressions. The full 1,376-case
+  discovery was not repeated after that bounded mapping change.
+- `BROWSER_PORT=8793 BROWSER_SUITE=smoke make interface-check` at `e76862a`:
+  TypeScript, production builds for both entries, formatting, catalogue and all
+  **29 critical Chromium cases passed**, with no skips or flaky cases.
+  The final catalogue contains 178 full identities, partitioned 40/138.
+- `BROWSER_PORT=8791 pnpm --dir frontend exec playwright test tests/tester-workspace.spec.mjs --output=/tmp/tester130-final-five --reporter=list`:
+  all **five tester journeys passed**, including current refusal recovery.
+- The earlier full browser invocation discovered 176 identities before the last
+  two tester cases were added: 174 passed. One failure was a trace-file collision
+  caused by concurrent browser suites sharing an artifact directory; another was
+  a sequence completion wait under heavy parallel load. Both passed sequential
+  isolated reruns with unchanged assertions/timeouts. The five final tester
+  cases cover the added identities. This is combined coverage, not a single green
+  178-case run. The original report remains at
+  `/tmp/tester130-full-browser-report.json`; focused rerun output is
+  `/tmp/tester130-browser-reruns.log`.
+- `make arch-check`: **258 modules, zero temporary exceptions**.
+- `make boundary-check BOUNDARY_OUTPUT=/tmp/tester130-final-head-boundary`:
+  all **five integrated journeys passed**, zero network attempts, historical
+  bytes unchanged and stable clean evaluated commit `e76862ad74c8bf4674d795ea51313e285a8155f6`.
+  Source fingerprint:
+  `c50fbff7c24f4201f975920b05d3867e0c620c19218cae718a8913b4c03d7555`.
+  Attribution includes the new tester HTML entry. An earlier changing-source run
+  was correctly rejected and was not used as acceptance evidence.
+- `PYTHONPATH=src:tests python3 -m unittest test_boundary_evaluation test_offline_journey_evaluation test_ci_tools -q`:
+  24 passed. `git diff --check` passed. Mobile/desktop screenshots were inspected.
+
+The proof authority, policy peer and Hrana service are authored offline resources
+backed by real disposable SQLite and fresh product processes. They are not live
+issuer, Redis-BFF, managed database or hosted acceptance. The pinned upstream BFF
+has no supported consumer proof resolver; no production adapter or login store
+was invented. Actual BFF conformance, deployment health/readiness, ownership,
+managed storage/restore and provider funding remain separate release gates.
+Model dispatch and hosted activation stay blocked. No live provider call, paid
+spend, account connection, outbound delivery, provisioning, deployment, push or
+merge was performed. This records an offline slice and does not close #130.
+
 ## Native approval expiry through tester commit, 10 December 2026
 
 Review base: `80a75eaa0a99562431efba654d1fd2c10fa05470`, branch
