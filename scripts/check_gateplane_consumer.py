@@ -157,7 +157,8 @@ def main():
     parser.add_argument('--postgres-bin',type=Path,help='Directory containing a matching postgres, initdb and pg_ctl')
     args=parser.parse_args()
     if args.installed_python and not args.browser: parser.error('--installed-python requires --browser')
-    installed_python=args.installed_python.resolve() if args.installed_python else None
+    # Keep the venv launcher path: resolving its symlink would select system Python.
+    installed_python=args.installed_python.absolute() if args.installed_python else None
     gateplane=args.gateplane_root.resolve()
     output=args.output.resolve()
     assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=gateplane,text=True).strip()==GATEPLANE_COMMIT,'Pinned Gateplane source required'
