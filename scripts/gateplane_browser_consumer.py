@@ -187,6 +187,7 @@ async def prove_browser(
         browser = None
         consumer = None
         installed_identity = None
+        consumer_starts = []
         try:
             await store.ready()
             async with sessions.begin() as db:
@@ -382,7 +383,12 @@ async def prove_browser(
                     nonlocal consumer
                     if consumer is not None and consumer.returncode is None:
                         consumer.terminate()
+                        try:
                         await asyncio.wait_for(consumer.wait(), 15)
+                    except TimeoutError:
+                        consumer.kill()
+                        await consumer.wait()
+                        raise AssertionError("Installed consumer exceeded its shutdown deadline") from None
                     consumer = None
 
                 async def start_consumer():
@@ -459,6 +465,7 @@ async def prove_browser(
                         stdout=asyncio.subprocess.PIPE,
                         stderr=asyncio.subprocess.PIPE,
                     )
+                    consumer_starts.append(consumer.pid)
                     async with httpx.AsyncClient(verify=tls, trust_env=False) as probe:
                         for _ in range(200):
                             if consumer.returncode is not None:
@@ -606,6 +613,7 @@ async def prove_browser(
                             ).strip(),
                             "product_source_sha256": source,
                             "installed_consumer": installed_identity,
+                            "fresh_consumer_process": len(set(consumer_starts)) == 2 if installed_python else False,
                             "checks": result
                             | {
                                 "migrated_disposable_postgresql": True,
@@ -616,7 +624,7 @@ async def prove_browser(
                             "excluded": [
                                 "hosted activation",
                                 "managed libSQL",
-                                "private wheel distribution",
+                                "private registry publication",
                                 "hosted restore/operations",
                                 *(
                                     []
