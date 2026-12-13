@@ -17,9 +17,9 @@ operator attestation, population coverage, maturity, immutable evidence and rece
 ## Contract and ownership
 
 The consumer is pinned to Gateplane commit
-`ff4d0d8c419f0f8cde212823581584f0bad39209`. Its
-[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/upstream-access.md)
-and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/access-decisions.md)
+`6f09014fe6e5d0d085ad3b471ce1f52def86d88e`. Its
+[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/6f09014fe6e5d0d085ad3b471ce1f52def86d88e/docs/architecture/upstream-access.md)
+and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/6f09014fe6e5d0d085ad3b471ce1f52def86d88e/docs/architecture/access-decisions.md)
 support explicit local/development/test activation. Gateplane #77/#78/#79/#81/#84,
 the hosted issuer/owner decision and hosted consumer acceptance remain release gates.
 The private client wheel is not ready in that reviewed source. This bounded
@@ -384,7 +384,7 @@ its effect. Checks of workspace access preserve unsaved form state.
 
 ### Upstream and release boundary
 
-The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/browser-sessions.md)
+The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/6f09014fe6e5d0d085ad3b471ce1f52def86d88e/docs/architecture/browser-sessions.md)
 remains local/test only. Its public `/session` DTO exposes identity and CSRF,
 not actual human proof for product commands. At this pin `create_backend` supplies a supported asynchronous, server-only
 `resolve(cookie_header, csrf)` / `check(original_proof)` contract. Private candidate wheels and an explicit optional consumer adapter are described
