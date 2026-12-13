@@ -457,6 +457,11 @@ async def prove_browser(
                     installed_identity = json.loads(checked_out)
                     assert installed_identity['native_gateplane_modules_loaded'] is False
                     assert installed_identity['source_commit'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(), 'Rebuild the consumer wheel at the exact proof source'
+                    packages = installed_identity['gateplane_packages']
+                    assert set(packages) == {'gateplane-access-client', 'gateplane-browser'}
+                    assert all(p['source_commit'] == gateplane_commit for p in packages.values()), 'Rebuild both Gateplane wheels at the reviewed pin'
+                    assert installed_identity['tls_listener'] == 'validated'
+                    assert installed_identity['server_dependency'] == 'uvicorn==0.37.0'
 
                     consumer = await asyncio.create_subprocess_exec(
                         *command,

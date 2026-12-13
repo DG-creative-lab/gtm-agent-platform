@@ -6,17 +6,21 @@ import json
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True)
-    parser.add_argument('--check', action='store_true', help='Validate configuration, installed versions and native binding; does not attest current human access')
+    parser.add_argument('--check', action='store_true', help='Validate configuration, TLS/server, package provenance and native binding; excludes current human access and network availability')
     args = parser.parse_args()
     try:
         from acquisition.tester_configuration import load_configuration
         from acquisition.bootstrap import build_installed_tester_browser
         settings, secrets = load_configuration(args.config)
+        from acquisition.tester_server import validate_listener
+        validate_listener(settings['listen'])
         app = build_installed_tester_browser(settings, secrets)
         if args.check:
             from acquisition.tester_server import installed_identity
             print(json.dumps({'profile':'acquisition-installed-browser.v1','environment':settings['environment'],
-                'native_binding':'verified','current_human_access':'not_checked', **installed_identity()}))
+                'native_binding':'verified','tls_listener':'validated','server_dependency':'uvicorn==0.37.0',
+                'current_human_access':'not_checked','network_availability':'not_checked',
+                **installed_identity(gateplane_packages=app.identity_app.package_provenance)}))
             return
         from acquisition.tester_server import serve
         serve(app, settings['listen'])

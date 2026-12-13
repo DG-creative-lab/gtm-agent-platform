@@ -23,7 +23,7 @@ import threading
 import time
 
 
-GATEPLANE_COMMIT = '469e87bcf9c3bd2d05a026a94ce1f40b1719762e'
+GATEPLANE_COMMIT = 'ff4d0d8c419f0f8cde212823581584f0bad39209'
 ROOT = Path(__file__).resolve().parents[1]
 
 

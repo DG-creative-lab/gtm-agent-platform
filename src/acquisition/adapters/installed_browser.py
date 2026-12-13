@@ -3,18 +3,30 @@ import asyncio
 from concurrent.futures import TimeoutError as FutureTimeout, CancelledError
 import ssl
 import time
+import re
 
 from acquisition.application import AccessWindow, InvalidCredential, AccessDenied, AccessUnavailable
 
 
 def require_versions(*, browser=True):
-    from gateplane_client import __version__ as client_version
+    from gateplane_client import __version__ as client_version, build_identity as client_identity
     if client_version != '0.1.0':
         raise ValueError('Install the pinned private access client version')
+    identities = {'gateplane-access-client': client_identity()}
     if browser:
-        from gateplane_browser import __version__ as browser_version
+        from gateplane_browser import __version__ as browser_version, build_identity as browser_identity
         if browser_version != '0.1.0':
             raise ValueError('Install the pinned private browser version')
+        identities['gateplane-browser'] = browser_identity()
+    for name, identity in identities.items():
+        if (type(identity) is not dict or set(identity) != {'package','version','source_commit','manifest_sha256','package_sha256'}
+                or identity['package'] != name or identity['version'] != '0.1.0'
+                or not re.fullmatch(r'[0-9a-f]{40}', identity['source_commit'])
+                or any(not re.fullmatch(r'[0-9a-f]{64}', identity[key]) for key in ('manifest_sha256','package_sha256'))):
+            raise ValueError('Install attributable private Gateplane artifacts')
+    if len({identity['source_commit'] for identity in identities.values()}) != 1:
+        raise ValueError('Install Gateplane packages from the same reviewed source')
+    return identities
 
 
 class InstalledAccessHTTP:
@@ -43,7 +55,7 @@ class InstalledBrowser:
         from gateplane_browser import (ApplicationRegistration, BrowserProfile, ApplicationInvitationProfile,
             AuthlibBrowserProvider, HTTPBrowserContext, HTTPBrowserInvitations, RedisBrowserSessions, create_backend)
         from redis.asyncio import Redis
-        require_versions()
+        self.package_provenance = require_versions()
         self.loop = None
         self.tls = ssl.create_default_context(cafile=settings.get('ca_file'))
         profile = dict(settings['profile'])

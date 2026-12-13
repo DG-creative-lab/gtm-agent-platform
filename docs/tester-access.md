@@ -17,9 +17,9 @@ operator attestation, population coverage, maturity, immutable evidence and rece
 ## Contract and ownership
 
 The consumer is pinned to Gateplane commit
-`469e87bcf9c3bd2d05a026a94ce1f40b1719762e`. Its
-[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/upstream-access.md)
-and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/access-decisions.md)
+`ff4d0d8c419f0f8cde212823581584f0bad39209`. Its
+[upstream context contract](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/upstream-access.md)
+and [human decision contract](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/access-decisions.md)
 support explicit local/development/test activation. Gateplane #77/#78/#79/#81/#84,
 the hosted issuer/owner decision and hosted consumer acceptance remain release gates.
 The private client wheel is not ready in that reviewed source. This bounded
@@ -384,7 +384,7 @@ its effect. Checks of workspace access preserve unsaved form state.
 
 ### Upstream and release boundary
 
-The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/469e87bcf9c3bd2d05a026a94ce1f40b1719762e/docs/architecture/browser-sessions.md)
+The reviewed [Gateplane browser-session reference](https://github.com/DG-creative-lab/agentic-auth/blob/ff4d0d8c419f0f8cde212823581584f0bad39209/docs/architecture/browser-sessions.md)
 remains local/test only. Its public `/session` DTO exposes identity and CSRF,
 not actual human proof for product commands. At this pin `create_backend` supplies a supported asynchronous, server-only
 `resolve(cookie_header, csrf)` / `check(original_proof)` contract. Private candidate wheels and an explicit optional consumer adapter are described
@@ -509,7 +509,8 @@ Redis requires TLS except for a disposable loopback service. The browser package
 requires explicit APP_ENV and retains startup/request-time production denial.
 There is no issuer selection, migration, provisioning, role creation, credential
 refresh or local-operator fallback. `--check` validates configuration, installed
-package versions and the existing native binding; it does not attest current human
+package versions/provenance, the TLS certificate/key pair, pinned Uvicorn runtime
+and the existing native binding; it does not attest current human
 permission or session-store/network availability. Actual serving requires BFF
 lifespan readiness and an authoritative shared session store.
 
@@ -541,6 +542,11 @@ Only the parent fixture uses source checkouts for disposable issuer/authority
 provisioning. The consumer launches with `-I` from an empty directory, no
 `PYTHONPATH` or `PYTHONHOME`, public wheel imports and HTTPS to the authoritative
 service. Its configuration check binds the embedded product source commit and
+reports both Gateplane package commits plus manifest/package fingerprints. The
+runner requires both to equal its reviewed Gateplane pin; equal version numbers
+cannot substitute for this provenance. Mixed or unattributable wheels fail startup.
+The configuration check also loads the TLS certificate/key pair and verifies the
+pinned Uvicorn dependency without opening a listener. It
 rejects native Gateplane/API/ORM imports. The driver terminates and starts a new
 consumer process before reopening the exact native data through the browser.
 The remaining login, lost reply, revocation, logout and canceled callback checks

@@ -5,13 +5,14 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
 from threading import Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from acquisition.application import AccessUnavailable, AccessDenied, InvalidCredential
-from acquisition.adapters.installed_browser import InstalledBrowser
+from acquisition.adapters.installed_browser import InstalledBrowser, require_versions
 from acquisition.tester_configuration import load_configuration
 
 
@@ -69,10 +70,70 @@ class ConfigurationTests(unittest.TestCase):
             path.write_text(raw)
             with self.assertRaises(ValueError):load_configuration(path)
 
+    def valid_tls(self):
+        subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256',
+            '-nodes','-keyout',str(self.root/'tls.key'),'-out',str(self.root/'tls.crt'),
+            '-days','1','-subj','/CN=localhost'],check=True,capture_output=True)
+
+    def check_launcher(self):
+        from acquisition.entrypoints.tester_browser import main
+        self.load()
+        with patch('sys.argv',['acquisition-tester','--config',str(self.root/'operator.json'),'--check']), \
+                patch('acquisition.bootstrap.build_installed_tester_browser',return_value=SimpleNamespace(
+                    identity_app=SimpleNamespace(package_provenance={}))), \
+                patch('acquisition.tester_server.installed_identity',return_value={'source_commit':'reviewed'}):
+            main()
+
+    def test_check_rejects_invalid_tls_before_reporting_success(self):
+        with self.assertRaises(SystemExit) as error:self.check_launcher()
+        self.assertEqual(error.exception.code,2)
+
+    def test_check_rejects_missing_server_dependency_separately_from_tls(self):
+        self.valid_tls()
+        with patch.dict('sys.modules',{'uvicorn':None}), self.assertRaises(SystemExit) as error:
+            self.check_launcher()
+        self.assertEqual(error.exception.code,2)
+
+    def test_listener_preflight_loads_pair_and_pinned_server_without_network(self):
+        from acquisition.tester_server import validate_listener
+        self.valid_tls()
+        module=SimpleNamespace(__version__='0.37.0',run=lambda *a,**k:None)
+        with patch.dict('sys.modules',{'uvicorn':module}):
+            validate_listener(self.payload['listen'])
+            module.__version__='0.36.0'
+            with self.assertRaises(ValueError):validate_listener(self.payload['listen'])
+
 
 class BrowserInvalid(Exception):pass
 class BrowserDenied(Exception):pass
 class BrowserUnavailable(Exception):pass
+
+
+class PackageProvenanceTests(unittest.TestCase):
+    def identities(self, client='a'*40, browser='a'*40):
+        def identity(name, commit):
+            return {'package':name,'version':'0.1.0','source_commit':commit,
+                'manifest_sha256':'b'*64,'package_sha256':'c'*64}
+        return {name:SimpleNamespace(__version__='0.1.0',build_identity=lambda n=name,c=commit:identity(n,c))
+            for name,commit in (('gateplane-access-client',client),('gateplane-browser',browser))}
+
+    def test_same_version_reports_distinct_committed_builds(self):
+        reports=[]
+        for commit in ('a'*40,'d'*40):
+            packages=self.identities(client=commit,browser=commit)
+            with patch.dict('sys.modules',{'gateplane_client':packages['gateplane-access-client'],
+                    'gateplane_browser':packages['gateplane-browser']}):
+                reports.append(require_versions())
+        self.assertNotEqual(reports[0],reports[1])
+        self.assertEqual({p['source_commit'] for p in reports[1].values()},{'d'*40})
+
+    def test_missing_or_mixed_build_provenance_is_rejected(self):
+        packages=self.identities(browser='d'*40)
+        with patch.dict('sys.modules',{'gateplane_client':packages['gateplane-access-client'],
+                'gateplane_browser':packages['gateplane-browser']}):
+            with self.assertRaises(ValueError):require_versions()
+            del packages['gateplane-access-client'].build_identity
+            with self.assertRaises(ImportError):require_versions()
 
 
 @contextmanager
