@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -26,6 +27,23 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / 'src'))
 from acquisition.adapters.installed_browser import GATEPLANE_COMMIT
+
+
+def source_identity(root, expected_commit):
+    """Freeze a clean checkout at an independently selected immutable revision."""
+    if type(expected_commit) is not str or not re.fullmatch(r'[0-9a-f]{40}', expected_commit):
+        raise ValueError('Select an exact source commit, not a moving branch or tag')
+    try:
+        def git(*args):
+            return subprocess.check_output(['git',*args],cwd=root,text=True,stderr=subprocess.PIPE).strip()
+        actual=git('rev-parse','HEAD')
+        dirty=git('status','--porcelain')
+        tree=git('rev-parse','HEAD^{tree}')
+    except (OSError,subprocess.CalledProcessError):
+        raise ValueError('Use an available committed source checkout') from None
+    if actual != expected_commit or dirty:
+        raise ValueError('Source must be clean at the exact selected commit')
+    return {'source_commit':actual,'source_tree':tree}
 
 
 async def prove(gateplane, output, temp):
@@ -142,7 +160,6 @@ async def prove(gateplane, output, temp):
                 'issuer':'synthetic signed RSA/JWKS/introspection fixture; not live OIDC',
                 'excluded':['hosted activation','live model','sending','BFF login','managed Turso','full Gateplane acceptance']}
             output.write_text(json.dumps(result,indent=2)+'\n')
-            print('Gateplane consumer conformance passed; redacted report: '+str(output))
         finally:
             await asyncio.to_thread(server.shutdown)
             server.server_close();thread.join()
@@ -152,7 +169,8 @@ async def prove(gateplane, output, temp):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--gateplane-root',type=Path,required=True)
-    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--output',type=Path,required=True,help='New evidence path; an existing report is never overwritten')
+    parser.add_argument('--gateplane-runtime-commit',default=GATEPLANE_COMMIT,help='Exact authority-service revision under test; defaults to the reviewed package pin and never changes installed package requirements')
     parser.add_argument('--installed-python',type=Path,help='Clean Python 3.14 environment with the reviewed private wheels; requires --browser')
     parser.add_argument('--browser',action='store_true',help='Actual Chromium, HTTPS issuer and BFF/native intake proof; requires Docker, Node and built frontend')
     parser.add_argument('--postgres-bin',type=Path,help='Directory containing a matching postgres, initdb and pg_ctl')
@@ -162,8 +180,10 @@ def main():
     installed_python=args.installed_python.absolute() if args.installed_python else None
     gateplane=args.gateplane_root.resolve()
     output=args.output.resolve()
-    assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=gateplane,text=True).strip()==GATEPLANE_COMMIT,'Pinned Gateplane source required'
-    assert not subprocess.check_output(['git','status','--porcelain'],cwd=gateplane,text=True).strip(),'Clean Gateplane source required'
+    if output.exists(): parser.error('Choose a new report path; preserve previous evidence')
+    runtime=source_identity(gateplane,args.gateplane_runtime_commit)
+    product_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+    product=source_identity(ROOT,product_commit)
     os.environ.update(APP_ENV='test',AWS_SECRETS_MANAGER_ENABLED='false')
     if args.browser and not installed_python:
         subprocess.run(['pnpm','--dir','frontend','run','build'],cwd=ROOT,check=True,
@@ -172,20 +192,33 @@ def main():
     initdb=str(args.postgres_bin/'initdb') if args.postgres_bin else shutil.which('initdb')
     assert pg_ctl and initdb,'Disposable PostgreSQL tools required'
     with tempfile.TemporaryDirectory(prefix='gtm-access-conformance-') as folder:
-        temp=Path(folder);data=temp/'postgres'
+        temp=Path(folder);data=temp/'postgres';staged=temp/'proof.json'
         with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         subprocess.run([initdb,'-D',str(data),'--auth=trust','--username=gtm_test'],check=True,capture_output=True)
-        subprocess.run([pg_ctl,'-D',str(data),'-l',str(temp/'postgres.log'),'-o',f'-h 127.0.0.1 -p {port} -F','-w','start'],check=True,capture_output=True)
+        original_directory=Path.cwd()
         try:
+            subprocess.run([pg_ctl,'-D',str(data),'-l',str(temp/'postgres.log'),'-o',f'-h 127.0.0.1 -p {port} -F','-w','start'],check=True,capture_output=True)
             os.environ['TEST_DATABASE_URL']=f'postgresql+asyncpg://gtm_test@127.0.0.1:{port}/postgres'
             os.chdir(gateplane)
             if args.browser:
                 from gateplane_browser_consumer import prove_browser
-                asyncio.run(prove_browser(gateplane, output, temp, GATEPLANE_COMMIT, installed_python=installed_python))
+                asyncio.run(prove_browser(gateplane, staged, temp, GATEPLANE_COMMIT, installed_python=installed_python))
             else:
-                asyncio.run(prove(gateplane,output,temp))
+                asyncio.run(prove(gateplane,staged,temp))
+            result=json.loads(staged.read_text())
+            if result['product_commit'] != product_commit or result['gateplane_commit'] != GATEPLANE_COMMIT:
+                raise ValueError('Proof source identity changed')
         finally:
+            os.chdir(original_directory)
             subprocess.run([pg_ctl,'-D',str(data),'-m','immediate','-w','stop'],check=True,capture_output=True)
+    if source_identity(gateplane,args.gateplane_runtime_commit) != runtime or source_identity(ROOT,product_commit) != product:
+        raise ValueError('Source changed during the conformance run')
+    result.update(gateplane_runtime_commit=runtime['source_commit'],
+        gateplane_runtime_tree=runtime['source_tree'],gateplane_package_commit=GATEPLANE_COMMIT)
+    with output.open('x') as report:
+        report.write(json.dumps(result,indent=2)+'\n')
+    mode='Installed real-browser' if installed_python else 'Source real-browser' if args.browser else 'Synthetic-protocol'
+    print(mode+' Gateplane consumer proof passed; redacted report: '+str(output))
 
 
 if __name__=='__main__':main()

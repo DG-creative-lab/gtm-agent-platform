@@ -14,6 +14,9 @@ and a freshly built frontend. Installation grants no native role or human access
 | Startup cannot invent deployment authority | Strict operator JSON requires matching explicit local/test environment, existing native store, immutable binding, HTTPS origin and loopback TLS listener; invalid, duplicate, oversized and inline-secret configurations reject |
 | A synchronous proof call cannot deadlock its owner loop | Bridge tests reject owner-loop/not-started/closed calls without dispatch and map failed worker calls to denied/unavailable |
 | Installed browser use stays source-free | The real-issuer runner starts an isolated installed Python from an empty directory, checks the embedded source commit and absence of native Gateplane imports, then exercises the public proof and decision boundaries |
+| Installed packages match the reviewed dependency | Standalone startup and conformance reject other package commits, even when both packages share version 0.1.0; manifests verify installed Python bytes |
+| Preflight independently validates TLS | The invalid-certificate regression supplies a valid pinned server dependency; missing dependencies are covered separately |
+| Release evidence identifies the actual runtime | The proof runner requires a clean exact server commit, retains the fixed package pin separately, stages evidence until cleanup succeeds, rechecks both sources and rejects stale report paths; Git-backed tests fence even a tree-identical HEAD change during the proof |
 | Process recovery retains exact ownership | Installed mode stops and relaunches the consumer, reopens the same Redis/SQLite scope through Chromium, and retains the same two native revisions and original receipts |
 
 The canonical commands and exclusions live in [tester access](tester-access.md#installed-localtest-startup).

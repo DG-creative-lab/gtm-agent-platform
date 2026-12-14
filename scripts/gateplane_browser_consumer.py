@@ -646,10 +646,6 @@ async def prove_browser(
                     )
                     + "\n"
                 )
-                print(
-                    "Real-browser Gateplane consumer proof passed; redacted report: "
-                    + str(output)
-                )
                 if server is not None:
                     server.should_exit = True
                     await task
