@@ -43,7 +43,8 @@ class TesterWorkspaceTests(unittest.TestCase):
 
     def test_session_never_returns_human_service_or_provider_proof(self):
         value = json.dumps(self.session)
-        self.assertEqual(set(self.session), {'scope_id','store_id','actor','csrf_token'})
+        self.assertEqual(set(self.session), {'scope_id','store_id','actor','csrf_token','preparation_enabled'})
+        self.assertIs(self.session['preparation_enabled'],True)
         self.assertNotIn('human-a', value)
         self.assertNotIn('service-a', value)
         self.assertNotIn('credential', value)
@@ -218,6 +219,72 @@ class RemoteBrowserWorkspaceTests(unittest.TestCase):
             'operation':'companies.save', 'arguments':{'payload':{'request_id':'browser-save','id':None,
                 'expected_revision':0,'draft':{'company_name':'Remote synthetic company'}}},
             'expected_scope':self.session['scope_id']}))
+
+    def installed(self,binding=None,storage=None):
+        from dataclasses import asdict
+        import shutil
+        from types import SimpleNamespace
+        from acquisition import bootstrap
+        from acquisition.adapters.gateplane import GateplaneHTTP
+        binding=binding or self.bindings['a']
+        assets=Path(self.temp.name)/'candidate/_assets/frontend'
+        shutil.copytree(self.static,assets,dirs_exist_ok=True)
+        browser=SimpleNamespace(profile=SimpleNamespace(application=SimpleNamespace(
+            id=binding.application_id,issuer=binding.issuer),origin='https://localhost:18768'),
+            credential=lambda:'service-a',tls=None,resolve=self.sessions.resolve,check=self.sessions.check)
+        settings={'schema_version':2,'environment':'test','binding':asdict(binding),
+            'storage':storage or {'kind':'libsql-hrana-v3','url':self.settings['url']},
+            'gateplane_origin':'https://gateplane.example.test','listen':{'port':18768}}
+        http=GateplaneHTTP(self.peer.endpoint,browser.credential,environment='test')
+        with self.transport(),patch.object(bootstrap,'__file__',str(assets.parents[1]/'bootstrap.py')), \
+                patch('acquisition.adapters.installed_browser.InstalledBrowser',return_value=browser), \
+                patch('acquisition.adapters.installed_browser.InstalledAccessHTTP',return_value=http):
+            return bootstrap.build_installed_tester_browser(settings,{'database_token':self.settings['token']})
+
+    def test_installed_remote_profile_recovers_original_intake_without_enabling_preparation(self):
+        self.app=self.installed()
+        status,self.session=asyncio.run(request(self.app))
+        self.assertEqual(status,200)
+        self.assertIs(self.session['preparation_enabled'],False)
+        status,first=self.command()
+        self.assertEqual(status,200,first)
+        self.app=self.installed()
+        status,replay=self.command()
+        self.assertEqual(status,200,replay)
+        self.assertTrue(replay['replayed'])
+        self.assertEqual(replay['snapshot'],first['snapshot'])
+        for operation in ('contexts.preview','emails.prepare','emails.export','outcomes.list'):
+            status,_=asyncio.run(request(self.app,'/api/tester/commands',csrf='csrf-a',body={
+                'operation':operation,'arguments':{},'expected_scope':self.session['scope_id']}))
+            self.assertEqual(status,403)
+        records=self.sessions.records();records['a']['credential']='human-b'
+        self.proof_file.write_text(json.dumps(records))
+        self.assertIn(self.command()[0],(401,403,409))
+        with self.database.connect() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM intake_requests').fetchone()[0],1)
+            self.assertEqual(db.execute('SELECT count(*) FROM intake_company_revisions').fetchone()[0],1)
+            self.assertEqual(db.execute('SELECT count(*) FROM model_calls').fetchone()[0],0)
+            self.assertEqual(db.execute('SELECT count(*) FROM review_commands').fetchone()[0],0)
+
+    def test_installed_remote_startup_does_not_migrate_provision_or_fall_back_locally(self):
+        from dataclasses import replace
+        from acquisition.adapters.turso import RemoteUnavailable
+        observed=[]
+        self.wire.before_execute=lambda connection,sql:observed.append(sql)
+        with patch('acquisition.adapters.sqlite.database.Database.existing',side_effect=AssertionError('Local fallback')):
+            self.installed()
+            before=len(observed)
+            with self.assertRaises(ValueError):self.installed(storage={'kind':'sqlite','url':self.settings['url']})
+            self.assertEqual(len(observed),before)
+            with self.assertRaises(ValueError):self.installed(replace(self.bindings['a'],store_id='foreign-store'))
+            with patch('acquisition.adapters.turso.transport.Http.__call__',side_effect=RemoteUnavailable('Authored outage')):
+                with self.assertRaises(RemoteUnavailable):self.installed()
+        self.wire.before_execute=None
+        self.assertTrue(observed)
+        self.assertTrue(all(sql.lstrip().upper().startswith(('SELECT','PRAGMA')) for sql in observed),observed)
+        with self.database.connect() as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],29)
+            self.assertEqual(db.execute('SELECT count(*) FROM intake_requests').fetchone()[0],0)
 
     def test_session_deadline_reaches_remote_sql_commit_guard_after_staging(self):
         self.proof_file.write_text(json.dumps({'a':{'credential':'human-a','csrf':'csrf-a',

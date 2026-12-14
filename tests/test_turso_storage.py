@@ -3,96 +3,21 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 import math
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sqlite3
 import tempfile
 import threading
 import time
 import unittest
-from uuid import uuid4
 
 from acquisition.adapters.turso import TursoDatabase, TursoAdmissions, CommitUncertain
-from acquisition.adapters.turso.transport import Http, RemoteUnavailable, decode, encode
+from acquisition.adapters.turso.transport import RemoteUnavailable, decode
 from acquisition.bootstrap import build, build_admissions
 from acquisition.contracts import Conflict
 from scripts.hosting_probe import FIXTURE_MESSAGE, NOW
 
 
-class Wire:
-    def __init__(self, path):
-        self.path, self.sessions = path, {}
-        self.round_float_bindings = False
-        self.before_execute = None
-        owner = self
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):pass
-            def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                baton = body.get('baton')
-                if baton is None:
-                    baton = uuid4().hex
-                    db = sqlite3.connect(owner.path, isolation_level=None, check_same_thread=False, timeout=0)
-                    db.row_factory = sqlite3.Row
-                    owner.sessions[baton] = db
-                db = owner.sessions[baton]
-                results = []
-                def execute(stmt):
-                    if owner.before_execute:
-                        owner.before_execute(db, stmt['sql'])
-                    def binding(value):
-                        decoded=decode(value)
-                        # Reproduce the measured one-ULP loss in remote JSON
-                        # float bindings, independently of the adapter encoder.
-                        if owner.round_float_bindings and value['type']=='float':
-                            return math.nextafter(decoded,-math.inf)
-                        return decoded
-                    args = ({(v['name'][1:] if v['name'].startswith((':','@','$','?')) else v['name']):binding(v['value']) for v in stmt['named_args']}
-                            if 'named_args' in stmt else [binding(v) for v in stmt.get('args', [])])
-                    try:
-                        cursor = db.execute(stmt['sql'], args)
-                        return {'type':'ok','response':{'result':{
-                            'cols':[{'name':c[0]} for c in cursor.description or []],
-                            'rows':[[encode(v) for v in row] for row in cursor.fetchall()],
-                            'affected_row_count':cursor.rowcount,'last_insert_rowid':str(cursor.lastrowid) if cursor.lastrowid is not None else None}}}
-                    except sqlite3.Error as error:
-                        return {'type':'error','error':{'code':error.sqlite_errorname}}
-                for request in body['requests']:
-                    if request['type'] == 'close':
-                        db.close();del owner.sessions[baton];baton = None
-                        results.append({'type':'ok','response':{'type':'close'}});continue
-                    steps, errors = [], []
-                    def condition(c):
-                        if c['type']=='is_autocommit':return not db.in_transaction
-                        if c['type']=='not':return not condition(c['cond'])
-                        if c['type']=='and':return all(condition(v) for v in c['conds'])
-                        if c['type']=='ok':return steps[c['step']] is not None
-                        raise AssertionError('Unexpected condition')
-                    for step in request['batch']['steps']:
-                        if step.get('condition') and not condition(step['condition']):
-                            steps.append(None);errors.append(None);continue
-                        result = execute(step['stmt'])
-                        steps.append(result['response']['result'] if result['type']=='ok' else None)
-                        errors.append(result['error'] if result['type']=='error' else None)
-                    results.append({'type':'ok','response':{'type':'batch',
-                        'result':{'step_results':steps,'step_errors':errors}}})
-                payload = json.dumps({'baton':baton,'results':results}).encode()
-                self.send_response(200);self.send_header('Content-Length',str(len(payload)));self.end_headers()
-                self.wfile.write(payload)
-        self.server = ThreadingHTTPServer(('127.0.0.1',0), Handler)
-        self.thread = threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
-
-    def database(self, initialize=False):
-        http = Http('https://example.turso.io', 'test-only')
-        http.url = 'http://127.0.0.1:%s/v2/pipeline' % self.server.server_port
-        db = TursoDatabase.__new__(TursoDatabase)
-        db.send, db.lock_seconds = http, 5
-        if initialize:db._initialize(False, lambda:NOW, False)
-        return db
-
-    def close(self):
-        self.server.shutdown();self.thread.join();self.server.server_close()
-        for db in self.sessions.values():db.close()
+from turso_wire import Wire
 
 
 class RemoteStorageTests(unittest.TestCase):
@@ -100,7 +25,7 @@ class RemoteStorageTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name)/'remote.sqlite'
         self.wire = Wire(self.path)
-        self.database = self.wire.database(True)
+        self.database = self.wire.database(True,clock=lambda:NOW)
     def tearDown(self):self.wire.close();self.temp.cleanup()
 
     def test_guarded_commit_checks_sql_deadline_and_cannot_use_alternate_final_sql(self):
@@ -242,7 +167,7 @@ class RemoteStorageTests(unittest.TestCase):
         self.assertEqual(app.company('intake',first['id'])['revision'],2)
         other = Wire(Path(self.temp.name)/'intake-migration.sqlite')
         try:
-            db = other.database(True)
+            db = other.database(True,clock=lambda:NOW)
             with db.transaction() as connection:
                 for table in ('youtube_revocations','youtube_approvals','youtube_results','youtube_interactions',
                               'youtube_preparations','youtube_requests','youtube_revisions'):
@@ -375,7 +300,7 @@ class RemoteStorageTests(unittest.TestCase):
                 db.execute('DROP TABLE '+table)
             original_contexts=[tuple(r) for r in db.execute('SELECT * FROM preparation_contexts ORDER BY revision')]
             db.execute('PRAGMA user_version=26')
-        with patch('acquisition.bootstrap.build_database',return_value=self.wire.database(True)):
+        with patch('acquisition.bootstrap.build_database',return_value=self.wire.database(True,clock=lambda:NOW)):
             upgraded = build(None,clock=lambda:NOW,gateway=model,model_config=ModelConfig('test/model',max_calls=2,force_tool_choice=True))
         self.assertEqual(upgraded.intake_planning.request('intake','writer','plan',brief['id'],1),run)
         self.assertEqual(upgraded.intake_planning.view('intake','plan'),view)
@@ -487,7 +412,7 @@ class RemoteStorageTests(unittest.TestCase):
 
     def test_unregistered_remote_schema_is_rejected(self):
         with self.database.transaction() as db:db.execute('DROP TABLE acquisition_schema')
-        with self.assertRaisesRegex(ValueError,'reviewed import'):self.wire.database(True)
+        with self.assertRaisesRegex(ValueError,'reviewed import'):self.wire.database(True,clock=lambda:NOW)
 
     def test_interrupted_fresh_migration_rolls_back_journal_and_restarts(self):
         other = Wire(Path(self.temp.name)/'migration.sqlite')
@@ -503,7 +428,7 @@ class RemoteStorageTests(unittest.TestCase):
             with self.assertRaises(RemoteUnavailable):db._initialize(False,lambda:NOW,False)
             with closing(sqlite3.connect(other.path)) as raw:
                 self.assertEqual(raw.execute("select name from sqlite_master where name not like 'sqlite_%'").fetchall(),[])
-            other.database(True)
+            other.database(True,clock=lambda:NOW)
             with closing(sqlite3.connect(other.path)) as raw:
                 self.assertEqual(raw.execute('select version from acquisition_schema').fetchone()[0],29)
         finally:other.close()
@@ -512,7 +437,7 @@ class RemoteStorageTests(unittest.TestCase):
         other = Wire(Path(self.temp.name)/'initializers.sqlite')
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
-                list(pool.map(lambda _:other.database(True),range(2)))
+                list(pool.map(lambda _:other.database(True,clock=lambda:NOW),range(2)))
             with closing(sqlite3.connect(other.path)) as raw:
                 self.assertEqual(raw.execute('select version from acquisition_schema').fetchall(),[(29,)])
                 self.assertEqual(raw.execute('select count(*) from application_store_identity').fetchone()[0],1)

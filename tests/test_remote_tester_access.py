@@ -22,7 +22,8 @@ from acquisition.adapters.turso import RemoteUnavailable
 from acquisition.bootstrap import build_tester_access, provision_tester_access
 from acquisition.contracts import Conflict
 from test_tester_access import Peer, asgi_request, stamp
-from test_turso_storage import Wire
+from turso_wire import Wire
+from scripts.hosting_probe import NOW
 
 
 class RemoteTesterAccessTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class RemoteTesterAccessTests(unittest.TestCase):
         self.path = Path(self.temp.name) / 'remote.sqlite'
         self.wire = Wire(self.path)
         self.addCleanup(self.wire.close)
-        self.database = self.wire.database(True)
+        self.database = self.wire.database(True,clock=lambda:NOW)
         self.peer = Peer()
         self.addCleanup(self.peer.close)
         self.settings = {'url': 'https://example.turso.io', 'token': 'test-only'}

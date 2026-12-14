@@ -493,7 +493,7 @@ manifest and external wheel-hash manifest bind the inputs. The source checkout's
 configuration paths remain available for existing development; installed startup
 uses package-owned configuration and tester assets.
 
-The operator configuration is strict JSON with `schema_version: 1`, matching
+The version-1 operator configuration is strict JSON with `schema_version: 1`, matching
 explicit `environment` / `APP_ENV` (`local`, `development` or `test`), `binding`,
 an existing absolute `database` path, HTTPS `gateplane_origin`, `profile`,
 `control_client_id`, `secrets`, `listen`, and optional absolute `ca_file`.
@@ -503,6 +503,28 @@ issuer must match the immutable native binding. Its origin is exactly
 `https://localhost:PORT`; the listener accepts only `127.0.0.1` and explicit
 existing certificate/key paths. Proxy headers and access logging are disabled.
 
+Version 2 selects the explicit remote intake profile. Replace `database` with
+`storage: {"kind": "libsql-hrana-v3", "url": "libsql://YOUR-DATABASE.turso.io"}`
+and add `database_token: "ACQUISITION_DATABASE_TOKEN"` to `secrets`. The value is an
+environment-variable name. Inline database credentials and mixed local/remote
+selectors are rejected. The existing adapter validates the supported Turso libSQL
+origin; this does not select the distinct newer Turso Database engine.
+
+Remote startup opens only an already migrated schema-29 store with its exact
+immutable organization/installation/workspace/store mapping. It performs schema
+and binding reads without migration, provisioning, local fallback or native role
+creation. Store outages and mismatches fail startup. The remote profile installs
+only company/brief list, get and save. Preparation, inference, review, exports and
+recorded outcomes retain their separate activation and authority contracts.
+The existing version-1 local preparation profile keeps its prior behavior.
+
+The session response's `preparation_enabled` boolean describes the installed
+workflow, not current permission. The paired frontend hides preparation in the
+remote intake profile and refuses a changed workflow during access rechecking
+without discarding original requests. Every command still obtains current session
+and operation authority on the server. Serve the frontend and API from the same
+reviewed package; mixed-version bundles are not an accepted deployment profile.
+
 `secrets` maps `human_client_secret`, `control_client_secret`, `redis_url` and
 `redis_encryption_key` to uppercase environment-variable names, not secret values.
 Redis requires TLS except for a disposable loopback service. The browser package
@@ -511,8 +533,10 @@ There is no issuer selection, migration, provisioning, role creation, credential
 refresh or local-operator fallback. `--check` validates configuration, installed
 package versions/provenance against the exact reviewed Gateplane commit, the TLS
 certificate/key pair, pinned Uvicorn runtime
-and the existing native binding; it does not attest current human
-permission or session-store/network availability. Actual serving requires BFF
+and the existing native binding. Remote checks contact the native store and
+report `network_availability: native_store_checked`; local checks retain
+`not_checked`. Neither checks current human permission or issuer, Gateplane and
+session-service health. Actual serving requires BFF
 lifespan readiness and an authoritative shared session store.
 
 The optional installed bridge owns no session registry. It calls only the public
@@ -573,3 +597,16 @@ The remaining login, lost reply, revocation, logout and canceled callback checks
 are shared with source mode. `scripts/check_tester_installation.py --wheel FILE
 --output FILE` separately checks the default native wheel in a fresh environment
 without the optional browser packages; CI retains that report.
+
+
+Add `--remote-intake-fixture` to the installed `--browser` command to join actual
+HTTPS Keycloak/Chromium/Gateplane/Redis with the remote intake profile. The parent
+owns the shared `tests/turso_wire.py` authored Hrana peer backed by real SQLite.
+The isolated installed child uses the canonical launcher with a proof-only wrapper
+that redirects its validated database transport to that peer. No product URL
+allowlist or production activation guard is relaxed. Durable row counts are read
+independently from the fixture's SQLite file. Reports record the fixture source
+hash and `managed_storage_verified: false`. This establishes joined protocol,
+scope, recovery and process-restart evidence; actual provider TLS/authentication,
+clock/topology, managed outages, concurrency limits and restore acceptance still
+require the selected managed provider and operating owner.

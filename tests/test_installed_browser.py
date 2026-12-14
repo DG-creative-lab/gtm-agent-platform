@@ -71,6 +71,42 @@ class ConfigurationTests(unittest.TestCase):
             path.write_text(raw)
             with self.assertRaises(ValueError):load_configuration(path)
 
+    def remote_profile(self):
+        self.payload['schema_version']=2
+        del self.payload['database']
+        self.payload['storage']={'kind':'libsql-hrana-v3','url':'https://example.turso.io'}
+        self.payload['secrets']['database_token']='TEST_DATABASE_TOKEN'
+        os.environ['TEST_DATABASE_TOKEN']='authored-database-secret'
+
+    def test_remote_intake_configuration_keeps_database_credentials_server_side(self):
+        self.remote_profile()
+        settings,secrets=self.load()
+        self.assertNotIn('database',settings)
+        self.assertEqual(settings['storage'],{'kind':'libsql-hrana-v3','url':'https://example.turso.io'})
+        self.assertEqual(secrets['database_token'],'authored-database-secret')
+        self.assertNotIn('authored-database-secret',json.dumps(settings))
+        del os.environ['TEST_DATABASE_TOKEN']
+        with self.assertRaises(ValueError):self.load()
+
+    def test_storage_profiles_reject_ambiguity_inline_secrets_and_unsupported_activation(self):
+        self.payload['storage']={'kind':'libsql-hrana-v3','url':'https://example.turso.io'}
+        with self.assertRaises(ValueError):self.load()
+        del self.payload['storage']
+        self.remote_profile()
+        original=json.loads(json.dumps(self.payload))
+        for change in ({'database':str(self.root/'native.sqlite')},{'environment':'production'},
+                {'storage':{'kind':'sqlite','url':'https://example.turso.io'}},
+                {'storage':{'kind':'libsql-hrana-v3','url':'http://example.turso.io'}},
+                {'storage':{'kind':'libsql-hrana-v3','url':'https://example.turso.io:0'}},
+                {'storage':{'kind':'libsql-hrana-v3','url':'https://user:secret@example.turso.io'}},
+                {'storage':{'kind':'libsql-hrana-v3','url':'https://example.turso.io/path'}}):
+            with self.subTest(change=change):
+                self.payload={**original,**change}
+                with self.assertRaises(ValueError):self.load()
+        self.payload=original
+        self.payload['secrets']['database_token']='inline database secret'
+        with self.assertRaises(ValueError):self.load()
+
     def valid_tls(self):
         subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256',
             '-nodes','-keyout',str(self.root/'tls.key'),'-out',str(self.root/'tls.crt'),

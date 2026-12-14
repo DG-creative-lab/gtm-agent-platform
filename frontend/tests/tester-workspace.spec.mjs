@@ -835,3 +835,45 @@ for (const status of [503, 204]) {
     });
   });
 }
+
+test("intake-only workflow hides preparation and preserves edits across profile refusal", async ({
+  page,
+  context,
+}) => {
+  await isolated(async (url, root) => {
+    let preparation = false;
+    await page.route("**/api/tester/session", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), preparation_enabled: preparation },
+      });
+    });
+    await cookie(context, url);
+    await page.goto(url);
+    await expect(
+      page.getByRole("heading", {
+        name: "Company and brief workspace",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await page
+      .getByLabel("Company name", { exact: true })
+      .fill("Keep these company edits");
+    await expect(
+      page.getByRole("button", { name: "Save reviewed preparation context" }),
+    ).toHaveCount(0);
+    const before = counts(root);
+    preparation = true;
+    await page.getByRole("button", { name: "Check workspace access" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "available workspace workflow changed",
+    );
+    preparation = false;
+    await page.getByRole("button", { name: "Check workspace access" }).click();
+    await expect(page.getByLabel("Company name", { exact: true })).toHaveValue(
+      "Keep these company edits",
+    );
+    expect(counts(root)).toEqual(before);
+  });
+});

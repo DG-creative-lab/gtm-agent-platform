@@ -149,9 +149,11 @@ function Field({
 export default function IntakeWorkspace({
   active,
   operatorModel,
+  preparationEnabled = true,
 }: {
   active: boolean;
   operatorModel: OperatorModel | null;
+  preparationEnabled?: boolean;
 }) {
   const [companies, setCompanies] = useState<IntakeSnapshot<CompanyInput>[]>(
     [],
@@ -1015,25 +1017,27 @@ export default function IntakeWorkspace({
             onNotice={setNotice}
           />
         )}
-        <PreparationContext
-          brief={briefBase}
-          storeId={storeId}
-          active={active}
-          operatorModel={operatorModel}
-          sourceVersion={`${companyBase?.id ?? ""}:${companyBase?.revision ?? ""}`}
-          disabled={
-            busy ||
-            !!pending ||
-            !!storageError ||
-            !loaded ||
-            companyDirty ||
-            briefDirty ||
-            planningLocked
-          }
-          onLock={setContextLocked}
-          onError={setError}
-          onNotice={setNotice}
-        />
+        {preparationEnabled && (
+          <PreparationContext
+            brief={briefBase}
+            storeId={storeId}
+            active={active}
+            operatorModel={operatorModel}
+            sourceVersion={`${companyBase?.id ?? ""}:${companyBase?.revision ?? ""}`}
+            disabled={
+              busy ||
+              !!pending ||
+              !!storageError ||
+              !loaded ||
+              companyDirty ||
+              briefDirty ||
+              planningLocked
+            }
+            onLock={setContextLocked}
+            onError={setError}
+            onNotice={setNotice}
+          />
+        )}
       </section>
     </FieldFeedback.Provider>
   );
