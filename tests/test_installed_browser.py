@@ -1,6 +1,7 @@
 """Operator configuration and async-worker boundary, without optional packages."""
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -104,6 +105,90 @@ class ConfigurationTests(unittest.TestCase):
             validate_listener(self.payload['listen'])
             module.__version__='0.36.0'
             with self.assertRaises(ValueError):validate_listener(self.payload['listen'])
+
+
+class ConformanceSourceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory=Path(self.temp.name)
+        self.root=self.directory/'source';self.root.mkdir()
+        self.git('init','-q')
+        self.git('config','user.name','DG-creative-lab')
+        self.git('config','user.email','dessi.georgieva8@gmail.com')
+        (self.root/'authority.txt').write_text('reviewed source')
+        self.git('add','authority.txt');self.git('commit','-qm','Reviewed fixture')
+        self.pin=self.git('rev-parse','HEAD')
+
+    def git(self,*args):
+        return subprocess.check_output(['git','-c','core.hooksPath=/dev/null','-c','commit.gpgsign=false',*args],
+            cwd=self.root,text=True,stderr=subprocess.PIPE).strip()
+
+    def test_exact_revision_is_required_even_when_a_merge_has_identical_bytes(self):
+        from scripts.check_gateplane_consumer import source_identity
+        identity=source_identity(self.root,self.pin)
+        self.assertEqual(identity,{'source_commit':self.pin,'source_tree':self.git('rev-parse','HEAD^{tree}')})
+        self.git('commit','--allow-empty','-qm','Tree-identical successor')
+        successor=self.git('rev-parse','HEAD')
+        self.assertEqual(identity['source_tree'],self.git('rev-parse','HEAD^{tree}'))
+        with self.assertRaises(ValueError):source_identity(self.root,self.pin)
+        self.assertEqual(source_identity(self.root,successor)['source_commit'],successor)
+        for moving in ('HEAD','main',self.pin[:12]):
+            with self.subTest(moving=moving),self.assertRaises(ValueError):source_identity(self.root,moving)
+
+    def test_tracked_and_untracked_changes_cannot_produce_clean_source_evidence(self):
+        from scripts.check_gateplane_consumer import source_identity
+        tracked=self.root/'authority.txt';tracked.write_text('unreviewed source')
+        with self.assertRaises(ValueError):source_identity(self.root,self.pin)
+        tracked.write_text('reviewed source')
+        unexpected=self.root/'unexpected.py';unexpected.write_text('untracked source')
+        with self.assertRaises(ValueError):source_identity(self.root,self.pin)
+        unexpected.unlink()
+        self.assertEqual(source_identity(self.root,self.pin)['source_commit'],self.pin)
+
+    def test_run_fences_source_changes_and_preserves_previous_evidence(self):
+        from scripts import check_gateplane_consumer as proof
+        real_run=subprocess.run
+        fail_cleanup=False
+        def command(args,*positional,**keywords):
+            if Path(args[0]).name in {'initdb','pg_ctl'}:
+                if fail_cleanup and args[-1] == 'stop':
+                    if keywords.get('check'):raise subprocess.CalledProcessError(1,args)
+                    return subprocess.CompletedProcess(args,1)
+                return subprocess.CompletedProcess(args,0)
+            return real_run(args,*positional,**keywords)
+        socket=SimpleNamespace(bind=lambda address:None,getsockname=lambda:('127.0.0.1',15432))
+        cwd=Path.cwd()
+        with patch.object(proof,'ROOT',self.root), patch('subprocess.run',side_effect=command), \
+                patch('socket.socket') as network,patch.dict(os.environ):
+            network.return_value.__enter__.return_value=socket
+            for changed,fail_cleanup in ((False,False),(True,False),(False,True)):
+                selected=self.git('rev-parse','HEAD')
+                target=self.directory/('cleanup.json' if fail_cleanup else 'changed.json' if changed else 'passed.json')
+                async def observe(_gateplane,staged,_temporary):
+                    staged.write_text(json.dumps({'gateplane_commit':proof.GATEPLANE_COMMIT,'product_commit':selected}))
+                    self.assertFalse(target.exists())
+                    if changed:self.git('commit','--allow-empty','-qm','Changed during proof')
+                argv=['check_gateplane_consumer','--gateplane-root',str(self.root),
+                    '--gateplane-runtime-commit',selected,'--output',str(target),
+                    '--postgres-bin',str(self.directory/'fixture-only-tools')]
+                captured=io.StringIO()
+                with patch('sys.argv',argv),patch.object(proof,'prove',side_effect=observe),redirect_stdout(captured):
+                    if changed or fail_cleanup:
+                        with self.assertRaises(subprocess.CalledProcessError if fail_cleanup else ValueError):proof.main()
+                        self.assertFalse(target.exists())
+                        self.assertNotIn('proof passed',captured.getvalue())
+                    else:
+                        proof.main()
+                        report=json.loads(target.read_text())
+                        self.assertEqual(report['gateplane_runtime_commit'],selected)
+                        self.assertEqual(report['gateplane_package_commit'],GATEPLANE_COMMIT)
+                self.assertEqual(Path.cwd(),cwd)
+            previous=self.directory/'passed.json';retained=previous.read_bytes()
+            argv=['check_gateplane_consumer','--gateplane-root',str(self.root),'--output',str(previous)]
+            with patch('sys.argv',argv),self.assertRaises(SystemExit) as error:proof.main()
+            self.assertEqual(error.exception.code,2)
+            self.assertEqual(previous.read_bytes(),retained)
 
 
 class BrowserInvalid(Exception):pass

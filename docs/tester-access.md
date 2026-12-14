@@ -530,14 +530,29 @@ reviewed commits. Install them and the constrained browser dependencies into a
 fresh Python 3.14 environment. The Gateplane build exports `constraints.txt`;
 use it with `pip install --constraint constraints.txt` for the public dependency
 closure, then install the explicit wheel paths. Do not use editable installs.
-Run from the Acquisition checkout with Gateplane's test Python:
+Run from a clean committed Acquisition checkout with Gateplane's test Python.
+Choose a new output path for each run; an existing report is never overwritten.
 
 ```sh
 REDIS_PORT=26380 AUDIT_LOG_ENABLED=true python scripts/check_gateplane_consumer.py \
   --browser --installed-python /path/to/clean/venv/bin/python \
   --gateplane-root /path/to/clean/gateplane \
+  --gateplane-runtime-commit EXACT_AUTHORITY_COMMIT \
   --postgres-bin /path/to/postgresql/bin --output /tmp/acquisition-installed-proof.json
 ```
+
+The authority-service source and installed packages have separate identities.
+The optional `--gateplane-runtime-commit` selects an exact full Git commit for the
+server under test, including a main promotion/merge; it defaults to the reviewed
+package commit. The selected Gateplane checkout must match that revision and be
+clean. Proof output is staged until disposable-service cleanup finishes, then both
+source checkouts are checked again before final evidence is retained. A changed
+source, failed proof or failed cleanup leaves no new success report. The report records
+`gateplane_runtime_commit`, its tree and `gateplane_package_commit` separately.
+This flag belongs only to the disposable proof runner: it cannot change the
+installed client's exact package pin, activate a provider or establish broad
+server/client compatibility. Review the selected runtime and applicable migration
+and operating gates independently.
 
 Only the parent fixture uses source checkouts for disposable issuer/authority
 provisioning. The consumer launches with `-I` from an empty directory, no
