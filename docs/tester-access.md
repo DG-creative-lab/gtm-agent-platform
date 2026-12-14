@@ -509,7 +509,8 @@ Redis requires TLS except for a disposable loopback service. The browser package
 requires explicit APP_ENV and retains startup/request-time production denial.
 There is no issuer selection, migration, provisioning, role creation, credential
 refresh or local-operator fallback. `--check` validates configuration, installed
-package versions/provenance, the TLS certificate/key pair, pinned Uvicorn runtime
+package versions/provenance against the exact reviewed Gateplane commit, the TLS
+certificate/key pair, pinned Uvicorn runtime
 and the existing native binding; it does not attest current human
 permission or session-store/network availability. Actual serving requires BFF
 lifespan readiness and an authoritative shared session store.
@@ -543,8 +544,12 @@ provisioning. The consumer launches with `-I` from an empty directory, no
 `PYTHONPATH` or `PYTHONHOME`, public wheel imports and HTTPS to the authoritative
 service. Its configuration check binds the embedded product source commit and
 reports both Gateplane package commits plus manifest/package fingerprints. The
-runner requires both to equal its reviewed Gateplane pin; equal version numbers
-cannot substitute for this provenance. Mixed or unattributable wheels fail startup.
+runner and standalone startup require both to equal the reviewed Gateplane pin in
+`acquisition.adapters.installed_browser.GATEPLANE_COMMIT`; the runner reuses that
+single installed-contract pin. Equal version numbers cannot substitute for this
+provenance. Matching wheels from another attributable commit, mixed wheels and
+unattributable wheels fail startup. Updating the private dependency requires a
+new reviewed Acquisition build; operator configuration cannot override the pin.
 The configuration check also loads the TLS certificate/key pair and verifies the
 pinned Uvicorn dependency without opening a listener. It
 rejects native Gateplane/API/ORM imports. The driver terminates and starts a new

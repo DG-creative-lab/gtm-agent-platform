@@ -8,6 +8,9 @@ import re
 from acquisition.application import AccessWindow, InvalidCredential, AccessDenied, AccessUnavailable
 
 
+GATEPLANE_COMMIT = '6f09014fe6e5d0d085ad3b471ce1f52def86d88e'
+
+
 def require_versions(*, browser=True):
     from gateplane_client import __version__ as client_version, build_identity as client_identity
     if client_version != '0.1.0':
@@ -26,6 +29,8 @@ def require_versions(*, browser=True):
             raise ValueError('Install attributable private Gateplane artifacts')
     if len({identity['source_commit'] for identity in identities.values()}) != 1:
         raise ValueError('Install Gateplane packages from the same reviewed source')
+    if any(identity['source_commit'] != GATEPLANE_COMMIT for identity in identities.values()):
+        raise ValueError('Install Gateplane artifacts from the pinned reviewed source')
     return identities
 
 

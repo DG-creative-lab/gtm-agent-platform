@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from acquisition.application import AccessUnavailable, AccessDenied, InvalidCredential
-from acquisition.adapters.installed_browser import InstalledBrowser, require_versions
+from acquisition.adapters.installed_browser import GATEPLANE_COMMIT, InstalledBrowser, require_versions
 from acquisition.tester_configuration import load_configuration
 
 
@@ -85,7 +85,9 @@ class ConfigurationTests(unittest.TestCase):
             main()
 
     def test_check_rejects_invalid_tls_before_reporting_success(self):
-        with self.assertRaises(SystemExit) as error:self.check_launcher()
+        module=SimpleNamespace(__version__='0.37.0',run=lambda *a,**k:None)
+        with patch.dict('sys.modules',{'uvicorn':module}), self.assertRaises(SystemExit) as error:
+            self.check_launcher()
         self.assertEqual(error.exception.code,2)
 
     def test_check_rejects_missing_server_dependency_separately_from_tls(self):
@@ -110,22 +112,27 @@ class BrowserUnavailable(Exception):pass
 
 
 class PackageProvenanceTests(unittest.TestCase):
-    def identities(self, client='a'*40, browser='a'*40):
+    def identities(self, client=GATEPLANE_COMMIT, browser=GATEPLANE_COMMIT):
         def identity(name, commit):
             return {'package':name,'version':'0.1.0','source_commit':commit,
                 'manifest_sha256':'b'*64,'package_sha256':'c'*64}
         return {name:SimpleNamespace(__version__='0.1.0',build_identity=lambda n=name,c=commit:identity(n,c))
             for name,commit in (('gateplane-access-client',client),('gateplane-browser',browser))}
 
-    def test_same_version_reports_distinct_committed_builds(self):
-        reports=[]
-        for commit in ('a'*40,'d'*40):
-            packages=self.identities(client=commit,browser=commit)
-            with patch.dict('sys.modules',{'gateplane_client':packages['gateplane-access-client'],
-                    'gateplane_browser':packages['gateplane-browser']}):
-                reports.append(require_versions())
-        self.assertNotEqual(reports[0],reports[1])
-        self.assertEqual({p['source_commit'] for p in reports[1].values()},{'d'*40})
+    def test_only_reviewed_build_is_accepted_for_client_and_browser(self):
+        for browser in (False,True):
+            for commit in (GATEPLANE_COMMIT,'ff4d0d8c419f0f8cde212823581584f0bad39209'):
+                with self.subTest(browser=browser,commit=commit):
+                    packages=self.identities(client=commit,browser=commit)
+                    with patch.dict('sys.modules',{'gateplane_client':packages['gateplane-access-client'],
+                            'gateplane_browser':packages['gateplane-browser'] if browser else None}):
+                        if commit != GATEPLANE_COMMIT:
+                            with self.assertRaises(ValueError):require_versions(browser=browser)
+                        else:
+                            report=require_versions(browser=browser)
+                            expected={'gateplane-access-client','gateplane-browser'} if browser else {'gateplane-access-client'}
+                            self.assertEqual(set(report),expected)
+                            self.assertEqual({p['source_commit'] for p in report.values()},{GATEPLANE_COMMIT})
 
     def test_missing_or_mixed_build_provenance_is_rejected(self):
         packages=self.identities(browser='d'*40)
