@@ -5,6 +5,7 @@ from io import StringIO
 import json
 from pathlib import Path
 
+from acquisition.bootstrap import configuration_root
 from acquisition.contracts import Conflict, digest
 from acquisition.reviews import ReviewPolicy
 
@@ -15,7 +16,7 @@ def run_review_demo(app, organization: str, request_id: str, output: Path, datab
     store.register_actor(scope, "demo-operator", ("operator",))
     store.register_actor(scope, "scripted-reviewer", ("reviewer",))
     if store.evidence(scope) is None:
-        pack = json.loads((Path(__file__).resolve().parents[3] / "config/iwoca-product-facts-v1.json").read_text())
+        pack = json.loads((configuration_root() / "iwoca-product-facts-v1.json").read_text())
         store.activate(scope, "demo-operator", "initial-evidence", pack, ReviewPolicy())
     # Fixture inputs remain stable across calendar days and process restarts.
     run_id = app.start(scope, request_id)
