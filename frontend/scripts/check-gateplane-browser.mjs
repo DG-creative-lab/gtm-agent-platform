@@ -43,6 +43,49 @@ try {
     exact: true,
   });
   await expect(save).toBeEnabled();
+  if (config.intake_only) {
+    await expect(
+      page.getByRole("heading", {
+        name: "Company and brief workspace",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save reviewed preparation context" }),
+    ).toHaveCount(0);
+    const refused = await page.evaluate(async () => {
+      const session = await (
+        await fetch("/api/tester/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        })
+      ).json();
+      const statuses = [];
+      for (const operation of [
+        "contexts.preview",
+        "emails.prepare",
+        "emails.export",
+        "outcomes.list",
+      ]) {
+        const response = await fetch("/api/tester/commands", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Tester-CSRF": session.csrf_token,
+          },
+          body: JSON.stringify({
+            operation,
+            arguments: {},
+            expected_scope: session.scope_id,
+          }),
+        });
+        statuses.push(response.status);
+      }
+      return statuses;
+    });
+    assert.deepEqual(refused, [403, 403, 403, 403]);
+  }
   const cookie = (await context.cookies(config.origin)).find((item) =>
     item.name.endsWith("-session"),
   );
@@ -222,6 +265,7 @@ try {
         chromium_real_authorization_code_pkce: true,
         opaque_httponly_secure_cookie_only: true,
         no_browser_authorization_or_persisted_token: true,
+        ...(config.intake_only ? { intake_only_profile_enforced: true } : {}),
         exact_original_save_recovered_after_lost_reply: true,
         company_and_brief_reopened_through_fresh_bff_and_native_instances: true,
         sql_membership_revocation_hides_native_workspace: true,

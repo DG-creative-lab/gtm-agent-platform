@@ -477,7 +477,7 @@ def build_tester_access(path, binding, *, endpoint, control_credential, origin, 
                       origin=origin, environment=environment)
 
 
-def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_app=None, **configuration):
+def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_app=None, preparation_access=True, **configuration):
     """Explicit local/test browser/API composition. No default hosted login.
 
     Supply the upstream-supported server-only proof adapter and identity ASGI
@@ -485,7 +485,7 @@ def build_tester_workspace(path, binding, *, sessions, frontend_dist, identity_a
     no private Gateplane package is imported by the installed product.
     """
     from acquisition.adapters.http.tester_access import TesterWorkspaceASGI
-    api = build_tester_access(path, binding, preparation_access=True, **configuration)
+    api = build_tester_access(path, binding, preparation_access=preparation_access, **configuration)
     return TesterWorkspaceASGI(api.application, sessions=sessions, store_id=binding.store_id,
         origin=configuration['origin'], environment=configuration['environment'],
         frontend_dist=frontend_dist, identity_app=identity_app)
@@ -495,6 +495,16 @@ def build_installed_tester_browser(settings, secrets):
     """Explicit private-package composition; never provision or grant native roles."""
     from acquisition.adapters.installed_browser import InstalledBrowser, InstalledAccessHTTP
     from acquisition.adapters.gateplane import TesterBinding
+    if type(settings.get('schema_version')) is not int or settings['schema_version'] not in {1,2}:
+        raise ValueError('Select a supported installed storage profile')
+    remote=settings['schema_version']==2
+    if remote:
+        storage=settings.get('storage')
+        if ('database' in settings or type(storage) is not dict or set(storage) != {'kind','url'}
+                or storage['kind'] != 'libsql-hrana-v3'):
+            raise ValueError('Select only the remote intake storage profile')
+    elif 'storage' in settings:
+        raise ValueError('Local storage cannot select a remote provider implicitly')
     binding = TesterBinding(**settings['binding'])
     browser = InstalledBrowser(settings, secrets)
     if (browser.profile.application.id != binding.application_id or browser.profile.application.issuer != binding.issuer
@@ -504,7 +514,10 @@ def build_installed_tester_browser(settings, secrets):
     if not (frontend / 'tester.html').is_file():
         raise ValueError('Install the reviewed tester distribution with its frontend assets')
     http = InstalledAccessHTTP(settings['gateplane_origin'], browser.credential, settings['environment'], browser.tls)
-    return build_tester_workspace(settings['database'], binding, sessions=browser,
+    storage=({'remote_storage':{'url':settings['storage']['url'],'token':secrets['database_token']}}
+             if remote else {})
+    return build_tester_workspace(None if remote else settings['database'], binding, sessions=browser,
+        preparation_access=not remote, **storage,
         identity_app=browser, frontend_dist=frontend, access_http=http,
         endpoint=settings['gateplane_origin'], control_credential=browser.credential,
         origin=browser.profile.origin, environment=settings['environment'])

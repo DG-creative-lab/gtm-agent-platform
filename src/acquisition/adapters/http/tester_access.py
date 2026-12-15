@@ -11,7 +11,7 @@ import math
 from pathlib import Path
 from mimetypes import guess_type
 
-from acquisition.application import AccessWindow, AccessDenied, AccessUnavailable, InvalidCredential, TesterCommandRejected
+from acquisition.application import PREPARATION_OPERATIONS, AccessWindow, AccessDenied, AccessUnavailable, InvalidCredential, TesterCommandRejected
 from acquisition.contracts import Conflict, NotFound
 
 
@@ -185,7 +185,8 @@ class TesterWorkspaceASGI(TesterASGI):
         if context:
             result = self.application.context(proof.credential, 'companies.list', describe=True)
             guard()()
-            return {**result, 'store_id': self.store_id, 'csrf_token': proof.csrf_token}
+            return {**result, 'store_id': self.store_id, 'csrf_token': proof.csrf_token,
+                'preparation_enabled': set(PREPARATION_OPERATIONS) <= self.application.operations}
         return self.application.execute(proof.credential, body['operation'], body['arguments'],
             body['expected_scope'], request_guard=guard)
 

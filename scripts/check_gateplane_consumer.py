@@ -173,9 +173,11 @@ def main():
     parser.add_argument('--gateplane-runtime-commit',default=GATEPLANE_COMMIT,help='Exact authority-service revision under test; defaults to the reviewed package pin and never changes installed package requirements')
     parser.add_argument('--installed-python',type=Path,help='Clean Python 3.14 environment with the reviewed private wheels; requires --browser')
     parser.add_argument('--browser',action='store_true',help='Actual Chromium, HTTPS issuer and BFF/native intake proof; requires Docker, Node and built frontend')
+    parser.add_argument('--remote-intake-fixture',action='store_true',help='Join the installed real-issuer browser with an authored Hrana peer; never managed-provider evidence')
     parser.add_argument('--postgres-bin',type=Path,help='Directory containing a matching postgres, initdb and pg_ctl')
     args=parser.parse_args()
     if args.installed_python and not args.browser: parser.error('--installed-python requires --browser')
+    if args.remote_intake_fixture and not (args.browser and args.installed_python): parser.error('--remote-intake-fixture requires --browser and --installed-python')
     # Keep the venv launcher path: resolving its symlink would select system Python.
     installed_python=args.installed_python.absolute() if args.installed_python else None
     gateplane=args.gateplane_root.resolve()
@@ -202,7 +204,7 @@ def main():
             os.chdir(gateplane)
             if args.browser:
                 from gateplane_browser_consumer import prove_browser
-                asyncio.run(prove_browser(gateplane, staged, temp, GATEPLANE_COMMIT, installed_python=installed_python))
+                asyncio.run(prove_browser(gateplane, staged, temp, GATEPLANE_COMMIT, installed_python=installed_python, remote_intake_fixture=args.remote_intake_fixture))
             else:
                 asyncio.run(prove(gateplane,staged,temp))
             result=json.loads(staged.read_text())

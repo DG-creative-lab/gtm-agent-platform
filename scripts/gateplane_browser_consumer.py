@@ -6,6 +6,8 @@ repeatable disposable proof. No deployed identity, data or provider is selected.
 
 import asyncio
 from dataclasses import asdict
+from contextlib import closing
+import sqlite3
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -38,7 +40,7 @@ def source_fingerprints():
 
 
 async def prove_browser(
-    gateplane, output, temp, gateplane_commit, *, installed_python=None
+    gateplane, output, temp, gateplane_commit, *, installed_python=None, remote_intake_fixture=False
 ):
     source = source_fingerprints()
     sys.path[:0] = [str(gateplane), str(ROOT / "src")]
@@ -186,6 +188,7 @@ async def prove_browser(
         bridge = None
         browser = None
         consumer = None
+        wire = None
         installed_identity = None
         consumer_starts = []
         try:
@@ -338,7 +341,13 @@ async def prove_browser(
                     transport=httpx.ASGITransport(app=gateway),
                 )
                 path = temp / "application.sqlite"
-                database = build_database(path)
+                if remote_intake_fixture:
+                    sys.path.insert(0,str(ROOT / 'tests'))
+                    from turso_wire import Wire
+                    wire = Wire(path)
+                    database = wire.database(True)
+                else:
+                    database = build_database(path)
                 with database.connect() as db:
                     store_id = db.execute(
                         "SELECT id FROM application_store_identity"
@@ -354,7 +363,12 @@ async def prove_browser(
                     "gtm-tester",
                     "gtm-native-db",
                 )
-                provision_tester_access(path, binding)
+                if remote_intake_fixture:
+                    from unittest.mock import patch
+                    with patch('acquisition.adapters.turso.database.Http',return_value=database.send):
+                        provision_tester_access(None,binding,remote_storage={'url':'https://example.turso.io','token':'test-only'})
+                else:
+                    provision_tester_access(path, binding)
                 active = {}
 
                 def compose():
@@ -416,6 +430,11 @@ async def prove_browser(
                             "keyfile": str(issuer.directory / "tls.key"),
                         },
                     }
+                    if remote_intake_fixture:
+                        configuration['schema_version']=2
+                        configuration.pop('database')
+                        configuration['storage']={'kind':'libsql-hrana-v3','url':'https://example.turso.io'}
+                        configuration['secrets']['database_token']='ACQ_FIXTURE_DATABASE_TOKEN'
                     config_path = temp / "installed-browser.json"
                     config_path.write_text(json.dumps(configuration))
                     environment = {
@@ -439,6 +458,21 @@ async def prove_browser(
                         "--config",
                         str(config_path),
                     ]
+                    if remote_intake_fixture:
+                        environment['ACQ_FIXTURE_DATABASE_TOKEN']='test-only'
+                        # This wrapper replaces only the provider wire address in
+                        # the disposable proof. The installed product keeps its
+                        # canonical URL/token validation and normal entrypoint.
+                        program=("from unittest.mock import patch\n"
+                            "from acquisition.adapters.turso.transport import Http\n"
+                            "def authored_wire(*args,**kwargs):\n"
+                            "    http=Http(*args,**kwargs)\n"
+                            "    http.url="+repr(database.send.url)+"\n"
+                            "    return http\n"
+                            "with patch('acquisition.adapters.turso.database.Http',side_effect=authored_wire):\n"
+                            "    from acquisition.entrypoints.tester_browser import main\n"
+                            "    main()\n")
+                        command=[str(installed_python),'-I','-c',program,'--config',str(config_path)]
                     # An empty working directory and -I remove both source checkouts.
                     clean = temp / "empty-consumer-cwd"
                     clean.mkdir(exist_ok=True)
@@ -462,6 +496,9 @@ async def prove_browser(
                     assert all(p['source_commit'] == gateplane_commit for p in packages.values()), 'Rebuild both Gateplane wheels at the reviewed pin'
                     assert installed_identity['tls_listener'] == 'validated'
                     assert installed_identity['server_dependency'] == 'uvicorn==0.37.0'
+                    if remote_intake_fixture:
+                        assert installed_identity['storage_kind']=='libsql-hrana-v3'
+                        assert installed_identity['network_availability']=='native_store_checked'
 
                     consumer = await asyncio.create_subprocess_exec(
                         *command,
@@ -538,6 +575,7 @@ async def prove_browser(
                 await reply(
                     {
                         "origin": profile.origin,
+                        "intake_only": remote_intake_fixture,
                         "issuer": issuer.origin,
                         "username": "reference-human",
                         "password": issuer.secrets["human"],
@@ -581,7 +619,8 @@ async def prove_browser(
                 errors = (await browser.stderr.read()).decode()
                 assert status == 0, "Browser proof failed: " + errors
                 assert result, "Browser proof produced no result"
-                with database.connect() as db:
+                oracle = closing(sqlite3.connect(path)) if remote_intake_fixture else database.connect()
+                with oracle as db:
                     assert (
                         db.execute("SELECT count(*) FROM intake_requests").fetchone()[0]
                         == 2
@@ -618,6 +657,9 @@ async def prove_browser(
                             ).strip(),
                             "product_source_sha256": source,
                             "installed_consumer": installed_identity,
+                            "native_storage_evidence": "authored Hrana protocol fixture backed by SQLite" if remote_intake_fixture else "local SQLite",
+                            "managed_storage_verified": False,
+                            "storage_fixture_sha256": hashlib.sha256((ROOT/'tests/turso_wire.py').read_bytes()).hexdigest() if remote_intake_fixture else None,
                             "fresh_consumer_process": len(set(consumer_starts)) == 2 if installed_python else False,
                             "checks": result
                             | {
@@ -671,3 +713,5 @@ async def prove_browser(
                 await redis.delete(*keys)
             await redis.aclose()
             await engine.dispose()
+            if wire is not None:
+                await asyncio.to_thread(wire.close)

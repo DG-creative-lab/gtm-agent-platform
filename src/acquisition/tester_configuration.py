@@ -18,14 +18,22 @@ def load_configuration(path):
     if len(raw) > 65536: raise ValueError('Configuration is too large')
     value = json.loads(raw, object_pairs_hook=unique,
         parse_constant=lambda _: (_ for _ in ()).throw(ValueError('Nonfinite configuration')))
-    required = {'schema_version','environment','binding','database','gateplane_origin','profile','control_client_id','secrets','listen'}
-    if type(value) is not dict or set(value) - (required | {'ca_file'}) or not required <= value.keys():
-        raise ValueError('Use the exact tester configuration profile')
-    if type(value['schema_version']) is not int or value['schema_version'] != 1:
+    if type(value) is not dict or type(value.get('schema_version')) is not int or value['schema_version'] not in {1,2}:
         raise ValueError('Unsupported tester configuration version')
+    remote=value['schema_version']==2
+    required = {'schema_version','environment','binding','gateplane_origin','profile','control_client_id','secrets','listen'} | ({'storage'} if remote else {'database'})
+    if set(value) - (required | {'ca_file'}) or not required <= value.keys():
+        raise ValueError('Use the exact tester configuration profile')
     if value['environment'] not in {'local','development','test'} or os.environ.get('APP_ENV') != value['environment']:
         raise ValueError('Select the same explicit local/test APP_ENV and configuration environment')
-    if not Path(value['database']).is_absolute() or not Path(value['database']).is_file():
+    if remote:
+        storage=value['storage']
+        if type(storage) is not dict or set(storage) != {'kind','url'} or storage['kind'] != 'libsql-hrana-v3' or type(storage['url']) is not str or not 1 <= len(storage['url']) <= 2048:
+            raise ValueError('Select the explicit remote intake storage profile')
+        target=urlsplit(storage['url'])
+        if target.scheme not in {'https','libsql'} or not target.hostname or target.username or target.password or target.port is not None or target.path not in {'','/'} or target.query or target.fragment:
+            raise ValueError('Select an explicit remote database origin without embedded credentials')
+    elif not Path(value['database']).is_absolute() or not Path(value['database']).is_file():
         raise ValueError('Select an existing explicitly provisioned absolute database path')
     if 'ca_file' in value and (not Path(value['ca_file']).is_absolute() or not Path(value['ca_file']).is_file()):
         raise ValueError('Use an existing absolute trusted CA path')
@@ -38,7 +46,7 @@ def load_configuration(path):
     for name in ('certfile','keyfile'):
         if not Path(listen[name]).is_absolute() or not Path(listen[name]).is_file():
             raise ValueError('Existing absolute HTTPS certificate/key paths required')
-    names = {'human_client_secret','control_client_secret','redis_url','redis_encryption_key'}
+    names = {'human_client_secret','control_client_secret','redis_url','redis_encryption_key'} | ({'database_token'} if remote else set())
     if type(value['secrets']) is not dict or set(value['secrets']) != names:
         raise ValueError('Use explicit secret environment references')
     secrets = {}

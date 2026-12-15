@@ -5,7 +5,10 @@ type TesterSession = {
   store_id: string;
   actor: string;
   csrf_token: string;
+  preparation_enabled: boolean;
 };
+export class TesterWorkflowChanged extends Error {}
+
 let tester = false;
 let session: TesterSession | null = null;
 let sessionGeneration = 0;
@@ -59,6 +62,7 @@ export async function loadTesterSession(
         : "Workspace access is unavailable. Keep any original requests and retry.",
     );
   if (
+    typeof value.preparation_enabled !== "boolean" ||
     ![value.scope_id, value.store_id, value.actor, value.csrf_token].every(
       (s) => typeof s === "string" && s.length > 0,
     )
@@ -72,6 +76,10 @@ export async function loadTesterSession(
   )
     throw new Error(
       "The workspace or account changed. Reload before continuing. Original requests have been kept.",
+    );
+  if (session && value.preparation_enabled !== session.preparation_enabled)
+    throw new TesterWorkflowChanged(
+      "The available workspace workflow changed. Reload before continuing. Original requests have been kept.",
     );
   session = value;
   return value;
